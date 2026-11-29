@@ -2950,6 +2950,7 @@ bool execute(const QString& requestedScenario) {
             search->forceActiveFocus(Qt::TabFocusReason);
             if (!search->hasActiveFocus() || !waitFor([&] { return tooltipVisible(search->property("text").toString()); }))
                 return failed("keyboard-focused Search tooltip unavailable");
+            if (!saveShellFrame(window, scenario + "-focused-tooltip")) return failed("focused tooltip frame");
             std::fputs("Keyboard-focused Search exposes its visible tooltip.\n", stdout);
             std::unique_ptr<QPointingDevice> touch(QTest::createTouchDevice());
             const auto tap = [&](QQuickItem* control) {
@@ -5432,8 +5433,14 @@ bool execute(const QString& requestedScenario) {
                 || !focused()) return failed("metric update preserves keyboard focus");
             if (!workspace.resetResourceFilters() || !waitFor([&] { return workspace.resourceCount()==expectedRows; })
                 || !focused() || server.requests.size()!=calls) return failed("repeated metric update preserves focus without requests");
+            const auto previousPage=workspace.workspacePage();
             QTest::keyClick(window,Qt::Key_Space);
-            return waitFor([&] { return workspace.workspacePage()=="dashboard"; });
+            if (!waitFor([&] { return workspace.workspacePage()=="dashboard"; })) return failed("open dashboard by keyboard");
+            if (!saveShellFrame(window, scenario + "-dashboard")) return failed("dashboard frame");
+            if (!click(window,item(window,"dashboardClose")) || workspace.workspacePage()!=previousPage) return failed("close dashboard to previous page");
+            if (!click(window,item(window,"mapWorkspaceButton")) || workspace.workspacePage()!="map") return failed("open map");
+            if (!click(window,item(window,"pulse_pods")) || workspace.workspacePage()!="dashboard") return failed("open dashboard from resources");
+            return click(window,item(window,"dashboardClose")) && workspace.workspacePage()=="map";
         }
         if (scenario=="radar_tab_traversal") {
             QStringList expected;
@@ -6805,6 +6812,12 @@ bool execute(const QString& requestedScenario) {
                 || !waitFor([&] { return !workspace.containerFiles()->busy()
                     && workspace.containerFiles()->directory() == "/docs" && workspace.containerFiles()->entries().size() == 1; })
                 || !click(window, item(window, "filesEntry_0"))) return failed("download click");
+            if (!waitFor([&] { return !workspace.containerFiles()->busy()
+                    && workspace.containerFiles()->previewName() == "readme.txt"
+                    && workspace.containerFiles()->previewText() == "file from container\n"
+                    && item(window, "filesPreviewText"); })
+                || !saveShellFrame(window, scenario + "-preview", item(window, "workspaceInspector"))
+                || !click(window, item(window, "filesPreviewDownload"))) return failed("preview");
             auto* dialog = window->findChild<QObject*>("filesSaveDialog");
             if (!dialog || !waitFor([&] { return dialog->property("visible").toBool(); })
                 || workspace.containerFiles()->downloadName() != "readme.txt"
@@ -6826,7 +6839,7 @@ bool execute(const QString& requestedScenario) {
             }
             QFile saved(destination.toLocalFile());
             if (!saved.open(QIODevice::ReadOnly) || saved.readAll() != "file from container\n"
-                || workspace.containerFiles()->status() != "files.saved" || server.fileUpgrades != 7)
+                || workspace.containerFiles()->status() != "files.saved" || server.fileUpgrades != 8)
                 return failed("saved file");
             return true;
         }

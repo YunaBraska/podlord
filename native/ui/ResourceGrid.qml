@@ -295,6 +295,7 @@ ColumnLayout {
     Component {
         id: headerDelegate
         FlatButton {
+            id: headerButton
             required property var model
             required property int column
             hoverEnabled: true
@@ -355,8 +356,7 @@ ColumnLayout {
                     grid.columnWidthRevision++
                 }
             }
-            ToolTip.visible: (hovered || activeFocus) && contentItem.implicitWidth > availableWidth
-            ToolTip.text: text
+            PlainToolTip { target: headerButton; visible: (headerButton.hovered || headerButton.activeFocus) && headerButton.contentItem.implicitWidth > headerButton.availableWidth; text: headerButton.text }
             TapHandler { acceptedDevices: PointerDevice.AllDevices & ~PointerDevice.TouchScreen; acceptedButtons: Qt.RightButton; onTapped: grid.openColumns() }
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {

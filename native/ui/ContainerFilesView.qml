@@ -53,14 +53,15 @@ ColumnLayout {
         IconButton {
             objectName: "filesUp"
             glyph: "Previous"
-            text: workspace.uiText["files.up"]
-            enabled: root.files && !root.files.busy && root.files.directory !== "/"
-            onClicked: root.files.up()
+            text: root.files && root.files.previewName !== "" ? workspace.uiText["files.back"] : workspace.uiText["files.up"]
+            enabled: root.files && !root.files.busy && (root.files.previewName !== "" || root.files.directory !== "/")
+            onClicked: if (root.files.previewName !== "") root.files.closePreview(); else root.files.up()
         }
         SelectableText {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            text: root.files ? root.files.directory : "/"
+            text: root.files ? root.files.directory + (root.files.previewName !== ""
+                ? (root.files.directory === "/" ? "" : "/") + root.files.previewName : "") : "/"
             wrapMode: TextEdit.NoWrap
             clip: true
             color: workspace.appearanceColors.accent
@@ -76,6 +77,7 @@ ColumnLayout {
             objectName: "filesRefresh"
             glyph: "Reset"
             text: workspace.uiText["files.refresh"]
+            visible: root.files && root.files.previewName === ""
             enabled: root.files && !root.files.busy
             onClicked: root.files.refresh()
         }
@@ -84,7 +86,7 @@ ColumnLayout {
     SelectableText {
         Layout.fillWidth: true
         visible: workspace.filePods.length === 0 || (root.files && (root.files.status !== ""
-            || (!root.files.busy && root.files.entries.length === 0)))
+            || (root.files.previewName === "" && !root.files.busy && root.files.entries.length === 0)))
         text: workspace.filePods.length === 0 ? workspace.uiText["files.noPod"]
             : root.files && root.files.status === "files.download" ? workspace.uiText["files.download"] + "…"
             : root.files && root.files.status !== "" ? (workspace.uiText[root.files.status] || "")
@@ -102,6 +104,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.minimumHeight: 180
+        visible: root.files && root.files.previewName === ""
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: root.files ? root.files.entries : []
@@ -117,12 +120,12 @@ ColumnLayout {
             activeFocusOnTab: actionable
             Accessible.role: actionable ? Accessible.Button : Accessible.StaticText
             Accessible.name: actionable
-                ? (modelData.type === "directory" ? workspace.uiText["action.open"] : workspace.uiText["files.download"]) + " " + modelData.name
+                ? (modelData.type === "directory" ? workspace.uiText["action.open"] : workspace.uiText["files.preview"]) + " " + modelData.name
                 : modelData.name
             function activate() {
                 if (!root.files || root.files.busy) return
                 if (modelData.type === "directory") root.files.browse(modelData.name)
-                else if (modelData.type === "file") root.files.download(modelData.name)
+                else if (modelData.type === "file") root.files.preview(modelData.name)
             }
             TapHandler {
                 enabled: entry.actionable && root.files && !root.files.busy
@@ -174,17 +177,58 @@ ColumnLayout {
                 }
                 Label {
                     visible: entry.modelData.type === "file" && root.width >= 520
-                    text: workspace.uiText["files.download"]
+                    text: workspace.uiText["files.preview"]
                     color: workspace.appearanceColors.muted
                 }
                 KindGlyph {
                     Layout.preferredWidth: 16
                     Layout.preferredHeight: 16
                     visible: entry.actionable
-                    kind: entry.modelData.type === "directory" ? "Next" : "Download"
+                    kind: "Next"
                     fill: workspace.appearanceColors.inset
                     stroke: workspace.appearanceColors.accent
                 }
+            }
+        }
+    }
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.minimumHeight: 180
+        visible: root.files && root.files.previewName !== ""
+        spacing: 8
+        RowLayout {
+            Layout.fillWidth: true
+            SelectableText {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: root.files ? root.files.previewName : ""
+                font.bold: true
+                color: workspace.appearanceColors.accent
+                wrapMode: TextEdit.NoWrap
+                clip: true
+            }
+            IconButton {
+                objectName: "filesPreviewDownload"
+                glyph: "Download"
+                showText: root.width >= 520
+                text: workspace.uiText["files.download"]
+                enabled: root.files && !root.files.busy
+                onClicked: root.files.download(root.files.previewName)
+            }
+        }
+        ScrollView {
+            id: previewScroll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            contentWidth: availableWidth
+            SelectableText {
+                objectName: "filesPreviewText"
+                width: previewScroll.availableWidth
+                text: root.files ? root.files.previewText : ""
+                wrapMode: TextEdit.WrapAnywhere
+                color: workspace.appearanceColors.text
             }
         }
     }

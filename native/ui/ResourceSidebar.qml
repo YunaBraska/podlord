@@ -115,10 +115,7 @@ Pane {
                 ? workspace.uiText["status.loadingResources"] + " " + Math.round(workspace.loadingProgress * 100) + "%"
                 : "Context health: " + (workspace.healthSummary.healthy || 0) + " healthy, "
                     + (workspace.healthSummary.warning || 0) + " warnings, " + (workspace.healthSummary.critical || 0) + " errors"
-            ToolTip.visible: healthHover.hovered
-            ToolTip.text: workspace.authenticationRunning
-                ? "Authentication in progress."
-                : Accessible.name
+            PlainToolTip { target: healthStrip; visible: healthHover.hovered; text: workspace.authenticationRunning ? "Authentication in progress." : healthStrip.Accessible.name }
             HoverHandler { id: healthHover }
         }
         ScrollView {
@@ -350,9 +347,7 @@ Pane {
                     enabled: workspace.currentSession !== "" && !workspace.busy
                     Accessible.name: "Filter " + modelData.name
                     HoverHandler { id: fieldHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
-                    ToolTip.visible: (fieldHover.hovered || activeFocus) && fieldLabel.implicitWidth > fieldLabel.width
-                    ToolTip.delay: activeFocus ? 0 : 700
-                    ToolTip.text: text
+                    PlainToolTip { target: fieldButton; visible: (fieldHover.hovered || fieldButton.activeFocus) && fieldLabel.implicitWidth > fieldLabel.width; delay: fieldButton.activeFocus ? 0 : 700; text: fieldButton.text }
                     onClicked: sidebar.toggleField(modelData.id)
                     }
                     Loader {

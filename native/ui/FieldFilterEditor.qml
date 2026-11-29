@@ -87,14 +87,11 @@ Pane {
                 onClicked: editor.controller.selectFilterValue(modelData, checked)
                 onPressAndHold: copyMenu.popup(valueControl, 0, valueControl.height)
                 HoverHandler { id: optionHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
-                ToolTip {
+                PlainToolTip {
+                    target: valueControl
                     visible: (optionHover.hovered || valueControl.activeFocus) && valueLabel.implicitWidth > valueLabel.width
                     delay: valueControl.activeFocus ? 0 : 700
-                    contentItem: SelectableText {
-                        text: valueControl.displayValue
-                        textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
-                    }
+                    text: valueControl.displayValue
                 }
                 TapHandler {
                     acceptedButtons: Qt.RightButton

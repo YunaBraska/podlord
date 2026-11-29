@@ -50,7 +50,7 @@ description: Find Kubernetes problems, follow related resources and inspect file
   <div class="showcase-copy">
     <p class="eyebrow">Container files</p>
     <h2>Open a file without leaving the Pod.</h2>
-    <p>Choose a Pod and container, browse directories and download a file from the inspector. PodLord uses the Kubernetes connection directly.</p>
+    <p>Choose a Pod and container, browse directories, preview small text files and download files from the inspector. PodLord uses the Kubernetes connection directly.</p>
     <ul class="feature-list">
       <li>Works for supported Pods and workloads with Pod exec permission.</li>
       <li>No local <code>kubectl</code> installation is needed.</li>

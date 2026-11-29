@@ -53,7 +53,7 @@ The model can receive names, statuses, selected Warning Events and linked Pod, N
 
 ## Container files
 
-Open **Files** on a supported Pod or workload. Choose the Pod and container, open a directory, then select a file to save a local copy. PodLord talks directly to Kubernetes. Listing and download require Pod exec permission and `/bin/sh` or `cat` inside the container. Downloads are limited to 32 MiB. If those requirements are missing, the browser cannot read the container.
+Open **Files** on a supported Pod or workload. Choose the Pod and container, open a directory, then select a file to preview it. The preview accepts readable UTF-8, ASCII and BOM-marked UTF-16 files up to 64 KiB. Use **Download** to save a local copy, including files without a preview. PodLord talks directly to Kubernetes. Listing, preview and download require Pod exec permission and `/bin/sh` inside the container. Preview also needs `dd`, and download needs `cat`. Downloads are limited to 32 MiB. If those requirements are missing, the browser cannot read the container.
 
 ![Illustrative file browser for a fictional checkout container]({{ '/assets/screenshots/demo-files.svg' | relative_url }})
 

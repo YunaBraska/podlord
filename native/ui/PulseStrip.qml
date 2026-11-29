@@ -90,8 +90,7 @@ Row {
                         contentItem: Item { Rectangle { height: parent.height; width: parent.width * usageBar.visualPosition; color: workspace.appearanceColors.accent } }
                     }
                 }
-                ToolTip.visible: hovered || activeFocus
-                ToolTip.text: modelData.description
+                PlainToolTip { target: metricCard; visible: metricCard.hovered || metricCard.activeFocus; text: metricCard.modelData.description }
             }
         }
 }

@@ -222,8 +222,9 @@ Pane {
                 glyphColor: workspace.appearanceColors.muted
                 text: settingRow.help
                 Accessible.name: settingRow.label + ": " + settingRow.help
-                wantsTip: false
-                onClicked: ToolTip.show(settingRow.help, 8000)
+                tipText: settingRow.help
+                wantsTip: hovered || activeFocus
+                onClicked: forceActiveFocus()
             }
         }
         ,ColumnLayout { id: editor; Layout.row: parent.narrow ? 1 : 0; Layout.column: parent.narrow ? 0 : 1; Layout.fillWidth: true; Layout.maximumWidth: parent.narrow ? Number.POSITIVE_INFINITY : 420 }

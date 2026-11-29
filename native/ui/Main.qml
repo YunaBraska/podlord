@@ -6,6 +6,12 @@ import QtQuick.Dialogs
 
 ApplicationWindow {
     id: window
+    property string dashboardReturnPage: "map"
+    function openDashboard() {
+        if (workspace.workspacePage === "dashboard") return
+        const page = workspace.workspacePage
+        if (workspace.setWorkspacePage("dashboard")) dashboardReturnPage = page
+    }
     objectName: "podlordWindow"
     width: 1440
     height: 920
@@ -703,7 +709,7 @@ ApplicationWindow {
                     - (closeContextControl.visible ? closeContextControl.implicitWidth + headerLayout.spacing : 0))
                 Layout.alignment: Qt.AlignRight
                 Layout.preferredHeight: implicitHeight
-                onDetailsRequested: workspace.setWorkspacePage("dashboard")
+                onDetailsRequested: window.openDashboard()
             }
             IconButton { id: sidebarControl; objectName: "toggleSidebar"; glyph: "Sidebar"; action: sidebarCommand; visible: workspace.currentSession !== "" && !(workspace.workspacePage === "map" && workspace.mapOverview) }
             IconButton { id: closeContextControl; objectName: "closeCurrentSession"; glyph: "Close"; text: "Close context"; visible: workspace.currentSession !== "" && workspace.tabs.length < 2; enabled: !workspace.busy; onClicked: workspace.close(workspace.currentSession) }
@@ -723,6 +729,7 @@ ApplicationWindow {
             active: workspaceActions.visible
             model: workspaceActions.overflowEntries
             delegate: MenuItem {
+                id: overflowEntry
                 required property var modelData
                 readonly property bool metricEntry: !!modelData.metric
                 objectName: metricEntry ? "overflowMetric_" + modelData.metric.id : modelData.objectName
@@ -733,8 +740,7 @@ ApplicationWindow {
                 checked: !metricEntry && modelData.checked
                 Accessible.name: metricEntry ? text : modelData.Accessible.name
                 implicitHeight: window.controlHeight
-                ToolTip.visible: metricEntry && (hovered || activeFocus)
-                ToolTip.text: metricEntry ? modelData.metric.description : ""
+                PlainToolTip { target: overflowEntry; visible: overflowEntry.metricEntry && (overflowEntry.hovered || overflowEntry.activeFocus); text: overflowEntry.metricEntry ? overflowEntry.modelData.metric.description : "" }
                 onTriggered: if (metricEntry) headerMetrics.detailsRequested()
             }
             onObjectAdded: (index, object) => workspaceActions.insertItem(index, object)
@@ -901,9 +907,7 @@ ApplicationWindow {
                                 MenuItem { objectName: "renameTab_" + modelData.id; text: workspace.uiText["context.rename"] + "..."; enabled: !workspace.busy; onTriggered: window.editTabContextAlias(modelData.id) }
                                 MenuItem { objectName: "detachTab_" + modelData.id; text: "Open in separate window"; visible: workspace.windowActionsAvailable; enabled: workspace.sessionWindowActionsReady; onTriggered: workspace.detachSession(modelData.id) }
                             }
-                            ToolTip.visible: (tabHover.hovered || activeFocus) && sessionName.implicitWidth > sessionName.width
-                            ToolTip.delay: activeFocus ? 0 : 700
-                            ToolTip.text: modelData.name
+                            PlainToolTip { target: sessionTab; visible: (tabHover.hovered || sessionTab.activeFocus) && sessionName.implicitWidth > sessionName.width; delay: sessionTab.activeFocus ? 0 : 700; text: sessionTab.modelData.name }
                         }
                     }
             }
@@ -1159,7 +1163,7 @@ ApplicationWindow {
                     property bool opened: false
                     active: opened
                     onVisibleChanged: if (visible) opened = true
-                    sourceComponent: ResourceDashboard {}
+                    sourceComponent: ResourceDashboard { onCloseRequested: workspace.setWorkspacePage(window.dashboardReturnPage) }
                 }
                 Loader {
                     id: portsView
@@ -1222,7 +1226,7 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true; Layout.minimumHeight: 24; spacing: 6
                 SelectableText { objectName: "resourceMatchCount"; Layout.minimumWidth: 0; Layout.maximumWidth: window.width * 0.45; font.pixelSize: workspace.textSizes.caption; wrapMode: TextEdit.NoWrap; clip: true; visible: workspace.authenticationInstruction === ""; text: workspace.workspacePage === "map" ? (workspace.mapOverview ? "contexts: " + window.mapContexts.length : "matches: " + workspace.resourceCount + "/" + workspace.totalResourceCount ) : workspace.workspacePage === "settings" || workspace.workspacePage === "alerts" ? "contexts: " + workspace.contexts.length : "visible: " + workspace.displayedResourceCount + "/" + workspace.totalResourceCount; Accessible.name: workspace.mapOverview || workspace.workspacePage === "settings" || workspace.workspacePage === "alerts" ? text : text + ", " + workspace.resourceCount + " matching resources" }
-                SelectableText { objectName: "syncStatus"; Layout.fillWidth: true; Layout.minimumWidth: 0; font.pixelSize: workspace.textSizes.caption; wrapMode: TextEdit.NoWrap; clip: true; visible: workspace.authenticationInstruction === ""; text: workspace.syncSummary; textFormat: Text.PlainText; ToolTip.visible: syncHover.hovered && contentWidth > width; ToolTip.delay: 700; ToolTip.text: text; HoverHandler { id: syncHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad } }
+                SelectableText { id: syncStatusText; objectName: "syncStatus"; Layout.fillWidth: true; Layout.minimumWidth: 0; font.pixelSize: workspace.textSizes.caption; wrapMode: TextEdit.NoWrap; clip: true; visible: workspace.authenticationInstruction === ""; text: workspace.syncSummary; textFormat: Text.PlainText; PlainToolTip { target: syncStatusText; visible: syncHover.hovered && syncStatusText.contentWidth > syncStatusText.width; delay: 700; text: syncStatusText.text } HoverHandler { id: syncHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad } }
                 FlatButton { objectName: "sourceCatalogWarning"; text: workspace.sourceCatalogWarning; visible: text !== ""; enabled: !workspace.busy; onClicked: sourcesCommand.trigger() }
                 FlatButton { objectName: "authenticationButton"; text: "Authenticate"; visible: workspace.authenticationRequired && !workspace.authenticationRunning; enabled: !workspace.busy; onClicked: authentication.open() }
                 SelectableText { objectName: "authenticationInstruction"; Layout.fillWidth: true; Layout.minimumWidth: 0; text: workspace.authenticationInstruction; textFormat: Text.PlainText; visible: text !== "" && !workspace.authenticationChallenge.id; wrapMode: TextEdit.NoWrap; clip: true }

@@ -59,7 +59,7 @@ ColumnLayout {
         objectName: "about" + modelData.id; text: modelData.text
         Accessible.description: "Open " + modelData.url + " in the external browser"
         onClicked: about.openLink(modelData.url)
-        ToolTip.visible: hovered || activeFocus; ToolTip.text: modelData.url
+        tipText: modelData.url; wantsTip: hovered || activeFocus
     }
     RowLayout {
         Layout.fillWidth: true
@@ -96,7 +96,7 @@ ColumnLayout {
     Flow {
         Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 6
         IconButton { glyph: ""; showText: true; font.bold: true; objectName: "aboutCheckUpdates"; text: "Check for updates"; enabled: workspace.releaseUpdates.state.enabled && !workspace.releaseUpdates.state.busy; Accessible.description: "Explicit anonymous release check; automatic checks run once a week"; onClicked: workspace.releaseUpdates.checkNow() }
-        IconButton { glyph: "Download"; showText: true; font.bold: true; objectName: "aboutDownloadUpdate"; visible: workspace.releaseUpdates.state.available; text: workspace.uiText["update.availableStatus"].replace("{0}", workspace.releaseUpdates.state.latestVersion); Accessible.name: "Download compatible native update"; onClicked: workspace.releaseUpdates.openDownload(); ToolTip.visible: hovered || activeFocus; ToolTip.text: workspace.uiText["update.downloadTip"].replace("{0}", workspace.releaseUpdates.state.latestVersion).replace("{1}", Qt.application.version) }
+        IconButton { glyph: "Download"; showText: true; font.bold: true; objectName: "aboutDownloadUpdate"; visible: workspace.releaseUpdates.state.available; text: workspace.uiText["update.availableStatus"].replace("{0}", workspace.releaseUpdates.state.latestVersion); Accessible.name: "Download compatible native update"; onClicked: workspace.releaseUpdates.openDownload(); tipText: workspace.uiText["update.downloadTip"].replace("{0}", workspace.releaseUpdates.state.latestVersion).replace("{1}", Qt.application.version); wantsTip: hovered || activeFocus }
         IconButton { glyph: ""; showText: true; font.bold: true; objectName: "aboutReleasePage"; visible: workspace.releaseUpdates.state.releaseUrl !== ""; text: "Release notes"; Accessible.description: "Open the verified project release page; does not install software"; onClicked: workspace.releaseUpdates.openRelease() }
     }
     SelectableText { objectName: "aboutUpdateCheckedAt"; Layout.fillWidth: true; visible: workspace.releaseUpdates.state.lastCheckedAt !== ""; text: workspace.uiText["update.lastChecked"] + ": " + workspace.displayDateTime(workspace.releaseUpdates.state.lastCheckedAt); textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.muted }

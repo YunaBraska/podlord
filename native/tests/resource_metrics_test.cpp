@@ -128,7 +128,8 @@ bool run(const QString& scenario) {
         if (scenario=="summary_empty") return usage=="Unavailable" && summary[3].toMap()["usage"]=="0";
         if (scenario=="summary_missing") return usage.startsWith("Unavailable") && !usage.startsWith("0");
         if (scenario=="summary_zero") return usage.startsWith("0 mCPU");
-        if (scenario=="summary_partial") return usage.contains("incomplete");
+        if (scenario=="summary_partial") return usage.contains("incomplete")
+            && !summary[0].toMap()["display"].toString().contains("[partial]");
         if (scenario=="summary_stale") return !usage.contains("stale")
             && summary[0].toMap()["bar"].toBool()
             && !summary[0].toMap()["description"].toString().contains(measured.toUTC().toString(Qt::ISODateWithMs));

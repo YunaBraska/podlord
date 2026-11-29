@@ -11,6 +11,7 @@
 #include <QGuiApplication>
 #include <QUrlQuery>
 #include <QWebSocketHandshakeOptions>
+#include <QStringDecoder>
 #include <algorithm>
 #ifdef Q_OS_ANDROID
 #include <QJniEnvironment>
@@ -19,7 +20,7 @@
 
 namespace podlord {
 namespace {
-constexpr qsizetype listingLimit = 1024 * 1024, downloadLimit = 32 * 1024 * 1024;
+constexpr qsizetype listingLimit = 1024 * 1024, downloadLimit = 32 * 1024 * 1024, previewLimit = 64 * 1024;
 bool validName(const QString& name) {
     return !name.isEmpty() && name != "." && name != ".." && name.size() <= 255
         && !name.contains('/') && !name.contains(QChar::Null);
@@ -58,7 +59,9 @@ ContainerFiles::ContainerFiles(ResourceClient& client, QString session, QString 
         const auto channel = static_cast<quint8>(frame[0]);
         const auto bytes = frame.sliced(1);
         if (channel == 1) {
-            if (output_.size() + bytes.size() > (file_ ? downloadLimit : listingLimit)) { fail("files.tooLarge"); return; }
+            if (output_.size() + bytes.size() > (mode_ == ReadMode::Download ? downloadLimit : mode_ == ReadMode::Preview ? previewLimit + 1 : listingLimit)) {
+                fail(mode_ == ReadMode::Preview ? "files.previewTooLarge" : "files.tooLarge"); return;
+            }
             output_ += bytes;
         } else if (channel == 2) {
             // Stderr can contain file data or credentials. It is never shown or logged.
@@ -83,17 +86,19 @@ ContainerFiles::~ContainerFiles() { socket_.abort(); }
 QUrl ContainerFiles::suggestedSaveUrl() const {
     return QUrl::fromLocalFile(QDir(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)).filePath(downloadName_));
 }
-bool ContainerFiles::request(bool file, const QString& target) {
+bool ContainerFiles::request(ReadMode mode, const QString& target) {
     if (busy_ || target.isEmpty() || !target.startsWith('/')) return false;
-    pendingPath_ = target; file_ = file; busy_ = true; negotiated_ = false; stdoutClosed_ = false; statusClosed_ = false; reported_ = false;
-    output_.clear(); remoteStatus_.clear(); downloadName_.clear(); status_ = file ? "files.download" : "files.loading";
+    pendingPath_ = target; mode_ = mode; busy_ = true; negotiated_ = false; stdoutClosed_ = false; statusClosed_ = false; reported_ = false;
+    output_.clear(); remoteStatus_.clear(); downloadName_.clear(); status_ = mode == ReadMode::Download ? "files.download" : "files.loading";
+    if (mode == ReadMode::Listing) { previewName_.clear(); previewText_.clear(); }
+    if (mode == ReadMode::Preview) { previewName_ = target.section('/', -1); previewText_.clear(); }
     emit changed();
     if (client_.startFileRead(session_, podPath_, container_, this)) return true;
     fail("files.targetChanged"); return false;
 }
 bool ContainerFiles::open(QNetworkRequest request) {
     if (!busy_ || socket_.state() != QAbstractSocket::UnconnectedState) return false;
-    timeout_.start(file_ ? 120000 : 20000);
+    timeout_.start(mode_ == ReadMode::Download ? 120000 : 20000);
     auto url = request.url(); url.setScheme(url.scheme() == "https" ? "wss" : "ws");
     QUrlQuery query;
     const auto add = [&query](const QString& key, const QString& value) {
@@ -103,8 +108,10 @@ bool ContainerFiles::open(QNetworkRequest request) {
     add("stdin", "false"); add("stdout", "true");
     add("stderr", "true"); add("tty", "false");
     add("command", "/bin/sh"); add("command", "-c");
-    add("command", file_
+    add("command", mode_ == ReadMode::Download
         ? "[ -f \"$1\" ] && [ ! -L \"$1\" ] && exec cat \"$1\""
+        : mode_ == ReadMode::Preview
+        ? "[ -f \"$1\" ] && [ ! -L \"$1\" ] && exec dd if=\"$1\" bs=65537 count=1 2>/dev/null"
         : "for f in \"$1\"/* \"$1\"/.[!.]* \"$1\"/..?*; do [ -e \"$f\" ] || [ -L \"$f\" ] || continue; "
           "if [ -L \"$f\" ]; then t=l; elif [ -d \"$f\" ]; then t=d; elif [ -f \"$f\" ]; then t=f; else t=o; fi; "
           "printf '%s\\000%s\\000' \"$t\" \"${f##*/}\"; done");
@@ -122,18 +129,30 @@ bool ContainerFiles::browse(const QString& name) {
         for (const auto& value : entries_) if (value.toMap().value("name") == name && value.toMap().value("type") == "directory") listedDirectory = true;
         if (!listedDirectory) return false;
     }
-    return request(false, name.isEmpty() ? directory_ : directory_ == "/" ? "/" + name : directory_ + '/' + name);
+    return request(ReadMode::Listing, name.isEmpty() ? directory_ : directory_ == "/" ? "/" + name : directory_ + '/' + name);
 }
 bool ContainerFiles::up() {
     if (directory_ == "/") return false;
-    return request(false, directory_.section('/', 0, -2).isEmpty() ? "/" : directory_.section('/', 0, -2));
+    return request(ReadMode::Listing, directory_.section('/', 0, -2).isEmpty() ? "/" : directory_.section('/', 0, -2));
 }
-bool ContainerFiles::refresh() { return request(false, directory_); }
+bool ContainerFiles::refresh() { return request(ReadMode::Listing, directory_); }
 bool ContainerFiles::download(const QString& name) {
     if (!validName(name)) return false;
     bool listedFile = false;
     for (const auto& value : entries_) if (value.toMap().value("name") == name && value.toMap().value("type") == "file") listedFile = true;
-    return listedFile && request(true, directory_ == "/" ? "/" + name : directory_ + '/' + name);
+    return listedFile && request(ReadMode::Download, directory_ == "/" ? "/" + name : directory_ + '/' + name);
+}
+bool ContainerFiles::preview(const QString& name) {
+    if (!validName(name)) return false;
+    bool listedFile = false;
+    for (const auto& value : entries_) if (value.toMap().value("name") == name && value.toMap().value("type") == "file") listedFile = true;
+    return listedFile && request(ReadMode::Preview, directory_ == "/" ? "/" + name : directory_ + '/' + name);
+}
+void ContainerFiles::closePreview() {
+    if (busy_) return;
+    previewName_.clear(); previewText_.clear();
+    if (status_ == "files.previewTooLarge" || status_ == "files.previewUnavailable" || status_ == "files.emptyFile") status_.clear();
+    emit changed();
 }
 bool ContainerFiles::save(const QUrl& destination) {
     if (downloadName_.isEmpty()) { status_ = "files.saveFailed"; emit changed(); return false; }
@@ -176,9 +195,29 @@ void ContainerFiles::finish() {
         const auto status = QJsonDocument::fromJson(remoteStatus_, &parse).object();
         if (parse.error != QJsonParseError::NoError || status["status"] != "Success") { fail("files.execFailed"); return; }
     }
-    if (file_) {
+    if (mode_ == ReadMode::Download) {
         downloadName_ = pendingPath_.section('/', -1);
         status_.clear();
+    } else if (mode_ == ReadMode::Preview) {
+        if (output_.size() > previewLimit) status_ = "files.previewTooLarge";
+        else {
+            const auto bytes = QByteArrayView(output_);
+            const bool utf16le = bytes.startsWith(QByteArrayView("\xff\xfe", 2));
+            const bool utf16be = bytes.startsWith(QByteArrayView("\xfe\xff", 2));
+            QStringDecoder decoder(utf16le ? QStringDecoder::Utf16LE : utf16be ? QStringDecoder::Utf16BE : QStringDecoder::Utf8);
+            const QString decoded = decoder.decode(utf16le || utf16be ? bytes.sliced(2) : bytes);
+            bool readable = !decoder.hasError();
+            for (const auto ch : decoded) {
+                const auto value = ch.unicode();
+                if ((value < 32 && value != '\t' && value != '\n' && value != '\r')
+                    || (value >= 127 && value < 160) || (value >= 0x202a && value <= 0x202e)
+                    || (value >= 0x2066 && value <= 0x2069)) { readable = false; break; }
+            }
+            if (!readable) status_ = "files.previewUnavailable";
+            else if (decoded.isEmpty()) status_ = "files.emptyFile";
+            else { previewText_ = decoded; status_.clear(); }
+        }
+        output_.clear();
     } else {
         const auto parts = output_.split('\0');
         if (!output_.isEmpty() && (parts.size() < 3 || !parts.last().isEmpty() || (parts.size() - 1) % 2 != 0)) { fail("files.execFailed"); return; }
@@ -196,6 +235,6 @@ void ContainerFiles::finish() {
         entries_ = std::move(entries); directory_ = pendingPath_; output_.clear(); status_.clear();
     }
     busy_ = false; remoteStatus_.clear(); socket_.abort(); emit changed();
-    if (file_) emit downloadReady();
+    if (mode_ == ReadMode::Download) emit downloadReady();
 }
 } // namespace podlord

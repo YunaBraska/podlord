@@ -175,7 +175,6 @@ QVariantList ResourceMetricSummary::presentation() const {
         if (referenced) usage+=" / "+formatMetricQuantity(total.reference,metric==0)+(total.referenced<total.eligible ? " (partial reference)" : "");
         QString display = measured ? formatMetricQuantity(total.used, metric == 0, true) : "Unavailable";
         if (referenced) display += " / " + formatMetricQuantity(total.reference, metric == 0, true);
-        if (measured && (total.observed < total.eligible || total.incomplete)) display += " [partial]";
         const bool comparable=measured && referenced && total.reference>0
             && total.observed==total.eligible && total.referenced==total.eligible
             && !total.incomplete;
