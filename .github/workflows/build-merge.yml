@@ -14,9 +14,60 @@ permissions:
   contents: read
 
 concurrency:
-  group: podlord-merge-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.ref == 'refs/heads/main' && 'podlord-apple-delivery' || github.run_id }}
+  queue: max
 
 jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.apple.outputs.version }}
+      macos_build_number: ${{ steps.apple.outputs.macos_build_number }}
+      ios_build_number: ${{ steps.apple.outputs.ios_build_number }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Resolve UTC snapshot version and Apple build numbers
+        id: apple
+        shell: sh
+        run: |
+          set -eu
+          metadata=$(sh scripts/apple-delivery-version.sh)
+          printf '%s\n' "$metadata" >> "$GITHUB_OUTPUT"
   build:
+    needs: version
     uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      ios_store_build_number: ${{ needs.version.outputs.ios_build_number }}
+    secrets: inherit
+
+  app_store_package:
+    needs: [version, build]
+    uses: ./.github/workflows/app-store.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      build_number: ${{ needs.version.outputs.macos_build_number }}
+      qualified: true
+    secrets: inherit
+
+  app_store_upload:
+    needs: app_store_package
+    if: github.ref == 'refs/heads/main'
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@ae39d5fc06cfe92e903872f97ab96548ddf3736a
+    with:
+      app_name: Podlord
+    secrets: inherit
+
+  ios_store_upload:
+    needs: app_store_package
+    if: github.ref == 'refs/heads/main'
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@ae39d5fc06cfe92e903872f97ab96548ddf3736a
+    with:
+      app_name: Podlord
+      artifact_name: ios-app-store-package
+      artifact_extension: ipa
+    secrets: inherit

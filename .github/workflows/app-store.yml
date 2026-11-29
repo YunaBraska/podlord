@@ -14,6 +14,10 @@ on:
         description: Three-part native application version.
         required: true
         type: string
+      build_number:
+        description: Apple package build number allocated by the calling delivery.
+        type: string
+        default: ''
       qualified:
         description: Reuse native package evidence from the calling release.
         required: false
@@ -68,6 +72,8 @@ jobs:
       - name: Prepare profile and native Universal2 package
         env:
           PROFILE: ${{ secrets.MACOS_APP_STORE_PROFILE }}
+          VERSION: ${{ inputs.version || '0.1.0' }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
           set -eu
           umask 077
@@ -86,13 +92,11 @@ jobs:
           application=$(security find-identity -v "$keychain" | awk '/"Mac App Distribution:|"Apple Distribution:|"3rd Party Mac Developer Application:/ {print $2; exit}')
           installer=$(security find-identity -v "$keychain" | awk '/"Mac Installer Distribution:|"3rd Party Mac Developer Installer:/ {print $2; exit}')
           [ -n "$application" ] && [ -n "$installer" ]
-          version="${{ inputs.version || '0.1.0' }}"
-          printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
           APP_STORE_BUNDLE_ID=berlin.yuna.podlord APP_STORE_TEAM_ID="$team" \
             MACOS_APP_STORE_APPLICATION_IDENTITY="$application" MACOS_APP_STORE_PROFILE_PATH="$profile" \
             PODLORD_STORE_ARM64_ARCHIVE="$GITHUB_WORKSPACE/store-arm64/native-store-package/podlord-native.zip" \
             PODLORD_STORE_X64_ARCHIVE="$GITHUB_WORKSPACE/store-x64/native-store-package/podlord-native.zip" \
-            /bin/sh scripts/package-app-store.sh "$version" "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT.0"
+            /bin/sh scripts/package-app-store.sh "$VERSION" "${BUILD_NUMBER:-$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT.0}"
           chmod -R a+rX dist/app-store/Podlord.app
           unreadable=$(find dist/app-store/Podlord.app -type f ! -perm -004 -print -quit)
           [ -z "$unreadable" ] || { printf 'Store bundle contains a non-world-readable file: %s\n' "$unreadable" >&2; exit 1; }

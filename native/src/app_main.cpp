@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
         });
     });
     if (!windows.open()) { std::fputs("Cannot create the native application window.\n", stderr); return 1; }
-    {
+    if (workspace.releaseUpdates()->state().value("enabled").toBool()) {
         QTimer::singleShot(0, workspace.releaseUpdates(), &podlord::ReleaseUpdates::startAutomaticChecks);
         QObject::connect(&app, &QGuiApplication::applicationStateChanged, workspace.releaseUpdates(), [&workspace](Qt::ApplicationState state) {
             if (state == Qt::ApplicationActive) workspace.releaseUpdates()->checkIfDue();

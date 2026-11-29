@@ -347,7 +347,7 @@ test('archive cannot write through an escaping symlink', {skip: !mac}, async t =
 function ciJob(workflow, name) {
     const heading = `  ${name}:\n`;
     assert.ok(workflow.includes(heading), `Required independent job is missing: ${name}`);
-    return workflow.split(heading)[1].split(/\n  [a-z][a-z0-9-]*:\n/)[0];
+    return workflow.split(heading)[1].split(/\n  [a-z][a-z0-9_-]*:\n/)[0];
 }
 
 test('pull requests and snapshots reuse the same native qualification', async () => {
@@ -390,6 +390,66 @@ test('snapshots never create a GitHub release or release assets', async () => {
     assert.match(ciJob(workflow, 'build'), /uses: \.\/\.github\/workflows\/ci\.yml/);
     assert.doesNotMatch(workflow, /contents: write|release-assets|SNAPSHOT|semver-info-action/);
 });
+
+test('main snapshots upload only after native qualification and both signed packages succeed', async () => {
+    const snapshot = await fs.readFile(path.join(root, '.github/workflows/build-merge.yml'), 'utf8');
+    const ci = await fs.readFile(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+    const qualify = await fs.readFile(path.join(root, '.github/workflows/native-qualify.yml'), 'utf8');
+    const native = await fs.readFile(path.join(root, '.github/workflows/native.yml'), 'utf8');
+    assert.match(ciJob(snapshot, 'version'), /if: github\.ref == 'refs\/heads\/main'/);
+    assert.match(ciJob(snapshot, 'build'), /needs: version/);
+    assert.match(ciJob(snapshot, 'build'), /version: \$\{\{ needs\.version\.outputs\.version \}\}/);
+    for (const workflowJob of [ciJob(snapshot, 'build'), ciJob(ci, 'native-preflight'), ciJob(qualify, 'native-preflight')])
+        assert.match(workflowJob, /ios_store_build_number:/);
+    assert.match(ciJob(native, 'ios'), /store_package: \$\{\{ inputs\.ios_store_build_number != '' \}\}/);
+    assert.match(ciJob(snapshot, 'app_store_package'), /needs: \[version, build\]/);
+    assert.match(ciJob(snapshot, 'app_store_package'), /qualified: true/);
+    for (const name of ['app_store_upload', 'ios_store_upload']) {
+        const upload = ciJob(snapshot, name);
+        assert.match(upload, /needs: app_store_package/);
+        assert.match(upload, /if: github\.ref == 'refs\/heads\/main'/);
+        assert.match(upload, /wc_macos_app_store_upload\.yml@[a-f0-9]{40}/);
+    }
+    assert.match(ciJob(snapshot, 'ios_store_upload'), /artifact_name: ios-app-store-package/);
+    assert.match(ciJob(snapshot, 'ios_store_upload'), /artifact_extension: ipa/);
+    assert.doesNotMatch(snapshot, /gh release|git tag|submit.*review/i);
+});
+
+test('snapshot and stable Apple uploads share a queue without canceling earlier deliveries', async () => {
+    for (const name of ['build-merge.yml', 'release.yml']) {
+        const workflow = await fs.readFile(path.join(root, '.github/workflows', name), 'utf8');
+        assert.match(workflow, /concurrency:\n  group: .*github\.ref == 'refs\/heads\/main' && 'podlord-apple-delivery'.*\n  queue: max/);
+        assert.match(ciJob(workflow, 'version'), /metadata=\$\(sh scripts\/apple-delivery-version\.sh\)/);
+        assert.match(ciJob(workflow, 'app_store_package'), /build_number: \$\{\{ needs\.version\.outputs\.macos_build_number \}\}/);
+    }
+});
+
+for (const [scenario, clock, expected] of [
+    ['UTC date below month and day ten', '1767312000 2026 01 02', ['2026.1.2', '3003.45.60', '3003.45.61']],
+    ['later build on the same date', '1767312005 2026 01 02', ['2026.1.2', '3003.45.62', '3003.45.63']],
+    ['next UTC date', '1767398400 2026 01 03', ['2026.1.3', '3006.91.20', '3006.91.21']],
+    ['invalid timestamp', 'invalid', null],
+    ['date before reserved epoch', '1767225599 2025 12 31', null],
+    ['exhausted Apple number range', '1942225600 2031 07 19', null],
+]) {
+    test(`Apple delivery version: ${scenario}`, async t => {
+        const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-apple-clock-'));
+        t.after(() => fs.rm(directory, {recursive: true, force: true}));
+        await fs.writeFile(path.join(directory, 'date'),
+            '#!/bin/sh\n[ "$*" = "-u +%s %Y %m %d" ] || exit 1\nprintf "%s\\n" "$CLOCK"\n', {mode: 0o700});
+        const result = spawnSync('/bin/sh', [path.join(__dirname, 'apple-delivery-version.sh')], {
+            encoding: 'utf8', timeout: 10000, env: {...process.env, PATH: `${directory}:${process.env.PATH}`, CLOCK: clock},
+        });
+        assert.ifError(result.error);
+        assert.equal(result.status, expected ? 0 : 1, result.stdout + result.stderr);
+        if (expected) {
+            const [version, macos, ios] = expected;
+            assert.equal(result.stdout, `version=${version}\nmacos_build_number=${macos}\nios_build_number=${ios}\n`);
+        } else {
+            assert.equal(result.stdout, '');
+        }
+    });
+}
 
 test('stable releases qualify once, sign direct macOS assets and upload both Store packages', async () => {
     const release = await fs.readFile(path.join(root, '.github/workflows/release.yml'), 'utf8');

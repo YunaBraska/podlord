@@ -8,6 +8,10 @@ on:
         required: false
         default: 0.1.0
         type: string
+      ios_store_build_number:
+        description: Sign the iOS qualification build with this Apple build number.
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       version:
@@ -399,3 +403,6 @@ jobs:
     uses: ./.github/workflows/native-ios.yml
     with:
       version: ${{ inputs.version || '0.1.0' }}
+      store_package: ${{ inputs.ios_store_build_number != '' }}
+      build_number: ${{ inputs.ios_store_build_number }}
+    secrets: inherit
