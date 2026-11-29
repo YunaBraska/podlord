@@ -2668,8 +2668,10 @@ bool execute(const QString& requestedScenario) {
             auto* mute = item(window,"masterAudioMute");
             auto* music = item(window,"workspaceMusicButton");
             auto* save = item(window,"saveFilterPreset");
+            auto* fallback = item(window,"workspaceMusicFallbackButton");
             if (!mute || !music || !save || !mute->isVisible() || !music->isVisible() || !save->isVisible()
-                || mute->parentItem()!=music->parentItem() || music->parentItem()!=save->parentItem()) return false;
+                || !fallback || fallback->isVisible() || mute->parentItem()!=music->parentItem()
+                || music->parentItem()!=save->parentItem()) return false;
             const auto muteBounds=mute->mapRectToScene({0,0,mute->width(),mute->height()});
             const auto musicBounds=music->mapRectToScene({0,0,music->width(),music->height()});
             const auto saveBounds=save->mapRectToScene({0,0,save->width(),save->height()});
