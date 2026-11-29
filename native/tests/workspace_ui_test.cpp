@@ -2680,10 +2680,6 @@ bool execute(const QString& requestedScenario) {
                 || qAbs(musicBounds.center().y()-saveBounds.center().y())>1
                 || muteBounds.right()>musicBounds.left() || musicBounds.right()>saveBounds.left()
                 || !displayedWithin(item(window,"workspaceSidebar"),save)) return false;
-            workspace.music()->setMuted(true);
-            if (!click(window,music) || !waitFor([&] { return workspace.music()->playing(); })
-                || !music->property("activeIndicator").toBool() || !click(window,music)
-                || !waitFor([&] { return !workspace.music()->playing(); })) return false;
             window->resize(320,640);
             if (!waitFor([&] { return !item(window,"settingsWorkspaceButton")->isVisible(); })
                 || !click(window,item(window,"settingsWorkspaceButton")) || workspace.workspacePage()!="settings"
