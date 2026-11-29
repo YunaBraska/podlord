@@ -9,6 +9,19 @@ const { test } = require('node:test');
 const execute = promisify(execFile);
 const installer = path.join(__dirname, 'build-native-ios-toolchain.sh');
 
+test('iOS Store app icon has no alpha channel', { skip: process.platform !== 'darwin' }, async () => {
+    const iconSet = path.join(__dirname, '../native/ios/Assets.xcassets/AppIcon.appiconset');
+    const catalog = JSON.parse(await fs.readFile(path.join(iconSet, 'Contents.json'), 'utf8'));
+    const icons = catalog.images.filter(({ idiom, platform, size }) =>
+        idiom === 'universal' && platform === 'ios' && size === '1024x1024');
+    assert.ok(icons.length > 0, 'The iOS catalog must declare a universal 1024x1024 icon');
+    for (const { filename } of icons) {
+        assert.ok(filename, 'The iOS catalog must name the icon file');
+        const { stdout } = await execute('/usr/bin/sips', ['-g', 'hasAlpha', path.join(iconSet, filename)]);
+        assert.match(stdout, /^[ \t]+hasAlpha: no$/m, `${filename} must not contain an alpha channel`);
+    }
+});
+
 for (const [name, args, pattern] of [
     ['missing arguments', [], /Usage:/],
     ['extra arguments', ['iphoneos', '/host', '/output', 'extra'], /Usage:/],
