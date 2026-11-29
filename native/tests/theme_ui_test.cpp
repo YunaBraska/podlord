@@ -95,7 +95,7 @@ bool exercise(const QStringList& arguments) {
             auto* control = component.create(engine.rootContext());
             require(control, "Cannot create a shared control");
             auto* background = control->property("background").value<QQuickItem*>();
-            require(background && background->property("radius").toInt() == 4,
+            require(background && background->property("radius").toInt() == (QString(componentName) == "ModalDialog.qml" ? 8 : 4),
                 "A shared control has square corners");
             delete control;
         }

@@ -307,6 +307,7 @@ bool execute(const QString& scenario) {
     const auto choose = [&](const QString& field) {
         auto* target = item(window, "sidebarField_" + field);
         if (workspace.filterPickerField() != field || !item(window,"fieldFilterExpression")) {
+            if (target && !target->isVisible() && !click(window, item(window, "showMoreFilters"))) return false;
             if (!target || !podlord::test::scrollIntoView(window,target) || !click(window,target)) return false;
         }
         return waitFor([&] { return workspace.filterPickerField() == field && item(window,"fieldFilterExpression"); });

@@ -482,8 +482,14 @@ QStringList removalContextIds(const SourceCatalog& catalog, const QString& conte
     for (auto entry = catalog.replacements.cbegin(); entry != catalog.replacements.cend(); ++entry)
         if (entry.value() == contextId) affected.insert(entry.key());
     QString targetPath;
+    QString targetName;
     for (const auto& source : catalog.sources) for (const auto& context : source.contexts)
-        if (context.id == contextId) targetPath = source.sourcePath;
+        if (context.id == contextId) { targetPath = source.sourcePath; targetName = context.name; }
+    // An updated file keeps older owned snapshots. Removing its active context
+    // must not make an unpinned historical version current again.
+    for (const auto& source : catalog.sources) if (source.sourcePath == targetPath)
+        for (const auto& context : source.contexts)
+            if (context.name == targetName && !catalog.pinned.contains(context.id)) affected.insert(context.id);
     QSet<QString> obsoleteNames;
     for (const auto& source : catalog.sources) if (source.sourcePath != targetPath)
         for (const auto& context : source.contexts) if (affected.contains(context.id))

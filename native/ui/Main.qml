@@ -687,7 +687,7 @@ ApplicationWindow {
                         activeIndicator: workspace.workspacePage === "events" ? workspace.eventFilterText !== ""
                             : workspace.workspacePage === "ports" ? workspace.portFilterText !== "" : workspace.filterText !== ""
                         Accessible.name: "Show or hide current search"
-                        Accessible.description: "Search this view. Hiding search keeps the filter."
+                        Accessible.description: "Search this view. Hiding search clears the filter."
                     }
 
                 IconButton { id: workspaceActionsButton; objectName: "workspaceActionsButton"; glyph: "Menu"; text: workspace.uiText["action.more"]; visible: navigationRow.controls.some(control => control.available !== false && !control.visible) || headerMetrics.overflowMetrics.length > 0 || ["resources", "events"].includes(workspace.workspacePage); activeIndicator: navigationRow.controls.some(control => !control.visible && control.checkable && control.checked); onClicked: workspaceActions.popup(workspaceActionsButton, 0, workspaceActionsButton.height) }

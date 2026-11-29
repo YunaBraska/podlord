@@ -388,7 +388,7 @@ bool run(const QString& scenario, const QString& configPath) {
         return podlord::test::clickVisible(window, QString::fromLatin1(name));
     };
     if (!scenario.startsWith("resource_table_") && !named("preparePortForward")) { std::fputs("Missing native Inspector port-forward action.\n", stderr); return false; }
-    if (scenario == "terminal") return !named("preparePortForward")->isEnabled() && upgrades == 0;
+    if (scenario == "terminal") return !named("preparePortForward")->isVisible() && upgrades == 0;
     QTcpServer reserve;
     if (!reserve.listen(QHostAddress::LocalHost)) return false;
     const auto localPort = reserve.serverPort();
@@ -827,7 +827,7 @@ bool run(const QString& scenario, const QString& configPath) {
             for (const auto ch : QStringLiteral("no-such-forward")) QTest::keyClick(window,ch.toLatin1());
             if (!waitFor([&] { return workspace.portTable()->rowCount()==0; })) return false;
             QTest::keyClick(window,Qt::Key_Escape);
-            if (search->isVisible() || workspace.portFilterText() != "no-such-forward"
+            if (search->isVisible() || !workspace.portFilterText().isEmpty()
                 || !click("workspaceSearchButton") || !waitFor([&] { return search->hasActiveFocus(); })) return false;
             QTest::keySequence(window,QKeySequence::SelectAll); QTest::keyClick(window,Qt::Key_Backspace);
             return waitFor([&] { return workspace.portTable()->rowCount()==1; }) && workspace.portForwards().size()==1 && requests==calls;

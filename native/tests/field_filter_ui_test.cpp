@@ -503,6 +503,8 @@ bool run(const QString& scenario) {
             } else if (scenario == "inline_edge" || scenario == "inline_narrow") {
                 if (scenario == "inline_edge") {
                     QTest::keyClick(window, Qt::Key_Escape);
+                    auto* uid = item(window, "sidebarField_uid");
+                    if (uid && !uid->isVisible() && !click(window, "showMoreFilters")) return false;
                     if (!click(window, "sidebarField_uid")) return false;
                     editor = item(window,"fieldFiltersInline");
                 }
@@ -694,12 +696,13 @@ bool run(const QString& scenario) {
             const bool eventTable = server.events;
             const bool pinned = scenario.startsWith("table_keyboard_pinned_");
             if (eventTable && !workspace.setWorkspacePage("events")) return false;
+            if (eventTable && !waitFor([&] { return workspace.eventTable()->rowCount() > 0 && item(window, "eventCell_0_1"); })) return false;
             if (pinned && (!click(window, "resourceColumnsButton") || !click(window, "resourceColumnPinned_name")
                 || !click(window, "resourceSaveColumns") || !waitFor([&] { return !workspace.property("tableLayoutSaving").toBool(); }))) return false;
             QSignalSpy frames(window, &QQuickWindow::frameSwapped); window->update();
             if (!frames.wait(1000)) return false;
             auto* cell = item(window, eventTable ? "eventCell_0_1" : pinned ? "pinnedCell_0_0" : "cell_0_0");
-            if (!cell || !cell->isVisible() || !cell->isEnabled()) return false;
+            if (!cell || !cell->isVisible() || !cell->isEnabled()) { std::fprintf(stderr, "Keyboard table cell unavailable: event=%d cell=%p visible=%d enabled=%d rows=%d\n", eventTable, cell, cell ? cell->isVisible() : 0, cell ? cell->isEnabled() : 0, eventTable ? workspace.eventTable()->rowCount() : workspace.table()->rowCount()); return false; }
             const auto path = cell->property("resourcePath").toString();
             const auto value = cell->property("text").toString();
             cell->forceActiveFocus(Qt::TabFocusReason);
@@ -907,6 +910,8 @@ bool run(const QString& scenario) {
         if (scenario == "narrow") { window->setWidth(680); window->setHeight(480); }
         if (!click(window, "sidebarField_name") || !waitFor([&] { return item(window, "fieldFilterExpression") && item(window, "fieldFilterExpression")->isVisible(); })) return false;
         auto select = [&](const QString& field) {
+            auto* target = item(window, "sidebarField_" + field);
+            if (target && !target->isVisible() && !click(window, "showMoreFilters")) return false;
             return (workspace.filterPickerField() == field && item(window,"fieldFilterExpression")
                 || click(window, "sidebarField_" + field))
                 && waitFor([&] { return workspace.filterPickerField() == field && item(window,"fieldFilterExpression"); });

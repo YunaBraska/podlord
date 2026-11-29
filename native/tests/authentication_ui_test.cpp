@@ -162,8 +162,8 @@ bool execute(const QString& scenario) {
             && waitFor([&] { return !workspace->busy() && workspace->currentSession() != first; });
     };
     if (scenario == "shared_running") {
-        if (!waitFor([&] { return workspace->authenticationRunning() && read(counter) == "call\n"; }) || !openSecond()) return false;
-        if (!workspace->authenticationRunning() || item(window, "authenticationButton")->isEnabled()) return false;
+        if (!waitFor([&] { return workspace->authenticationRunning() && read(counter) == "call\n"; }) || !openSecond()) return failed("shared login and second context");
+        if (!workspace->authenticationRunning() || item(window, "authenticationButton")->isVisible()) return failed("shared login state after switch");
     }
     if (scenario == "shutdown_running") {
         if (!waitFor([&] { return workspace->authenticationRunning() && !read(counter + ".pid").isEmpty(); })) return false;

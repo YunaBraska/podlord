@@ -305,7 +305,6 @@ void RadarIsland::setIdentityScope(const QString& scope) {
     emit sourceChanged();
 }
 void RadarIsland::synchronize() {
-    sourceEmpty_ = !source_ || source_->rowCount() == 0;
     dirty_=false;
     const bool refreshMetadata=geometryDirty_;
     auto* proxy=qobject_cast<QSortFilterProxyModel*>(source_.data());
@@ -705,7 +704,6 @@ void RadarIsland::syncAnimationClock() {
     else if (!animationTimer_.isActive()) animationTimer_.start();
 }
 void RadarIsland::paint(QPainter* painter) {
-    if (sourceEmpty_) return;
     const auto viewport=worldViewport();
     const auto screen=[&](QPointF point) { return QPointF(width()/2,height()/2)+(point+pan_)*zoom_; };
     const auto tile=[&](QPointF world, QColor color) {

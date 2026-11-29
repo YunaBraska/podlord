@@ -575,8 +575,7 @@ bool run(const QString& scenario) {
         const auto sourceBytes = fileBytes(source->ownedPath);
         podlord::Workspace restored(profile.path());
         REQUIRE(waitFor([&] { return !restored.busy() && !restored.filterPresetsBusy() && restored.tabs().size() == 2; }));
-        const auto startupError = restored.error();
-        REQUIRE(!startupError.isEmpty());
+        REQUIRE(restored.sourceCatalogIssues().size() == 1);
         const QByteArray invalidLayout("{invalid layout}");
         {
             QFile file(profile.filePath("window-layout.json"));
@@ -587,7 +586,7 @@ bool run(const QString& scenario) {
         const auto layoutError = std::get<podlord::Failure>(rejected).message;
         podlord::WindowHost restoredHost(restored);
         REQUIRE(restoredHost.open());
-        REQUIRE(waitFor([&] { return restored.error() == startupError + "\n" + layoutError; }));
+        REQUIRE(waitFor([&] { return restored.error() == layoutError && restored.sourceCatalogIssues().size() == 1; }));
         REQUIRE(restoredHost.windows().size() == 1 && restored.tabs().size() == 2 && restored.currentSession() == a
             && restored.mapOverview() && restored.totalResourceCount() == 0 && unchanged(store, before)
             && fileBytes(profile.filePath("tabs.json")) == sessionBytes
@@ -1169,8 +1168,10 @@ bool run(const QString& scenario) {
             REQUIRE(primary.preparePortForward() && primary.startPreparedPortForward(primary.portForwardTarget()["localPort"].toString(), "8080"));
             REQUIRE(waitFor([&] { return primary.portForwards().size() == 1; }));
             if (scenario == "close_isolation") {
-                REQUIRE(primary.activate(b)); REQUIRE(waitFor([&] { return !primary.busy() && !primary.loading(); }));
-                REQUIRE(primary.inspectPath(path) && primary.preparePortForward() && primary.startPreparedPortForward(primary.portForwardTarget()["localPort"].toString(), "8080"));
+                REQUIRE(primary.activate(b)); REQUIRE(waitFor([&] { return !primary.busy() && !primary.loading() && primary.resourceCount() == firstCount; }));
+                REQUIRE(primary.inspectPath(path));
+                REQUIRE(primary.preparePortForward());
+                REQUIRE(primary.startPreparedPortForward(primary.portForwardTarget()["localPort"].toString(), "8080"));
                 REQUIRE(waitFor([&] { return primary.portForwards().size() == 1; }));
                 REQUIRE(primary.activate(a)); REQUIRE(waitFor([&] { return !primary.busy(); }));
             }

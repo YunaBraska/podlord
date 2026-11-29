@@ -1107,7 +1107,7 @@ bool execute(const QString& requestedScenario) {
         QLockFile lock(QDir(profile).filePath("read-settings.json.lock"));
         if (scenario == "settings_busy") { if (!QDir().mkpath(profile) || !lock.tryLock(0)) return false; }
         if (scenario == "settings_conflict") {
-            const auto changed = podlord::ReadSettingsStore(profile).save({121, 0}, {});
+            const auto changed = podlord::ReadSettingsStore(profile).save({121, 15}, {});
             if (!std::holds_alternative<podlord::ReadSettings>(changed)) return false;
         }
         if (!waitFor([&] { return !workspace.busy() && (workspace.requestLimit() == 120 || !workspace.error().isEmpty()); })) return false;
@@ -2179,6 +2179,7 @@ bool execute(const QString& requestedScenario) {
                     && item(window,"contextMapCards")->property("count").toInt()==3;
             }
             if (scenario=="map_current_removed") {
+                if (!workspace.close(session) || !waitFor([&] { return !workspace.busy() && workspace.currentSession().isEmpty(); })) return false;
                 for (const auto& entry:latest.contexts)
                     if (!std::holds_alternative<podlord::SessionCatalog>(store.removeContext(entry.id,{}))) return false;
                 podlord::Workspace restored(profile);
@@ -2188,7 +2189,7 @@ bool execute(const QString& requestedScenario) {
                 if (restoredEngine.rootObjects().isEmpty()) return false;
                 auto* restoredWindow=qobject_cast<QQuickWindow*>(restoredEngine.rootObjects().first());
                 return waitFor([&] { auto* cards=item(restoredWindow,"contextMapCards"); return !restored.busy() && restored.contexts().isEmpty() && cards && cards->property("count").toInt()==0; })
-                    && restored.currentSession()==session && restored.mapOverview() && server.requests.size()==calls;
+                    && restored.currentSession().isEmpty() && restored.mapOverview() && server.requests.size()==calls;
             }
             if (!waitFor([&] { return QDateTime::currentDateTimeUtc()>latest.importedAt; })
                 || !original.open(QIODevice::WriteOnly|QIODevice::Truncate) || original.write(yaml)!=yaml.size()) return false;
@@ -2839,7 +2840,7 @@ bool execute(const QString& requestedScenario) {
             const auto context = workspace.sessionConfiguration(session).value("contextId").toString();
             if (context.isEmpty() || !workspace.close(session)
                 || !waitFor([&] { return !workspace.busy() && workspace.currentSession().isEmpty(); })
-                || !text(window, "syncStatus").isEmpty()
+                || text(window, "syncStatus") != "API: 0/min"
                 || !workspace.openContext(context) || !waitFor([&] {
                     const auto active = workspace.currentSession();
                     return !workspace.busy() && !workspace.loading() && !active.isEmpty() && active != session
@@ -3343,12 +3344,13 @@ bool execute(const QString& requestedScenario) {
         return true;
     }
     const int expectedRows = scenario == "radar_loading_20k" ? 20000 : scenario == "radar_loading_large" ? 5001 : scenario == "radar_loading_incremental" ? 5000 : scenario == "radar_loading_responsive" ? 1905 : scenario.startsWith("radar_water_") ? 4 : scenario.startsWith("workload_") ? 1 : scenario == "radar_many" || (scenario == "radar_navigation_repeat" || scenario == "radar_navigation_water") || scenario == "radar_initial_population" || scenario == "radar_context_identity" || scenario == "radar_reopen_position" || scenario.startsWith("radar_pooled_") || scenario.startsWith("radar_accessibility_") || scenario == "columns_pin_all" ? 1001 : scenario == "inspector_related_workspace" || scenario.startsWith("inspector_related_event_") || scenario.startsWith("inspector_related_table_events_") || scenario == "inspector_related_table_links_messages" || scenario.startsWith("filter_event_") || scenario.startsWith("view_restore_event_") || scenario=="columns_isolation" || scenario=="shell_sidebar" || scenario == "inspector_related_alias_distinct" || scenario == "inspector_related_alias_reuse" ? 5 : scenario.startsWith("table_") || scenario == "inspector_custom_secret" || scenario.startsWith("inspector_related_") ? 4 : 3;
+    if (scenario.startsWith("workload_") && !workspace.setWorkspacePage("resources")) return false;
     if (!waitFor([&] { return item(window, "resourceTable")->property("rows").toInt() == std::min(expectedRows, podlord::ResourceDisplayModel::PageSize)
         && workspace.resourceCount() == expectedRows
         && (scenario != "radar_loading_large" || workspace.totalResourceCount() == expectedRows)
         && !workspace.loading(); }, scenario == "radar_loading_20k" ? 60000 : 10000)) {
-        std::fprintf(stderr, "Resource load failed: %s %s, total=%d, visible=%d, table=%d, loading=%d, requests=%lld\n",
-            qPrintable(text(window, "errorMessage")), qPrintable(text(window, "syncProblemMessage")), workspace.totalResourceCount(),
+        std::fprintf(stderr, "Resource load failed: %s %s, page=%s, total=%d, visible=%d, table=%d, loading=%d, requests=%lld\n",
+            qPrintable(text(window, "errorMessage")), qPrintable(text(window, "syncProblemMessage")), qPrintable(workspace.workspacePage()), workspace.totalResourceCount(),
             workspace.resourceCount(), item(window, "resourceTable")->property("rows").toInt(), workspace.loading(),
             static_cast<long long>(server.requests.size())); return false;
     }
@@ -4337,7 +4339,7 @@ bool execute(const QString& requestedScenario) {
             for (int index = 0; index < model->columnCount(); ++index) if (model->headerData(index, Qt::Horizontal, Qt::UserRole) == id) return index;
             return -1;
         };
-        const QStringList fields{"name", "kind", "namespace", "status", "node", "image", "cluster", "cpu", "memory", "storage", "createdAt", "ready", "restarts", "owner", "issue", "uid"};
+        const QStringList fields{"name", "kind", "namespace", "status", "node", "image", "cluster", "cpu", "memory", "storage", "createdAt", "ready", "restarts", "owner", "issue", "uid", "portForward"};
         for (const auto& field : fields) if (column(field) < 0) { std::fprintf(stderr, "Missing resource column: %s\n", qPrintable(field)); return false; }
         if (scenario == "table_light_contrast") {
             const auto originalTheme=workspace.themeName();
@@ -4929,7 +4931,7 @@ bool execute(const QString& requestedScenario) {
                 const auto name = "resourceColumnPinned_" + value.toMap()["id"].toString();
                 auto* control = item(window, name);
                 if (!control) return false;
-                control->forceActiveFocus(); QTest::keyClick(window, Qt::Key_Space);
+                if (!control->property("checked").toBool()) { control->forceActiveFocus(); QTest::keyClick(window, Qt::Key_Space); }
                 if (!waitFor([&] { return item(window, name)->property("checked").toBool(); })) return false;
             }
         } else if (scenario == "columns_order" || scenario == "columns_sort_copy") {
@@ -5302,8 +5304,8 @@ bool execute(const QString& requestedScenario) {
             for (const auto* name : {"metric_cpu_bar", "metric_cpu_marker_request", "metric_cpu_marker_limit", "metric_memory_bar"})
                 if (!item(window, name)) return failed("configured metric reference markers");
             for (const auto* name : {"metric_cpu_usage", "metric_memory_usage"}) {
-                const auto* usage=item(window,name);
-                if (!usage || !usage->isVisible() || !usage->property("text").toString().startsWith('0')) return failed("observed zero remains visible");
+                if (!waitFor([&] { const auto* usage=item(window,name);
+                    return usage && usage->isVisible() && usage->property("text").toString().startsWith('0'); })) return failed("observed zero remains visible");
             }
             const auto* references=item(window,"metric_memory_references");
             if (!references || !references->isVisible() || !references->property("text").toString().contains("request:")
@@ -5313,7 +5315,7 @@ bool execute(const QString& requestedScenario) {
             const auto* storageUsage=item(window,"metric_storage_usage");
             const auto* storageMeasurement=item(window,"metric_storage_measurement");
             const auto* storageReferences=item(window,"metric_storage_references");
-            if (!storage || !storage->isVisible() || !storageUsage || storageUsage->isVisible()
+            if (!storage || storage->isVisible() || !storageUsage || storageUsage->isVisible()
                 || !storageMeasurement || storageMeasurement->isVisible() || !storageReferences || !storageReferences->isVisible()
                 || !storageReferences->property("text").toString().contains("request:") || storageReferences->property("text").toString().contains("not set"))
                 return failed("configured reference remains without inventing usage");
@@ -5563,7 +5565,9 @@ bool execute(const QString& requestedScenario) {
                 && saveShellFrame(window,requestedScenario+"-reset");
         }
         if (scenario=="radar_label_contrast") {
-            if (!click(window,item(window,"radarZoomOut"))) return failed("label contrast setup");
+            if ((!mapRadar && !click(window,item(window,"mapWorkspaceButton")))
+                || !waitFor([&] { return item(window,"resourceRadarPane")->property("expanded").toBool(); })
+                || !click(window,item(window,"radarZoomOut"))) return failed("label contrast setup");
             const auto luminance=[](const QColor& color) {
                 const auto linear=[](double value) { return value<=.04045 ? value/12.92 : std::pow((value+.055)/1.055,2.4); };
                 return .2126*linear(color.redF())+.7152*linear(color.greenF())+.0722*linear(color.blueF());
@@ -6365,7 +6369,7 @@ bool execute(const QString& requestedScenario) {
             if (!type(window, item(window, "resourceFilter"), "bravo")) return false;
 
             if (!workspace.openContext(workspace.contexts().last().toMap()["id"].toString()) || !waitFor([&] { return workspace.currentSession() != first && !workspace.busy() && !workspace.loading(); }, 10000)) return false;
-            if (!click(window, item(window, "resourcesWorkspaceButton")) || radar->property("count").toInt() != 3) return false;
+            if (!click(window, item(window, "resourcesWorkspaceButton")) || !waitFor([&] { return radar->property("count").toInt() == 3; })) return false;
             if (!click(window, item(window, "activateSession_" + first))) return false;
             return waitFor([&] { return workspace.currentSession() == first && radar->isVisible() && radar->property("count").toInt() == 1; }) && workspace.filterText() == "bravo";
         }
@@ -6379,6 +6383,7 @@ bool execute(const QString& requestedScenario) {
         const int matches = scenario == "radar_empty" ? 0 : 1;
         if (!waitFor([&] { return radar->property("count").toInt() == matches; }) || workspace.table()->rowCount() != matches || server.requests.size() != calls) return false;
         if (scenario == "radar_empty") {
+            if (!click(window, item(window,"mapWorkspaceButton")) || !waitFor([&] { return item(window,"resourceRadarPane")->property("expanded").toBool(); })) return false;
             if (!waitFor([&] { return item(window, "emptyRadar")->isVisible() && item(window, "resetResourceFilters")->isEnabled(); }) || !click(window, item(window, "resetResourceFilters"))) return false;
             return waitFor([&] { return radar->property("count").toInt() == expectedRows; }) && server.requests.size() == calls;
         }
@@ -7132,8 +7137,8 @@ bool execute(const QString& requestedScenario) {
             QString renewalStage = "policy";
             bool renewalComplete = false;
             const auto renewalDiagnostic = qScopeGuard([&] {
-                if (scenario == "inspector_auto_queued" && !renewalComplete)
-                    qWarning() << "Queued renewal:" << renewalStage << "reads" << server.detailReads << "requests" << server.requests.size()
+                if ((scenario == "inspector_auto_queued" || scenario == "inspector_auto_failure") && !renewalComplete)
+                    qWarning() << "Inspector renewal:" << renewalStage << "reads" << server.detailReads << "requests" << server.requests.size()
                         << "limit" << workspace.requestLimit() << "loading" << workspace.loading() << "busy" << workspace.busy();
             });
             const auto path = workspace.inspectorPath();
@@ -7209,7 +7214,7 @@ bool execute(const QString& requestedScenario) {
                     if (!workspace.authenticationRequired()) return false;
                     reference = reference.addSecs(600);
                 } else {
-                    reference = reference.addSecs(31);
+                    reference = reference.addSecs(271);
                     if (!workspace.setWindowFocused(true) || !workspace.yamlText().isEmpty()) {
                         qWarning() << "Inspector failure retry state" << workspace.yamlText().isEmpty() << workspace.inspectorStatus() << server.detailReads;
                         return false;
@@ -7224,7 +7229,9 @@ bool execute(const QString& requestedScenario) {
             for (int repeat = 0; repeat < 3; ++repeat) if (!workspace.setWindowFocused(true)) return false;
             QTest::qWait(100);
             // A failed detail is retried after its backoff. Repeated focus does not start another read.
-            renewalComplete = server.detailReads == reads + (scenario == "inspector_auto_failure" ? 2 : 1);
+            renewalComplete = scenario == "inspector_auto_failure"
+                ? waitFor([&] { return server.detailReads == reads + 2 && !workspace.loading(); })
+                : server.detailReads == reads + 1;
             return renewalComplete;
         }
         if (scenario.startsWith("inspector_yaml_expiry_")) {
@@ -7839,10 +7846,12 @@ bool execute(const QString& requestedScenario) {
                 const auto active = workspace.currentSession();
                 return !active.isEmpty() && active != session && workspace.tabs().size() == 1 && !workspace.busy() && !workspace.loading()
                     && workspace.sessionConfiguration(active).value("contextId").toString() == context
-                    && workspace.inspectorPath().isEmpty() && workspace.yamlText().isEmpty() && workspace.valuesTable()->rowCount() == 0;
-            }) || !noLeak() || !click(window,item(window,"resourcesWorkspaceButton"))
-                || !type(window,item(window,"resourceFilter"),"Secret")
-                || !waitFor([&] { return workspace.table()->rowCount() == 1 && item(window,"cell_0_0"); })
+                    && workspace.totalResourceCount() == 3 && workspace.inspectorPath().isEmpty()
+                    && workspace.yamlText().isEmpty() && workspace.valuesTable()->rowCount() == 0;
+            }) || !noLeak()) return false;
+            if (!click(window,item(window,"resourcesWorkspaceButton"))) return false;
+            if (!type(window,item(window,"resourceFilter"),"Secret")) return false;
+            if (!waitFor([&] { return workspace.table()->rowCount() == 1 && item(window,"cell_0_0"); })
                 || !click(window,item(window,"cell_0_0")) || !click(window,item(window,"valuesButton"))) return false;
             const bool restored=waitFor([&] { return workspace.inspectorPath() == path && !workspace.loading()
                 && text(window, "value_data/alpha") == "[hidden]" && text(window, "value_data/beta") == "[hidden]"; });

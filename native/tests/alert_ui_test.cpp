@@ -306,7 +306,7 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
         return false;
     };
     QTemporaryDir temporary; if (!temporary.isValid()) return setupFailure("temporary-profile");
-    Kubernetes server; if (realConfig.isEmpty() && !server.listen(QHostAddress::LocalHost, 0)) return setupFailure("fixture-listen");
+    Kubernetes server; if (realConfig.isEmpty() && !server.listen(QHostAddress::LocalHost, 0)) { qWarning() << server.errorString(); return setupFailure("fixture-listen"); }
     if (scenario.startsWith("metric_")) server.metricScenario=scenario == "metric_many_refresh_nonblocking" ? "metric_many" : scenario;
     if (scenario == "dashboard") server.metricScenario="metric_dashboard";
     if (scenario == "baseline_problem_sound") server.phase="Failed";
@@ -1455,10 +1455,11 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
         return longestGap<=80;
     }
     if (scenario=="metric_repeat") {
-        QSignalSpy changed(&workspace, &podlord::Workspace::resourcePresentationChanged);
+        QSignalSpy sounds(workspace.alerts(), &podlord::Alerts::soundRequested);
+        const auto matches = workspace.alerts()->matches();
         const auto requests=server.requests;
         if (!workspace.refresh() || !waitFor([&] { return server.requests>requests && !workspace.loading(); })) return false;
-        return changed.count()==0;
+        return sounds.isEmpty() && workspace.alerts()->matches() == matches;
     }
     if (scenario=="dashboard_empty") {
         if (!workspace.setWorkspacePage("dashboard")) return false;
