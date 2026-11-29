@@ -456,7 +456,14 @@ target_sources(podlord_workspace PRIVATE src/ui_language.cpp src/workspace_langu
 target_sources(podlord_workspace PRIVATE src/yaml_presentation.cpp)
 target_sources(podlord_workspace PRIVATE src/platform_websocket_tls.cpp)
 target_sources(podlord_workspace PRIVATE src/runtime_diagnostics.cpp src/workspace_diagnostics.cpp)
-target_sources(podlord_workspace PRIVATE src/resource_cache_diagnostics.cpp src/release_updates.cpp src/workspace_windows.cpp src/window_host.cpp)
+target_sources(podlord_workspace PRIVATE src/resource_cache_diagnostics.cpp src/release_updates.h src/workspace_windows.cpp src/window_host.cpp)
+if(PODLORD_MAC_APP_STORE OR IOS)
+    set(distribution_channel store)
+    target_sources(podlord_workspace PRIVATE src/store_release_updates.cpp)
+else()
+    set(distribution_channel direct)
+    target_sources(podlord_workspace PRIVATE src/release_updates.cpp)
+endif()
 target_sources(podlord_workspace PRIVATE src/workspace_snapshots.cpp src/system_typography.cpp src/music.cpp)
 if(IOS)
     target_sources(podlord_workspace PRIVATE src/music_platform_ios.mm)
@@ -529,6 +536,7 @@ foreach(file IN LISTS dependency_notice_files)
     set_source_files_properties("${file}" PROPERTIES QT_RESOURCE_ALIAS "${file}")
 endforeach()
 set(workspace_qml_files
+    ui/${distribution_channel}/AboutQuotes.js
     ui/Main.qml ui/IconButton.qml ui/FlatButton.qml ui/DialogHeader.qml ui/ModalDialog.qml ui/WorkspaceTab.qml ui/WrappingCheckBox.qml ui/ResourceSidebar.qml ui/PulseStrip.qml
     ui/ConnectionsView.qml ui/SettingsView.qml ui/AboutView.qml
     ui/PasteSourceDialog.qml ui/AwsProfileDialog.qml ui/FieldFilterEditor.qml
@@ -626,7 +634,7 @@ if(PODLORD_MAC_APP_STORE AND BUILD_TESTING)
     foreach(scenario file_copy folder reference_ca reference_token unknown_exec unknown_exec_start native_oidc native_aks native_eks native_gke sources updates ui)
         add_test(NAME native.store.${scenario} COMMAND store-boundary-test ${scenario})
         set_tests_properties(native.store.${scenario} PROPERTIES TIMEOUT 30 LABELS "store"
-            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;PODLORD_DISABLE_AUDIO=1")
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Basic;PODLORD_DISABLE_AUDIO=1")
     endforeach()
 endif()
 if(IOS)

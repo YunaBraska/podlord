@@ -45,6 +45,7 @@ bool run(const QString& scenario) {
         const QByteArray invalid = "old private direct-download metadata";
         REQUIRE(cache.write(invalid) == invalid.size()); cache.close();
         podlord::ReleaseUpdates updates(profile.path());
+        REQUIRE(updates.officialEndpoint().isEmpty() && updates.compatibleAssetName().isEmpty());
         REQUIRE(!updates.startAutomaticChecks() && !updates.checkNow() && !updates.checkIfDue());
         const auto state = updates.state();
         REQUIRE(!state["enabled"].toBool() && !state["available"].toBool() && !state["newer"].toBool());
@@ -85,6 +86,7 @@ bool run(const QString& scenario) {
         REQUIRE(!podlord::test::visibleItem(window->contentItem(), "aboutCoffee"));
         REQUIRE(!podlord::test::visibleItem(window->contentItem(), "aboutKofi"));
         REQUIRE(!podlord::test::visibleItem(window->contentItem(), "aboutLiberapay"));
+        REQUIRE(!podlord::test::visibleItem(window->contentItem(), "aboutCheckUpdates"));
         const auto* quote = podlord::test::visibleItem(window->contentItem(), "aboutQuote");
         REQUIRE(quote);
         const auto quoteText = quote->property("text").toString().toLower();

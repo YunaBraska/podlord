@@ -57,7 +57,7 @@ jobs:
   app_store_upload:
     needs: app_store_package
     if: github.ref == 'refs/heads/main'
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@c50354ba274461b06a13b961d219629d3bb57ae2
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@ae39d5fc06cfe92e903872f97ab96548ddf3736a
     with:
       app_name: Podlord
     secrets: inherit
@@ -65,7 +65,7 @@ jobs:
   ios_store_upload:
     needs: app_store_package
     if: github.ref == 'refs/heads/main'
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@c50354ba274461b06a13b961d219629d3bb57ae2
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@ae39d5fc06cfe92e903872f97ab96548ddf3736a
     with:
       app_name: Podlord
       artifact_name: ios-app-store-package
