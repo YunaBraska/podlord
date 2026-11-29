@@ -26,6 +26,7 @@ TabButton {
         color: tab.enabled ? workspace.appearanceColors.text : workspace.appearanceColors.muted
     }
     background: Rectangle {
+        radius: workspace.appearanceColors.controlRadius
         color: tab.down ? workspace.appearanceColors.selection
             : tab.hovered ? workspace.appearanceColors.raised : "transparent"
         border.color: tab.activeFocus ? workspace.appearanceColors.accent : "transparent"

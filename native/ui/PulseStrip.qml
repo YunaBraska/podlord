@@ -54,7 +54,7 @@ Row {
                 leftPadding: 7; rightPadding: 7; topPadding: 3; bottomPadding: 3
                 Accessible.name: modelData.label + ": " + modelData.usage
                 onClicked: detailsRequested()
-                background: Rectangle { color: workspace.appearanceColors.inset; border.color: metricCard.activeFocus ? workspace.appearanceColors.accent : workspace.appearanceColors.border }
+                background: Rectangle { radius: workspace.appearanceColors.controlRadius; color: workspace.appearanceColors.inset; border.color: metricCard.activeFocus ? workspace.appearanceColors.accent : workspace.appearanceColors.border }
                 contentItem: Item {
                     RowLayout {
                         anchors.fill: parent; anchors.bottomMargin: metricCard.modelData.bar ? 4 : 0

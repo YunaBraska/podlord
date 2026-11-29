@@ -390,7 +390,7 @@ Pane {
                     objectName: "overview_" + modelData.id
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    text: modelData.metric?.barAvailable && inspector.width >= 600 ? modelData.metric.usage : modelData.value
+                    text: modelData.value
                     color: workspace.inspectorFieldColor(modelData.id)
                     Accessible.name: modelData.label + ": " + text
                 }
@@ -406,7 +406,7 @@ Pane {
                     }
                     Component {
                         id: metricComponent
-                        MetricBar { metric: overviewRow.field.metric; showValues: inspector.width >= 600 }
+                        MetricBar { metric: overviewRow.field.metric }
                     }
                     Component {
                         id: readinessComponent

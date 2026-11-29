@@ -4,10 +4,9 @@ import QtQuick.Controls
 ProgressBar {
     id: bar
     required property var metric
-    property bool showValues: false
     objectName: "metric_" + metric.id + "_bar"
     visible: metric.barAvailable === true
-    implicitHeight: showValues ? 10 + referenceValues.implicitHeight : 8
+    implicitHeight: 8
     from: 0
     to: 1
     value: metric.fraction
@@ -35,15 +34,5 @@ ProgressBar {
             Accessible.role: Accessible.Indicator
             Accessible.name: bar.metric.label + " " + modelData.label + " " + modelData.value
         }
-    }
-    SelectableText {
-        id: referenceValues
-        objectName: "metric_" + bar.metric.id + "_marker_values"
-        visible: bar.showValues && text !== ""
-        y: 10
-        width: bar.width
-        text: bar.metric.markerLabels || ""
-        color: workspace.appearanceColors.text
-        font.pixelSize: workspace.textSizes.cell
     }
 }

@@ -58,7 +58,7 @@ ApplicationWindow {
     }
     readonly property bool tabsInHeader: workspace.tabs.length > 1 && !inputPriority && !compactInspector
         && sessionTabs.desiredWidth > 0
-        && headerLayout.width >= navigationRow.fullWidth + sessionTabs.desiredWidth + headerMetrics.fullWidth
+        && headerLayout.width >= navigationRow.fullWidth + sessionTabs.desiredWidth
             + (sidebarControl.visible ? sidebarControl.implicitWidth : 0)
             + (closeContextControl.visible ? closeContextControl.implicitWidth : 0) + 4 * headerLayout.spacing
     readonly property real keyboardTop: Qt.inputMethod.visible
@@ -921,6 +921,7 @@ ApplicationWindow {
             TextField {
                 id: resourceFilterInput
                 objectName: "resourceFilter"
+                background: Rectangle { radius: workspace.appearanceColors.controlRadius; color: workspace.appearanceColors.inset; border.color: resourceFilterInput.activeFocus ? workspace.appearanceColors.accent : workspace.appearanceColors.border }
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 enabled: workspace.currentSession !== "" && !workspace.busy
                 Layout.fillWidth: true
@@ -941,6 +942,7 @@ ApplicationWindow {
             }
             TextField {
                 id: eventFilterInput; objectName: "eventFilter"
+                background: Rectangle { radius: workspace.appearanceColors.controlRadius; color: workspace.appearanceColors.inset; border.color: eventFilterInput.activeFocus ? workspace.appearanceColors.accent : workspace.appearanceColors.border }
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: window.controlHeight
                 visible: window.searchOpen && workspace.workspacePage === "events"

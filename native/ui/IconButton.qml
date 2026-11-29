@@ -22,6 +22,7 @@ ToolButton {
     HoverHandler { id: iconHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
     PlainToolTip { target: control; delay: control.visualFocus ? 0 : 700 }
     background: Rectangle {
+        radius: workspace.appearanceColors.controlRadius
         color: control.down || control.checked ? workspace.appearanceColors.selection
             : control.hovered ? workspace.appearanceColors.raised : control.quiet ? "transparent" : workspace.appearanceColors.inset
         border.color: control.quiet && !control.activeFocus ? "transparent" : control.destructive ? workspace.appearanceColors.danger

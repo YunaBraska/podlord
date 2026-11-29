@@ -9,6 +9,7 @@ Button {
         implicitContentHeight + topPadding + bottomPadding)
     padding: 6
     background: Rectangle {
+        radius: workspace.appearanceColors.controlRadius
         color: control.down || control.checked ? workspace.appearanceColors.selection
             : control.hovered ? workspace.appearanceColors.raised : workspace.appearanceColors.inset
         border.color: control.destructive ? workspace.appearanceColors.danger

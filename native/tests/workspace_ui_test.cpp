@@ -3822,6 +3822,15 @@ bool execute(const QString& requestedScenario) {
             return header && strip && strip->isVisible()
                 && header->mapRectToScene(header->boundingRect()).contains(strip->mapRectToScene(strip->boundingRect()));
         })) { std::fputs("Two session tabs did not use free toolbar space.\n", stderr); return false; }
+        window->resize(1200, 920);
+        if (!waitFor([&] {
+            const auto* header = item(window, "workspaceToolbar");
+            const auto* metrics = item(window, "headerMetrics");
+            return header && metrics && header->mapRectToScene(header->boundingRect()).contains(strip->mapRectToScene(strip->boundingRect()))
+                && strip->mapRectToScene(strip->boundingRect()).right() <= metrics->mapRectToScene(metrics->boundingRect()).left() + 1;
+        })) { std::fputs("Tabs left usable toolbar space at medium width.\n", stderr); return false; }
+        if (!saveShellFrame(window, scenario + "-medium")) return false;
+        window->resize(1920, 920);
         const auto redundantTooltip = [&](QQuickItem* control) {
             control->forceActiveFocus(Qt::TabFocusReason);
             QTest::qWait(800);
@@ -4631,11 +4640,10 @@ bool execute(const QString& requestedScenario) {
                 if (showCpu.hasError() || !waitFor([&] {
                     const auto* bar=item(window,"metric_cpu_bar");
                     const auto* marker=item(window,"metric_cpu_marker_request");
-                    const auto* labels=item(window,"metric_cpu_marker_values");
                     const auto* value=item(window,"overview_metric_cpu");
-                    return bar && bar->isVisible() && marker && marker->isVisible() && labels && labels->isVisible() && value
-                        && value->property("text").toString()=="2000 mCPU"
-                        && labels->property("text").toString().contains("request 100 mCPU")
+                    return bar && bar->isVisible() && marker && marker->isVisible() && value
+                        && value->property("text").toString().contains("2000 mCPU")
+                        && value->property("text").toString().contains("request: 100 mCPU")
                         && marker->height()<=8
                         && marker->mapToItem(bar,QPointF{}).x() >= -1
                         && marker->mapToItem(bar,QPointF{}).x() < bar->width();
@@ -4649,11 +4657,11 @@ bool execute(const QString& requestedScenario) {
                 if (showMemory.hasError() || !waitFor([&] {
                     const auto* bar=item(window,"metric_memory_bar");
                     const auto* marker=item(window,"metric_memory_marker_limit");
-                    const auto* labels=item(window,"metric_memory_marker_values");
                     const auto* value=item(window,"overview_metric_memory");
-                    return bar && bar->isVisible() && marker && marker->isVisible() && labels && labels->isVisible() && value
-                        && value->property("text").toString()=="91 MiB"
-                        && labels->property("text").toString().contains("request 70 MiB · limit 170 MiB")
+                    return bar && bar->isVisible() && marker && marker->isVisible() && value
+                        && value->property("text").toString().contains("91 MiB")
+                        && value->property("text").toString().contains("request: 70 MiB")
+                        && value->property("text").toString().contains("limit: 170 MiB")
                         && marker->height()<=8 && marker->mapToItem(bar,QPointF{}).x()+marker->width()<=bar->width();
                 }) || !saveShellFrame(window,scenario+"-memory",item(window,"workspaceInspector"))) return false;
                 QQmlExpression reveal(qmlContext(scroll),scroll,"positionViewAtIndex(count - 1, ListView.Center)");
@@ -6742,7 +6750,11 @@ bool execute(const QString& requestedScenario) {
     if (scenario == "cache_expiry") {
         reference = reference.addSecs(86401);
         if (!workspace.refresh()) return false;
-        return waitFor([&] { return workspace.table()->rowCount() == 0 && text(window, "syncProblemMessage").contains("HTTP 500"); });
+        if (!waitFor([&] { return workspace.table()->rowCount() == 0 && text(window, "syncProblemMessage").contains("HTTP 500"); })
+            || !workspace.setWorkspacePage("map")) return false;
+        return waitFor([&] { auto* empty = item(window, "emptyRadar"); return empty && empty->isVisible()
+            && empty->property("text").toString() == "Resources unavailable. See footer for details."; })
+            && saveShellFrame(window, scenario);
     }
     if (scenario == "sync" || scenario == "periodic_sync" || scenario == "inactive_sync" || scenario == "adaptive_sync") {
         reference = reference.addSecs(26);

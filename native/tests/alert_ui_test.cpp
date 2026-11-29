@@ -302,8 +302,7 @@ public:
 };
 bool run(const QString& scenario, const QString& realConfig={}, const QString& capturePath={}) {
     const auto setupFailure = [&](const char* stage) {
-        if (scenario.startsWith("reference_cell_"))
-            std::fprintf(stderr, "Alert cell setup failed: scenario=%s stage=%s\n", qPrintable(scenario), stage);
+        std::fprintf(stderr, "Alert UI setup failed: scenario=%s stage=%s\n", qPrintable(scenario), stage);
         return false;
     };
     QTemporaryDir temporary; if (!temporary.isValid()) return setupFailure("temporary-profile");
@@ -1501,14 +1500,12 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
         const auto failure=[&](const char* stage) {
             auto* overview=item(window,"overviewScroll");
             const auto* usage=item(window,"overview_metric_cpu");
-            const auto* reference=item(window,"metric_cpu_marker_values");
-            std::fprintf(stderr,"Metric Inspector failed at %s: path=%s page=%s fresh=%d error=%s status=%s requests=%d overviewY=%g originY=%g height=%g contentHeight=%g usage=%s references=%s\n",
+            std::fprintf(stderr,"Metric Inspector failed at %s: path=%s page=%s fresh=%d error=%s status=%s requests=%d overviewY=%g originY=%g height=%g contentHeight=%g value=%s\n",
                 stage,qPrintable(workspace.inspectorPath()),qPrintable(workspace.inspectorPage()),workspace.canEditYaml(),
                 qPrintable(workspace.error()),qPrintable(workspace.inspectorStatus()),server.requests,
                 overview ? overview->property("contentY").toDouble() : 0,overview ? overview->property("originY").toDouble() : 0,
                 overview ? overview->height() : 0,overview ? overview->property("contentHeight").toDouble() : 0,
-                qPrintable(usage ? usage->property("text").toString() : QString("<absent>")),
-                qPrintable(reference ? reference->property("text").toString() : QString("<absent>")));
+                qPrintable(usage ? usage->property("text").toString() : QString("<absent>")));
             if (overview) {
                 const auto viewport=podlord::test::visibleBounds(window,overview);
                 const auto scene=overview->mapRectToScene(QRectF(QPointF{},overview->size()));
@@ -1553,10 +1550,8 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
             if (scenario=="metric_zero") return usage.contains("0 mCPU") && !usage.contains("Unavailable");
             if (scenario=="metric_partial") return usage.contains("25 mCPU") && usage.contains("incomplete");
             if (scenario=="metric_stale") return usage.contains("25 mCPU") && !usage.contains("stale");
-            const auto* reference=item(window, "metric_cpu_marker_values");
-            return usage.contains("25 mCPU") && reference
-                && reference->property("text").toString().contains("request 10 mCPU")
-                && reference->property("text").toString().contains("limit 100 mCPU");
+            return usage.contains("25 mCPU") && usage.contains("request: 10 mCPU")
+                && usage.contains("limit: 100 mCPU");
         });
         if (!measured) return failure("metric semantics");
         return measured;
