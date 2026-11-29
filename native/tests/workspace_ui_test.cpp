@@ -2652,7 +2652,7 @@ bool execute(const QString& requestedScenario) {
             auto* navigation = item(window,"quickOpenDropdown")->parentItem();
             navigation->ensurePolished();
             QMap<QString, qreal> navigationPositions;
-            for (const auto* name : {"quickOpenDropdown", "mapWorkspaceButton", "resourcesWorkspaceButton", "settingsWorkspaceButton", "workspaceMusicButton"}) {
+            for (const auto* name : {"quickOpenDropdown", "mapWorkspaceButton", "resourcesWorkspaceButton", "settingsWorkspaceButton"}) {
                 auto* control = item(window,name);
                 if (!control || !control->isVisible()) return false;
                 navigationPositions.insert(name, control->mapToScene({0, 0}).x());
@@ -2664,7 +2664,23 @@ bool execute(const QString& requestedScenario) {
                 if (!control || qAbs(control->mapToScene({0, 0}).x() - position.value()) > 1) return false;
             }
             if (item(window,"workspaceSearchButton")->mapToScene({0, 0}).x()
-                <= item(window,"workspaceMusicButton")->mapToScene({0, 0}).x()) return false;
+                <= item(window,"settingsWorkspaceButton")->mapToScene({0, 0}).x()) return false;
+            auto* mute = item(window,"masterAudioMute");
+            auto* music = item(window,"workspaceMusicButton");
+            auto* save = item(window,"saveFilterPreset");
+            if (!mute || !music || !save || !mute->isVisible() || !music->isVisible() || !save->isVisible()
+                || mute->parentItem()!=music->parentItem() || music->parentItem()!=save->parentItem()) return false;
+            const auto muteBounds=mute->mapRectToScene({0,0,mute->width(),mute->height()});
+            const auto musicBounds=music->mapRectToScene({0,0,music->width(),music->height()});
+            const auto saveBounds=save->mapRectToScene({0,0,save->width(),save->height()});
+            if (qAbs(muteBounds.center().y()-musicBounds.center().y())>1
+                || qAbs(musicBounds.center().y()-saveBounds.center().y())>1
+                || muteBounds.right()>musicBounds.left() || musicBounds.right()>saveBounds.left()
+                || !displayedWithin(item(window,"workspaceSidebar"),save)) return false;
+            workspace.music()->setMuted(true);
+            if (!click(window,music) || !waitFor([&] { return workspace.music()->playing(); })
+                || !music->property("activeIndicator").toBool() || !click(window,music)
+                || !waitFor([&] { return !workspace.music()->playing(); })) return false;
             window->resize(320,640);
             if (!waitFor([&] { return !item(window,"settingsWorkspaceButton")->isVisible(); })
                 || !click(window,item(window,"settingsWorkspaceButton")) || workspace.workspacePage()!="settings"
@@ -3693,7 +3709,7 @@ bool execute(const QString& requestedScenario) {
                     if (!waitFor([&] { return !frames.isEmpty(); })) return false;
                     int checked = 0;
                     for (const auto* name : {"workspaceSearchButton","quickOpenDropdown","workspaceActionsButton","toggleSidebar",
-                        "renameCurrentSession","masterAudioMute","resetResourceFilters","filterPreset","saveFilterPreset",
+                        "renameCurrentSession","masterAudioMute","workspaceMusicButton","resetResourceFilters","filterPreset","saveFilterPreset",
                         "renameFilterPreset","deleteFilterPreset",
                         "radarZoomOut","radarZoom","toggleLandscapeFilters"}) {
                         auto* control = item(window,name);
@@ -3714,6 +3730,21 @@ bool execute(const QString& requestedScenario) {
                         ++checked;
                     }
                     if (checked < 3) return false;
+                    if (drawer) {
+                        auto* sidebar=item(window,"workspaceSidebar");
+                        auto* mute=item(window,"masterAudioMute");
+                        auto* music=item(window,"workspaceMusicButton");
+                        auto* save=item(window,"saveFilterPreset");
+                        if (!sidebar || !mute || !music || !save
+                            || !displayedWithin(sidebar,mute) || !displayedWithin(sidebar,music)
+                            || !displayedWithin(sidebar,save)) return false;
+                        const auto muteBounds=mute->mapRectToScene({0,0,mute->width(),mute->height()});
+                        const auto musicBounds=music->mapRectToScene({0,0,music->width(),music->height()});
+                        const auto saveBounds=save->mapRectToScene({0,0,save->width(),save->height()});
+                        if (qAbs(muteBounds.center().y()-musicBounds.center().y())>1
+                            || qAbs(musicBounds.center().y()-saveBounds.center().y())>1
+                            || muteBounds.right()>musicBounds.left() || musicBounds.right()>saveBounds.left()) return false;
+                    }
                     auto* source = item(window,"sourcesButton");
                     if (source && source->isVisible()) {
                         auto* label = source->property("contentItem").value<QQuickItem*>();

@@ -107,7 +107,6 @@ ApplicationWindow {
         actions: [mapCommand, resourcesCommand, eventsCommand, connectionsCommand, settingsCommand]
     }
     Action { id: sidebarCommand; text: "Show or hide radar and filters"; enabled: workspace.currentSession !== ""; onTriggered: window.toggleSidebar() }
-    Action { id: musicCommand; text: workspace.uiText[workspace.music.playing ? "music.pause" : "music.play"]; onTriggered: workspace.music.playing ? workspace.music.pause() : workspace.music.play() }
     Action {
         id: searchCommand
         text: workspace.uiText["nav.search"]
@@ -652,7 +651,7 @@ ApplicationWindow {
                     LayoutMirroring.enabled: workspace.uiRightToLeft
                     LayoutMirroring.childrenInherit: true
                     spacing: window.touchLayout ? 0 : 4
-                    readonly property var controls: [quickOpenControl, mapControl, resourcesControl, eventsControl, connectionsControl, settingsControl, musicControl, searchToggle]
+                    readonly property var controls: [quickOpenControl, mapControl, resourcesControl, eventsControl, connectionsControl, settingsControl, searchToggle]
                     readonly property real fullWidth: controls.filter(control => control.available !== false)
                         .reduce((total, control) => total + control.implicitWidth + spacing, workspaceActionsButton.implicitWidth)
                     function fits(control) {
@@ -670,14 +669,6 @@ ApplicationWindow {
                     NavButton { id: eventsControl; readonly property bool available: window.hasEvents; objectName: "eventsWorkspaceButton"; glyph: "Event"; action: eventsCommand; text: workspace.uiText["nav.events"]; visible: available && navigationRow.fits(this) }
                     NavButton { id: connectionsControl; readonly property bool available: window.hasConnections; objectName: "portForwardTasksButton"; glyph: "Service"; action: connectionsCommand; Accessible.name: "Connections in this tab"; visible: available && navigationRow.fits(this) }
                     NavButton { id: settingsControl; objectName: "settingsWorkspaceButton"; glyph: "Settings"; action: settingsCommand; text: workspace.uiText["nav.settings"]; visible: navigationRow.fits(this) }
-                    IconButton {
-                        id: musicControl
-                        objectName: "workspaceMusicButton"
-                        glyph: workspace.music.playing ? "Pause" : "Play"
-                        action: musicCommand
-                        activeIndicator: workspace.music.playing
-                        visible: navigationRow.fits(this)
-                    }
                     IconButton {
                         id: searchToggle
                         readonly property bool available: searchCommand.enabled

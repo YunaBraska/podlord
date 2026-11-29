@@ -207,11 +207,26 @@ Pane {
                     onClicked: renameRequested()
                 }
                 IconButton { objectName: "resetResourceFilters"; glyph: "Close"; text: "Reset filters"; enabled: workspace.currentSession !== "" && (workspace.workspacePage === "events" ? workspace.eventFilterText !== "" : workspace.problemsOnly || workspace.activityOnly || workspace.filterText !== "" || Object.keys(workspace.resourceFieldFilters).length > 0); onClicked: workspace.workspacePage === "events" ? workspace.filterEvents("") : workspace.resetResourceFilters() }
-                IconButton { objectName: "masterAudioMute"; glyph: workspace.alerts.muted ? "Mute" : "Volume"; text: workspace.uiText[workspace.alerts.muted ? "music.unmuteAlerts" : "music.muteAlerts"]; enabled: !workspace.alerts.busy; onClicked: workspace.alerts.setPreferences(!workspace.alerts.muted, workspace.alerts.reducedMotion) }
             }
             RowLayout {
                 Layout.fillWidth: true
                 SelectableText { objectName: "filterTitle"; text: workspace.uiText["filters.title"]; font.bold: true; Layout.fillWidth: true }
+                IconButton { objectName: "masterAudioMute"; glyph: workspace.alerts.muted ? "Mute" : "Volume"; text: workspace.uiText[workspace.alerts.muted ? "music.unmuteAlerts" : "music.muteAlerts"]; enabled: !workspace.alerts.busy; onClicked: workspace.alerts.setPreferences(!workspace.alerts.muted, workspace.alerts.reducedMotion) }
+                IconButton {
+                    objectName: "workspaceMusicButton"
+                    glyph: workspace.music.playing ? "Pause" : "Play"
+                    text: workspace.uiText[workspace.music.playing ? "music.pause" : "music.play"]
+                    activeIndicator: workspace.music.playing
+                    onClicked: workspace.music.playing ? workspace.music.pause() : workspace.music.play()
+                }
+                IconButton { objectName: "saveFilterPreset"; glyph: "Save"; text: workspace.uiText["action.save"]; enabled: !workspace.filterPresetsBusy && workspace.currentSession !== ""; onClicked: {
+                    sidebar.presetsExpanded = true
+                    if (!sidebar.namingPreset) {
+                        sidebar.namingPreset = true
+                        presetName.text = ""
+                        Qt.callLater(function() { presetName.forceActiveFocus() })
+                    } else if (presetName.text.trim() !== "") workspace.saveFilterPreset(presetName.text)
+                } }
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -221,14 +236,7 @@ Pane {
             }
             RowLayout {
                 Layout.fillWidth: true
-                IconButton { objectName: "saveFilterPreset"; glyph: "Save"; text: workspace.uiText["action.save"]; enabled: !workspace.filterPresetsBusy && workspace.currentSession !== ""; onClicked: {
-                    sidebar.presetsExpanded = true
-                    if (!sidebar.namingPreset) {
-                        sidebar.namingPreset = true
-                        presetName.text = ""
-                        Qt.callLater(function() { presetName.forceActiveFocus() })
-                    } else if (presetName.text.trim() !== "") workspace.saveFilterPreset(presetName.text)
-                } }
+                visible: workspace.filterPresets.length > 1
                 IconButton {
                     id: preset; objectName: "filterPreset"
                     Layout.fillWidth: true; showText: true

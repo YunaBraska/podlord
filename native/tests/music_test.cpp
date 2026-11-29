@@ -206,19 +206,11 @@ bool run(const QString& scenario) {
         if (!window) return false;
         window->resize(scenario == "ui_narrow" ? 320 : 1440, 640);
         if (!waitFor([&] { return !workspace.busy(); })) return false;
-        const bool overflow = !visibleItem(window->contentItem(), "workspaceMusicButton");
-        if (overflow && !click(window, "workspaceActionsButton")) return false;
-        if (!waitFor([&] { return visibleItem(window->contentItem(), "workspaceMusicButton"); })) return false;
-        auto* actions = window->findChild<QObject*>("workspaceActionsMenu");
-        if (overflow && (!actions || !waitFor([&] { return actions->property("opened").toBool(); }))) return false;
-        auto* button = visibleItem(window->contentItem(), "workspaceMusicButton");
-        const auto bounds = button->mapRectToScene({0, 0, button->width(), button->height()});
-        if (button->property("text") != workspace.uiText()["music.play"] || bounds.left() < 0 || bounds.top() < 0
-            || bounds.right() > window->width() || bounds.bottom() > window->height() || button->height() < (scenario == "ui_narrow" ? 44 : 32)) return false;
+        if (visibleItem(window->contentItem(), "workspaceMusicButton")) return false;
         if (window->findChild<QObject*>("musicMenu") || visibleItem(window->contentItem(), "musicTrack")) return false;
         const auto frame = qEnvironmentVariable("PODLORD_MUSIC_FRAME");
         if (!frame.isEmpty() && !window->grabWindow().save(frame)) return false;
-        return click(window, "workspaceMusicButton") && !workspace.music()->playing() && requests.isEmpty();
+        return !workspace.music()->playing() && requests.isEmpty();
     }
     return false;
 }
