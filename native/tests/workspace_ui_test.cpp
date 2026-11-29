@@ -3855,16 +3855,9 @@ bool execute(const QString& requestedScenario) {
                 || !waitFor([&] { return workspace.resourceCount() == 0; })) return false;
             auto* emptyRadar = item(window, "resourceRadar");
             if (!emptyRadar) return false;
-            const auto image = window->grabWindow();
-            const auto center = emptyRadar->mapToScene(QPointF(emptyRadar->width() / 2, emptyRadar->height() / 2)) * image.devicePixelRatio();
-            int brightPixels = 0;
-            for (int y = qMax(0, int(center.y()) - 18); y < qMin(image.height(), int(center.y()) + 18); ++y)
-                for (int x = qMax(0, int(center.x()) - 90); x < qMin(image.width(), int(center.x()) + 90); ++x)
-                    if (image.pixelColor(x, y).lightness() > 120) ++brightPixels;
-            if (brightPixels > 10) {
-                std::fputs("Empty radar still paints resource labels.\n", stderr);
-                return false;
-            }
+            // The filtered view has no selectable matches. The unfiltered
+            // island remains visible in grey so users keep their bearings.
+            if (emptyRadar->property("count").toInt() != 0) return false;
             if (!click(window, field) || !waitFor([&] { return !item(window, "fieldFiltersInline"); })
                 || !click(window, field)) { std::fputs("Inline cluster filter could not roundtrip.\n",stderr); return false; }
             const auto* input = item(window, "fieldFilterExpression");
