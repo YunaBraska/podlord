@@ -10,7 +10,6 @@ ToolButton {
     property bool showText: false
     property bool activeIndicator: false
     property bool destructive: false
-    property bool quiet: false
     property color glyphColor: destructive ? workspace.appearanceColors.danger : workspace.appearanceColors.text
     readonly property int targetSize: Window.window && (Window.window.width < 900 || Window.window.compactLandscape === true) ? 44 : 32
     implicitWidth: Math.max(targetSize, implicitContentWidth + leftPadding + rightPadding)
@@ -18,16 +17,15 @@ ToolButton {
     padding: 6
     Accessible.name: text
     property string tipText: text
-    property bool wantsTip: !showText && (iconHover.hovered || visualFocus)
+    property bool wantsTip: !showText && !checked && (iconHover.hovered || visualFocus)
     HoverHandler { id: iconHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
     PlainToolTip { target: control; delay: control.visualFocus ? 0 : 700 }
     background: Rectangle {
         radius: workspace.appearanceColors.controlRadius
         color: control.down || control.checked ? workspace.appearanceColors.selection
-            : control.hovered ? workspace.appearanceColors.raised : control.quiet ? "transparent" : workspace.appearanceColors.inset
-        border.color: control.quiet && !control.activeFocus ? "transparent" : control.destructive ? workspace.appearanceColors.danger
-            : control.checked || control.activeIndicator || control.activeFocus
-            ? workspace.appearanceColors.accent : workspace.appearanceColors.border
+            : control.hovered ? workspace.appearanceColors.raised : "transparent"
+        border.width: control.destructive || control.checked || control.activeIndicator || control.activeFocus ? 1 : 0
+        border.color: control.destructive ? workspace.appearanceColors.danger : workspace.appearanceColors.accent
     }
     contentItem: RowLayout {
         spacing: control.glyph !== "" && control.showText ? 6 : 0

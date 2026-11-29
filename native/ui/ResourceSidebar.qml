@@ -83,7 +83,7 @@ Pane {
     signal renameRequested()
     function focusPath(path, percent) { return radar.focusPath(path, percent) }
     padding: 6
-    background: Rectangle { color: workspace.appearanceColors.panel; border.color: workspace.appearanceColors.border }
+    background: Rectangle { color: workspace.appearanceColors.panel; border.width: 0 }
     contentItem: RowLayout {
         id: sidebarLayout
         spacing: 6

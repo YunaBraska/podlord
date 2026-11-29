@@ -31,8 +31,7 @@ Pane {
     }
     background: Rectangle {
         color: workspace.appearanceColors.panel
-        border.width: 1
-        border.color: workspace.appearanceColors.glow
+        border.width: 0
     }
     contentItem: ScrollView {
     id: inspectorScroll
@@ -329,7 +328,8 @@ Pane {
         implicitHeight: inspector.width < 600 ? 44 : 38
         visible: workspace.inspectorPage === "overview"
         color: workspace.appearanceColors.panel
-        border.color: workspace.appearanceColors.border
+        border.width: 0
+        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: workspace.appearanceColors.border }
         RowLayout {
             anchors.fill: parent; anchors.margins: 6
             spacing: 12
@@ -379,7 +379,8 @@ Pane {
             width: overviewScroll.width
             height: Math.max(32, overviewRow.implicitHeight + 8)
             color: workspace.appearanceColors.inset
-            border.color: workspace.appearanceColors.border
+            border.width: 0
+            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: workspace.appearanceColors.border }
             RowLayout {
                 id: overviewRow
                 anchors.fill: parent; anchors.margins: 4

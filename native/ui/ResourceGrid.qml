@@ -313,6 +313,8 @@ ColumnLayout {
             background: Rectangle {
                 color: parent.down || parent.hovered ? grid.colors.raised : grid.colors.panel
                 border.color: parent.activeFocus ? grid.colors.accent : grid.colors.border
+                border.width: parent.activeFocus ? 1 : 0
+                Rectangle { objectName: "headerDivider"; anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; visible: !parent.parent.activeFocus; color: grid.colors.border }
             }
             contentItem: RowLayout {
                 spacing: 6
@@ -454,7 +456,7 @@ ColumnLayout {
         property font font: grid.cellFont
         property real padding: grid.accessoryColumns.indexOf(column) >= 0 ? 0 : 6
         readonly property Item contentItem: cellText
-        property bool textTruncated: cellText.truncated
+        property bool textTruncated: cellText.contentWidth > cellText.width || cellText.contentHeight > cellText.height
         signal clicked()
         activeFocusOnTab: true
         required property int row
@@ -491,7 +493,6 @@ ColumnLayout {
         Accessible.onPressAction: cell.clicked()
         TextEdit {
             id: cellText
-            readonly property bool truncated: contentWidth > width || contentHeight > height
             Accessible.ignored: true
             anchors.fill: parent
             anchors.margins: cell.padding
@@ -516,7 +517,8 @@ ColumnLayout {
         }
         color: highlighted || current ? grid.colors.selection : hovered ? grid.colors.raised : grid.colors.inset
         border.color: activeFocus || (current && TableView.view.activeFocus) ? grid.colors.accent : grid.colors.border
-        border.width: 1
+        border.width: activeFocus || (current && TableView.view.activeFocus) ? 1 : 0
+        Rectangle { objectName: "cellRowDivider"; anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; visible: !cell.activeFocus && !(cell.current && cell.TableView.view.activeFocus); color: grid.colors.border }
         onClicked: { forceActiveFocus(Qt.MouseFocusReason); grid.activateCell(row, column) }
         Keys.onReturnPressed: grid.activateCell(row, column)
         Keys.onEnterPressed: grid.activateCell(row, column)
@@ -553,7 +555,9 @@ ColumnLayout {
         ResourceCell {
             id: accessoryCell
             required property var model
-            textTruncated: accessoryLoader.item ? accessoryLoader.item.truncated === true : false
+            textTruncated: grid.accessoryColumns.indexOf(column) >= 0
+                ? accessoryLoader.item?.truncated === true
+                : contentItem.contentWidth > contentItem.width || contentItem.contentHeight > contentItem.height
             tipText: grid.prefix === "value" && column === 2 ? model.valueDetail : text
             Loader {
                 id: accessoryLoader

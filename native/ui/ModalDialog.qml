@@ -15,7 +15,7 @@ Dialog {
     modal: true
     focus: true
     background: Rectangle {
-        radius: workspace.appearanceColors.controlRadius
+        radius: 8
         color: workspace.appearanceColors.panel
         border.color: workspace.appearanceColors.border
     }

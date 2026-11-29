@@ -2461,6 +2461,46 @@ bool execute(const QString& requestedScenario) {
         }
         const auto calls=server.requests.size();
         auto* radar=item(window,"resourceRadar");
+        if (scenario == "shell_visual_hierarchy") {
+            const auto number = [](QQuickItem* target, const QString& property) {
+                if (!target) return -1.0;
+                QQmlExpression expression(qmlContext(target), target, property);
+                const auto value = expression.evaluate();
+                return expression.hasError() ? -1.0 : value.toDouble();
+            };
+            auto* sidebar = item(window, "workspaceSidebar");
+            auto* map = item(window, "resourceRadarPane");
+            auto* mapButton = item(window, "settingsWorkspaceButton");
+            auto* metric = item(window, "pulse_pods");
+            if (!sidebar || !map || !mapButton || number(sidebar, "background.border.width") != 0
+                || number(map, "background.border.width") != 0
+                || number(mapButton, "background.border.width") != 0 || !metric
+                || number(metric, "background.border.width") != 0) {
+                qWarning() << "Shell chrome" << sidebar << map << mapButton << metric
+                    << number(sidebar, "background.border.width") << number(map, "background.border.width")
+                    << number(mapButton, "background.border.width") << number(metric, "background.border.width");
+                return false;
+            }
+            if (!workspace.setWorkspacePage("resources") || !waitFor([&] { return item(window, "cell_0_0") != nullptr; })) return false;
+            auto* selectedPage = item(window, "resourcesWorkspaceButton");
+            if (!selectedPage || !selectedPage->property("checked").toBool()) return false;
+            QTest::mouseMove(window, selectedPage->mapToScene({selectedPage->width() / 2, selectedPage->height() / 2}).toPoint());
+            if (selectedPage->property("wantsTip").toBool()) return false;
+            auto* header = item(window, "header_0");
+            auto* cell = item(window, "cell_0_0");
+            if (number(header, "background.border.width") != 0 || number(cell, "border.width") != 0
+                || !header->findChild<QQuickItem*>("headerDivider") || !cell->findChild<QQuickItem*>("cellRowDivider")) {
+                qWarning() << "Table chrome" << header << cell << number(header, "background.border.width") << number(cell, "border.width");
+                return false;
+            }
+            cell->forceActiveFocus();
+            if (!waitFor([&] { return number(cell, "border.width") == 1; })) return false;
+            if (!workspace.inspectPath("/api/v1/namespaces/default/pods/alpha")
+                || !waitFor([&] { return item(window, "workspaceInspector") != nullptr && workspace.canEditYaml(); })) return false;
+            auto* inspector = item(window, "workspaceInspector");
+            if (number(inspector, "background.border.width") != 0) return false;
+            return saveShellFrame(window, scenario);
+        }
         if (scenario=="shell_text_renderer_invalid") {
             if (!radar) return false;
             const auto pose=radar->property("viewPose");

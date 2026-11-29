@@ -8,6 +8,7 @@ import Podlord.Graphics 1.0
 
 Pane {
     id: radarPane
+    objectName: "resourceRadarPane"
     enabled: visible
     property bool expanded: false
     readonly property Item navigationHost: navigationSlot
@@ -43,7 +44,7 @@ Pane {
         const index = workspace.alertResourceIndex(path)
         if (grid.selectResource(index)) workspace.inspectPath(path)
     }
-    background: Rectangle { color: workspace.appearanceColors.radarGlass; border.color: workspace.appearanceColors.border }
+    background: Rectangle { color: workspace.appearanceColors.radarGlass; border.width: 0 }
     contentItem: Item {
         RowLayout {
             id: radarNavigation

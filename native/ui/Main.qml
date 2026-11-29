@@ -863,7 +863,6 @@ ApplicationWindow {
                                     IconButton {
                                         objectName: "detachSession_" + modelData.id
                                         glyph: "External"
-                                        quiet: true
                                         text: "Open " + modelData.name + " in a separate window"
                                         visible: workspace.windowActionsAvailable
                                         enabled: workspace.sessionWindowActionsReady
@@ -874,7 +873,6 @@ ApplicationWindow {
                                     IconButton {
                                         objectName: "closeSession_" + modelData.id
                                         glyph: "Close"
-                                        quiet: true
                                         text: workspace.uiText["action.close"]
                                         Accessible.name: "Close " + modelData.name
                                         enabled: !workspace.busy
