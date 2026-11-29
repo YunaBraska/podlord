@@ -22,8 +22,8 @@ on:
 permissions: {}
 
 concurrency:
-  group: podlord-release
-  cancel-in-progress: false
+  group: ${{ github.ref == 'refs/heads/main' && 'podlord-apple-delivery' || 'podlord-release' }}
+  queue: max
 
 jobs:
   version:
@@ -34,6 +34,8 @@ jobs:
     outputs:
       latest_tag: ${{ steps.latest_tag.outputs.latest_tag }}
       version: ${{ steps.version_info.outputs.version }}
+      macos_build_number: ${{ steps.apple.outputs.macos_build_number }}
+      ios_build_number: ${{ steps.apple.outputs.ios_build_number }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -75,6 +77,13 @@ jobs:
           fi
           printf 'version=%s\n' "$version"
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Resolve Apple build numbers
+        id: apple
+        shell: sh
+        run: |
+          set -eu
+          metadata=$(sh scripts/apple-delivery-version.sh)
+          printf '%s\n' "$metadata" >> "$GITHUB_OUTPUT"
 
   mode:
     needs: version
@@ -214,6 +223,7 @@ jobs:
     uses: ./.github/workflows/app-store.yml
     with:
       version: ${{ needs.version.outputs.version }}
+      build_number: ${{ needs.version.outputs.macos_build_number }}
       qualified: true
     secrets: inherit
 
@@ -226,12 +236,15 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
       store_package: true
+      build_number: ${{ needs.version.outputs.ios_build_number }}
     secrets: inherit
 
   app_store_upload:
     needs: [mode, app_store_package]
     if: needs.mode.outputs.release == 'true' && needs.app_store_package.result == 'success'
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@c50354ba274461b06a13b961d219629d3bb57ae2
+    permissions:
+      contents: read
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@ae39d5fc06cfe92e903872f97ab96548ddf3736a
     with:
       app_name: Podlord
     secrets: inherit
@@ -239,7 +252,9 @@ jobs:
   ios_store_upload:
     needs: [mode, ios_store_package]
     if: needs.mode.outputs.release == 'true' && needs.ios_store_package.result == 'success'
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@c50354ba274461b06a13b961d219629d3bb57ae2
+    permissions:
+      contents: read
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@ae39d5fc06cfe92e903872f97ab96548ddf3736a
     with:
       app_name: Podlord
       artifact_name: ios-app-store-package
@@ -275,6 +290,8 @@ jobs:
   chocolatey:
     needs: [version, release]
     if: needs.release.result == 'success'
+    permissions:
+      contents: read
     uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@c50354ba274461b06a13b961d219629d3bb57ae2
     with:
       package_id: podlord

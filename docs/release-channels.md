@@ -5,8 +5,18 @@ what must exist before it can publish?
 
 ## Shared CI/CD policy
 
-Every pull request and merge to `main` runs the native qualification workflow.
-A merge is a snapshot check only. It creates neither a tag nor a GitHub Release.
+Pull requests and merges to `main` run the native qualification workflow.
+Pages-only pushes are excluded from the main snapshot. Qualified snapshots
+upload a signed Universal2 macOS package and one signed IPA for iPhone and iPad
+to App Store Connect for TestFlight. They create no tag or GitHub Release and
+do not submit an app or a beta for review. Manual snapshots can only run on `main`.
+
+Snapshot marketing versions follow the UTC date as `YYYY.M.D` without leading
+zeroes. The stable and snapshot workflows share an ordered delivery queue and
+allocate distinct, increasing Apple build numbers. The iOS signing path uses
+Xcode 26 and preserves the iOS 17 minimum deployment target. Apple must process
+uploads before they appear in TestFlight. Tester access is managed there.
+
 The weekly release dispatcher can start `release.yml` only when production
 sources changed since the latest stable tag. The manual release workflow can
 also be forced for a deliberate unchanged release.
@@ -44,11 +54,11 @@ the stored App Store application certificate, installer certificate and
 provisioning profile. The Store sandbox requests only selected-file read access
 and outbound network access. It does not request incoming network access.
 
-`app-store-upload.yml` is one manual action. It selects the newest successful
-stable release package from `main`, rejects anything else, then uploads that
-immutable package to App Store Connect without rebuilding. Upload is separate
-from the GitHub release because it creates an external delivery. It does not
-submit App Review.
+The snapshot and stable workflows use the same pinned upload workflow. It
+validates and uploads the signed artifact retained for that run without
+rebuilding or submitting to App Review. Retrying a failed upload reuses the
+same signed artifact. If a newer package has already uploaded, dispatch a new
+snapshot on `main` instead of retrying the older package.
 
 Required repository secrets already exist:
 

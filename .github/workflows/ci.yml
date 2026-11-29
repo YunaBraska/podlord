@@ -15,6 +15,10 @@ on:
         required: false
         default: 0.1.0
         type: string
+      ios_store_build_number:
+        description: Sign the iOS qualification build with this Apple build number.
+        type: string
+        default: ''
 
 permissions:
   actions: read
@@ -29,6 +33,8 @@ jobs:
     uses: ./.github/workflows/native-qualify.yml
     with:
       version: ${{ inputs.version || '0.1.0' }}
+      ios_store_build_number: ${{ inputs.ios_store_build_number }}
+    secrets: inherit
   build:
     if: ${{ always() }}
     needs: native-preflight
