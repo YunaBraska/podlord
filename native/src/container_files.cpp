@@ -42,7 +42,9 @@ ContainerFiles::ContainerFiles(ResourceClient& client, QString session, QString 
     });
     connect(&timeout_, &QTimer::timeout, this, [this] { fail("files.execFailed"); });
     connect(&socket_, &QWebSocket::connected, this, [this] {
-        if (socket_.subprotocol() != "v5.channel.k8s.io") { fail("files.execFailed"); return; }
+        if (socket_.subprotocol() != "v5.channel.k8s.io" && socket_.subprotocol() != "v4.channel.k8s.io") {
+            fail("files.execFailed"); return;
+        }
         negotiated_ = true;
         if (!reported_) { reported_ = true; emit handshakeFinished(true, false); }
     });
@@ -84,7 +86,7 @@ QUrl ContainerFiles::suggestedSaveUrl() const {
 bool ContainerFiles::request(bool file, const QString& target) {
     if (busy_ || target.isEmpty() || !target.startsWith('/')) return false;
     pendingPath_ = target; file_ = file; busy_ = true; negotiated_ = false; stdoutClosed_ = false; statusClosed_ = false; reported_ = false;
-    output_.clear(); remoteStatus_.clear(); downloadName_.clear(); status_ = "files.loading";
+    output_.clear(); remoteStatus_.clear(); downloadName_.clear(); status_ = file ? "files.download" : "files.loading";
     emit changed();
     if (client_.startFileRead(session_, podPath_, container_, this)) return true;
     fail("files.targetChanged"); return false;
@@ -110,7 +112,7 @@ bool ContainerFiles::open(QNetworkRequest request) {
     url.setQuery(query); request.setUrl(url); request.setRawHeader("Accept", "*/*");
     auto tls = request.sslConfiguration(); tls.setAllowedNextProtocols({QSslConfiguration::NextProtocolHttp1_1});
     socket_.setSslConfiguration(tls);
-    QWebSocketHandshakeOptions options; options.setSubprotocols({"v5.channel.k8s.io"});
+    QWebSocketHandshakeOptions options; options.setSubprotocols({"v5.channel.k8s.io", "v4.channel.k8s.io"});
     socket_.open(request, options); return true;
 }
 bool ContainerFiles::browse(const QString& name) {

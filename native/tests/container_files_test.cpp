@@ -28,7 +28,7 @@ bool run(const QString& scenario) {
     }
     QTcpServer api;
     QWebSocketServer streams("Kubernetes files boundary", QWebSocketServer::NonSecureMode);
-    streams.setSupportedSubprotocols({"v5.channel.k8s.io"});
+    streams.setSupportedSubprotocols({scenario == "v4" ? "v4.channel.k8s.io" : "v5.channel.k8s.io"});
     REQUIRE(api.listen(QHostAddress::LocalHost));
     const QString path = "/api/v1/namespaces/default/pods/test-pod";
     const QJsonObject pod{{"apiVersion", "v1"}, {"kind", "Pod"},
@@ -105,7 +105,7 @@ bool run(const QString& scenario) {
             output.append("f", 1); output.append('\0'); output.append("hello.txt", 9); output.append('\0');
         } else output = "hello from pod\n";
         peer->sendBinaryMessage(QByteArray(1, char(1)) + output);
-        if (scenario == "status_disconnect") {
+        if (scenario == "status_disconnect" || scenario == "v4") {
             peer->sendBinaryMessage(QByteArray(1, char(3)) + "{\"status\":\"Success\"}");
             peer->close();
         } else {

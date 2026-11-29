@@ -3,6 +3,8 @@
 #include "background_http.h"
 #include "platform_tls.h"
 #include <QWebSocket>
+#include <QWebSocketServer>
+#include <QUrlQuery>
 #include <QMimeData>
 #include <memory>
 #include <QDragEnterEvent>
@@ -99,6 +101,9 @@ QJsonObject pod(const QString& name, const QString& kind = "Pod", const QString&
 // request scheduling, QML, filtering, selection and clipboard use their real implementations.
 class KubernetesBoundary final : public QTcpServer {
 public:
+    QWebSocketServer fileStreams{"Podlord file fixture", QWebSocketServer::NonSecureMode};
+    QUrl fileExecUrl;
+    int fileUpgrades = 0;
     const QDateTime measured = QDateTime::currentDateTimeUtc();
     QString scenario;
     QStringList requests;
@@ -120,11 +125,42 @@ public:
     QString managedClusterUid = "uid-workload";
     explicit KubernetesBoundary(QString value) : scenario(std::move(value)) {
         clock.start();
+        fileStreams.setSupportedSubprotocols({"v4.channel.k8s.io"});
+        connect(&fileStreams, &QWebSocketServer::newConnection, this, [this] {
+            auto* peer = fileStreams.nextPendingConnection();
+            const auto commands = QUrlQuery(fileExecUrl).allQueryItemValues("command", QUrl::FullyDecoded);
+            const auto target = commands.isEmpty() ? QString{} : commands.last();
+            QByteArray output;
+            const auto entry = [&output](const char* type, const char* name) {
+                output.append(type, 1); output.append('\0'); output.append(name); output.append('\0');
+            };
+            if (target == "/") { entry("d", "docs"); entry("d", "empty"); entry("f", "root.log"); entry("l", "alias"); }
+            else if (target == "/docs") entry("f", "readme.txt");
+            else if (target == "/empty") {}
+            else if (target == "/docs/readme.txt") output = "file from container\n";
+            else { peer->close(); return; }
+            peer->sendBinaryMessage(QByteArray(1, char(1)) + output);
+            peer->sendBinaryMessage(QByteArray(1, char(3)) + "{\"status\":\"Success\"}");
+            peer->close();
+            connect(peer, &QWebSocket::disconnected, peer, &QObject::deleteLater);
+        });
         connect(this, &QTcpServer::newConnection, this, [this] {
             while (hasPendingConnections()) {
                 auto* socket = nextPendingConnection();
                 auto bytes = std::make_shared<QByteArray>();
                 connect(socket, &QTcpSocket::readyRead, this, [this, socket, bytes] {
+                    if (scenario == "inspector_related_files") {
+                        const auto wire = socket->peek(65536);
+                        if (!wire.contains("\r\n\r\n")) return;
+                        if (wire.toLower().contains("upgrade: websocket")) {
+                            socket->disconnect(this);
+                            fileExecUrl = QUrl::fromEncoded(wire.split(' ')[1]);
+                            requests.append(fileExecUrl.toString()); methods.append("GET"); starts.append(clock.elapsed());
+                            ++fileUpgrades; fileStreams.handleConnection(socket);
+                            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                            return;
+                        }
+                    }
                     bytes->append(socket->readAll());
                     if (!bytes->contains("\r\n\r\n")) return;
                     socket->disconnect(this);
@@ -6732,9 +6768,67 @@ bool execute(const QString& requestedScenario) {
         }
         if (scenario == "inspector_related_files") {
             if (workspace.filePods().size() != 1 || !click(window, item(window, "filesButton"))) return false;
-            return waitFor([&] { return workspace.inspectorPage() == "files" && workspace.containerFiles()
-                && item(window, "filesPod") && item(window, "filesContainer") && item(window, "filesList"); })
-                && saveShellFrame(window, scenario, item(window, "workspaceInspector"));
+            const auto failed = [&](const char* stage) {
+                auto* files = workspace.containerFiles();
+                qWarning() << "File UI" << stage << "directory" << (files ? files->directory() : QString{})
+                    << "status" << (files ? files->status() : QString{}) << "busy" << (files && files->busy())
+                    << "entries" << (files ? files->entries().size() : -1) << "upgrades" << server.fileUpgrades
+                    << "row" << item(window, "filesEntry_0");
+                saveShellFrame(window, "inspector-related-files-failure", item(window, "workspaceInspector"));
+                return false;
+            };
+            if (!waitFor([&] { return workspace.inspectorPage() == "files" && workspace.containerFiles()
+                    && !workspace.containerFiles()->busy() && workspace.containerFiles()->entries().size() == 4
+                    && item(window, "filesPod") && item(window, "filesContainer") && item(window, "filesList"); })
+                || !saveShellFrame(window, scenario + "-root", item(window, "workspaceInspector"))) return failed("root");
+            const auto originalWidth = window->width();
+            window->setWidth(640);
+            if (!waitFor([&] { auto* list = item(window, "filesList"); return list && list->width() <= 640; })
+                || !saveShellFrame(window, scenario + "-narrow", item(window, "workspaceInspector"))) return failed("narrow");
+            window->setWidth(originalWidth);
+            if (!waitFor([&] { auto* list = item(window, "filesList"); return list && list->width() > 640; })
+                || !click(window, item(window, "filesEntry_0"))) return failed("root");
+            if (!waitFor([&] { return !workspace.containerFiles()->busy()
+                    && workspace.containerFiles()->directory() == "/docs" && workspace.containerFiles()->entries().size() == 1; })) return failed("open folder");
+            if (!saveShellFrame(window, scenario + "-folder", item(window, "workspaceInspector"))
+                || !click(window, item(window, "filesUp"))
+                || !waitFor([&] { return !workspace.containerFiles()->busy()
+                    && workspace.containerFiles()->directory() == "/" && workspace.containerFiles()->entries().size() == 4; })
+                || !click(window, item(window, "filesEntry_1"))
+                || !waitFor([&] { return !workspace.containerFiles()->busy()
+                    && workspace.containerFiles()->directory() == "/empty" && workspace.containerFiles()->entries().isEmpty(); })
+                || !saveShellFrame(window, scenario + "-empty", item(window, "workspaceInspector"))
+                || !click(window, item(window, "filesUp"))
+                || !waitFor([&] { return !workspace.containerFiles()->busy()
+                    && workspace.containerFiles()->directory() == "/" && workspace.containerFiles()->entries().size() == 4; })
+                || !click(window, item(window, "filesEntry_0"))
+                || !waitFor([&] { return !workspace.containerFiles()->busy()
+                    && workspace.containerFiles()->directory() == "/docs" && workspace.containerFiles()->entries().size() == 1; })
+                || !click(window, item(window, "filesEntry_0"))) return failed("download click");
+            auto* dialog = window->findChild<QObject*>("filesSaveDialog");
+            if (!dialog || !waitFor([&] { return dialog->property("visible").toBool(); })
+                || workspace.containerFiles()->downloadName() != "readme.txt"
+                || !dialog->property("selectedFile").toUrl().toLocalFile().endsWith("/readme.txt")) {
+                qWarning() << "File dialog" << dialog << "visible" << (dialog ? dialog->property("visible") : QVariant{})
+                    << "selected" << (dialog ? dialog->property("selectedFile") : QVariant{})
+                    << "download" << workspace.containerFiles()->downloadName()
+                    << "status" << workspace.containerFiles()->status() << "upgrades" << server.fileUpgrades;
+                return failed("dialog");
+            }
+            const auto destination = QUrl::fromLocalFile(temporary.filePath("downloaded.txt"));
+            if (!dialog->setProperty("selectedFile", destination)
+                || !QMetaObject::invokeMethod(dialog, "accepted", Qt::DirectConnection)
+                || !waitFor([&] { return QFileInfo::exists(destination.toLocalFile()); })) {
+                qWarning() << "File save" << dialog->property("selectedFile")
+                    << "status" << workspace.containerFiles()->status()
+                    << "download" << workspace.containerFiles()->downloadName();
+                return failed("save");
+            }
+            QFile saved(destination.toLocalFile());
+            if (!saved.open(QIODevice::ReadOnly) || saved.readAll() != "file from container\n"
+                || workspace.containerFiles()->status() != "files.saved" || server.fileUpgrades != 7)
+                return failed("saved file");
+            return true;
         }
         if (scenario == "inspector_related_events" || scenario == "inspector_related_wrong_uid") {
             if (!click(window, item(window, "inspectorEventsButton"))) return false;
