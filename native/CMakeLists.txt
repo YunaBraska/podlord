@@ -583,6 +583,9 @@ if(BUILD_TESTING)
 endif()
 set_target_properties(podlord-native PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER "berlin.yuna.podlord" MACOSX_BUNDLE_BUNDLE_NAME "Podlord Native")
 set_target_properties(podlord-native PROPERTIES MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}" MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
+if(IOS AND DEFINED PODLORD_IOS_BUILD_NUMBER)
+    set_target_properties(podlord-native PROPERTIES MACOSX_BUNDLE_BUNDLE_VERSION "${PODLORD_IOS_BUILD_NUMBER}")
+endif()
 if(ANDROID)
     set_target_properties(podlord-native PROPERTIES
         QT_ANDROID_PACKAGE_NAME "berlin.yuna.podlord"

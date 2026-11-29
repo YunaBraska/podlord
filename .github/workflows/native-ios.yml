@@ -12,6 +12,10 @@ on:
         required: false
         default: false
         type: boolean
+      build_number:
+        description: Apple build number when signing for App Store Connect.
+        type: string
+        default: ''
     secrets:
       IOS_DISTRIBUTION_CERTIFICATE:
         required: false
@@ -33,8 +37,15 @@ jobs:
         shell: sh
     env:
       PODLORD_VERSION: ${{ inputs.version }}
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v6
+      - name: Require Xcode 26 and the current iOS SDK
+        run: |
+          set -eu
+          xcodebuild -version
+          sdk_version=$(xcrun --sdk iphoneos --show-sdk-version)
+          [ "${sdk_version%%.*}" -ge 26 ] || { printf 'iOS SDK 26 or newer is required.\n' >&2; exit 1; }
       - name: Install public iOS build dependencies
         run: brew install cmake ninja python
       - name: Verify iOS installer contracts before building the SDK
@@ -154,6 +165,7 @@ jobs:
         env:
           PODLORD_GKE_IOS_CLIENT_ID: ${{ vars.PODLORD_GKE_IOS_CLIENT_ID }}
           STORE_PACKAGE: ${{ inputs.store_package }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
           SIGNING_IDENTITY: ${{ steps.signing.outputs.identity }}
           SIGNING_TEAM: ${{ steps.signing.outputs.team }}
           PROFILE_NAME: ${{ steps.signing.outputs.profile_name }}
@@ -168,6 +180,10 @@ jobs:
             -DQT_HOST_PATH="$RUNNER_TEMP/native-toolchain/qt-sdk" -DOPENSSL_ROOT_DIR="$sdk/ssl" -DFFMPEG_DIR="$sdk/media" \
             -Dyaml-cpp_DIR="$sdk/yaml/lib/cmake/yaml-cpp" -DBUILD_TESTING=OFF -DPODLORD_GKE_IOS_CLIENT_ID="$PODLORD_GKE_IOS_CLIENT_ID"
           if [ "$STORE_PACKAGE" = true ]; then
+            if [ -n "$BUILD_NUMBER" ]; then
+              printf '%s\n' "$BUILD_NUMBER" | grep -Eq '^[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}$'
+              set -- "$@" -DPODLORD_IOS_BUILD_NUMBER="$BUILD_NUMBER"
+            fi
             set -- "$@" -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_STYLE=Manual -DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM="$SIGNING_TEAM" \
               -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY="$SIGNING_IDENTITY" -DCMAKE_XCODE_ATTRIBUTE_PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
               -DCMAKE_XCODE_ATTRIBUTE_PROVISIONING_PROFILE="$PROFILE_UUID"
@@ -179,6 +195,8 @@ jobs:
           app="$build/Release-iphoneos/podlord-native.app"
           plist="$app/Info.plist"
           [ -x "$app/podlord-native" ]
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$PODLORD_VERSION" ]
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" = "${BUILD_NUMBER:-$PODLORD_VERSION}" ]
           [ "$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$plist")" = 17.0 ]
           [ "$(/usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily:0' "$plist")" = 1 ]
           [ "$(/usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily:1' "$plist")" = 2 ]
@@ -188,7 +206,7 @@ jobs:
             /usr/bin/plutil -extract CFBundleURLTypes xml1 -o - "$plist" | grep -F -q "<string>com.googleusercontent.apps.$prefix</string>"
           fi
           for library in libavcodec libavformat libavutil libswresample libswscale; do test -f "$app/Frameworks/$library.framework/$library"; done
-          node scripts/check-native-ios-privacy.cjs "$app" | tee -a "$log"
+          node scripts/check-native-ios-privacy.cjs "$app" >> "$log" 2>&1 || { tail -40 "$log"; exit 1; }
           if [ "$STORE_PACKAGE" = true ]; then
             find "$app/Frameworks" -type d -name '*.framework' -print > "$RUNNER_TEMP/podlord-ios-frameworks.txt"
             test -s "$RUNNER_TEMP/podlord-ios-frameworks.txt"
@@ -214,7 +232,8 @@ jobs:
             ditto "$app" "$stage/Payload/Podlord.app"
             (cd "$stage" && ditto -c -k --sequesterRsrc --keepParent Payload "$RUNNER_TEMP/Podlord.ipa")
             unzip -Z1 "$RUNNER_TEMP/Podlord.ipa" | grep -Fx 'Payload/Podlord.app/Info.plist'
-            printf 'Signed iPhone and iPad IPA built from %s.\n' "$GITHUB_SHA" | tee "$RUNNER_TEMP/ios-store-evidence.txt"
+            printf 'Signed iPhone and iPad IPA %s (%s) built from %s.\n' \
+              "$PODLORD_VERSION" "${BUILD_NUMBER:-$PODLORD_VERSION}" "$GITHUB_SHA" | tee "$RUNNER_TEMP/ios-store-evidence.txt"
           fi
           printf 'iPhoneOS arm64 compile and iPhone/iPad bundle checks passed. Device runtime was not tested.\n' | tee -a "$log"
       - name: Upload signed iOS Store package
