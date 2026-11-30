@@ -24,6 +24,6 @@ permissions:
 
 jobs:
   pages:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_product_pages.yml@c50354ba274461b06a13b961d219629d3bb57ae2
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_product_pages.yml@a82a11748741ed00274ecda9f9063e071bf3914f
     with:
       publish: ${{ github.event_name != 'pull_request' }}
