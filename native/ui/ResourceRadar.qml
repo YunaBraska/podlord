@@ -138,7 +138,8 @@ Pane {
                 }
                 function fitInitialView() {
                     if (!visible || restoring || workspace.syncLoading || workspace.currentSession === ""
-                        || shownSession !== workspace.currentSession || workspace.radarView.zoom !== undefined) return
+                        || shownSession !== workspace.currentSession || currentIndex >= 0
+                        || radarPane.pendingFocus || workspace.radarView.zoom !== undefined) return
                     restoring = true
                     const fitted = fitView()
                     restoring = false

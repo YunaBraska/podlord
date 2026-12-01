@@ -2214,6 +2214,8 @@ bool execute(const QString& requestedScenario) {
                     item(restoredWindow,"contextMapCards") ? item(restoredWindow,"contextMapCards")->property("count").toInt() : -1,
                     qPrintable(restored.currentSession()),static_cast<long long>(server.requests.size()),
                     static_cast<long long>(beforeRestore),qPrintable(restored.error()));
+                if (!complete) for (qsizetype request = beforeRestore; request < server.requests.size(); ++request)
+                    std::fprintf(stderr, "Request after removed context: %s\n", qPrintable(server.requests[request]));
                 return complete;
             }
             if (!waitFor([&] { return QDateTime::currentDateTimeUtc()>latest.importedAt; })

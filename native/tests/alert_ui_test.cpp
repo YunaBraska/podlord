@@ -670,6 +670,10 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
                 }
                 std::sort(times.begin(), times.end());
                 std::printf("Zoom preview UI: 5000 cached resources, 20 input-to-frame samples, p50=%.3f ms p95=%.3f ms max=%.3f ms; no preview transport.\n", (times[9]+times[10])/2, times[18], times.last());
+                if (radar->property("viewPose").toMap()["zoom"].toDouble() != percent / 100.0) {
+                    std::fprintf(stderr, "Zoom preview was replaced by a later automatic fit.\n");
+                    return false;
+                }
             }
             QFile savedAfter(rulesPath);
             const bool storageUntouched = hadRuleFile ? savedAfter.open(QIODevice::ReadOnly) && savedAfter.readAll()==savedRuleBytes : !savedAfter.exists();
