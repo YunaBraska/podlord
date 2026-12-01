@@ -260,7 +260,14 @@ try {
     if (!@($imports | Where-Object { $_.name -eq 'QtQuick.Controls' }).Count) { throw 'The product Qt Quick Controls import was not scanned.' }
     foreach ($style in $unused) {
         $directory = Join-Path $PackageDirectory "qml\QtQuick\Controls\$style"
-        if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
+        for ($attempt = 0; $attempt -lt 3 -and (Test-Path -LiteralPath $directory); ++$attempt) {
+            try { Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction Stop }
+            catch {
+                if ($attempt -eq 2) { throw }
+                Start-Sleep -Milliseconds 250
+            }
+        }
+        if (Test-Path -LiteralPath $directory) { throw "Could not prune unused Qt style: $style" }
         foreach ($name in @("Qt6QuickControls2$style.dll", "Qt6QuickControls2${style}StyleImpl.dll")) {
             $file = Join-Path $PackageDirectory $name
             if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
