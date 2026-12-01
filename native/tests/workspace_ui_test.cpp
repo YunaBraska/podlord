@@ -2200,22 +2200,20 @@ bool execute(const QString& requestedScenario) {
                         return false;
                     }
                 }
-                const auto beforeRestore=server.requests.size();
                 podlord::Workspace restored(profile);
+                QSignalSpy restoredRequests(&restored, &podlord::Workspace::requestStarted);
                 QQmlApplicationEngine restoredEngine;
                 restoredEngine.rootContext()->setContextProperty("workspace",&restored);
                 restoredEngine.load(QUrl("qrc:/podlord/Main.qml"));
                 if (restoredEngine.rootObjects().isEmpty()) return false;
                 auto* restoredWindow=qobject_cast<QQuickWindow*>(restoredEngine.rootObjects().first());
                 const bool empty=waitFor([&] { auto* cards=item(restoredWindow,"contextMapCards"); return !restored.busy() && restored.contexts().isEmpty() && cards && cards->property("count").toInt()==0; });
-                const bool complete=empty && restored.currentSession().isEmpty() && restored.mapOverview() && server.requests.size()==beforeRestore;
-                if (!complete) std::fprintf(stderr,"Removed context reappeared: busy=%d contexts=%lld cards=%d current=%s requests=%lld/%lld error=%s\n",
+                const bool complete=empty && restored.currentSession().isEmpty() && restored.mapOverview()
+                    && restoredRequests.isEmpty();
+                if (!complete) std::fprintf(stderr,"Removed context reappeared: busy=%d contexts=%lld cards=%d current=%s restored-requests=%lld error=%s\n",
                     restored.busy(),static_cast<long long>(restored.contexts().size()),
                     item(restoredWindow,"contextMapCards") ? item(restoredWindow,"contextMapCards")->property("count").toInt() : -1,
-                    qPrintable(restored.currentSession()),static_cast<long long>(server.requests.size()),
-                    static_cast<long long>(beforeRestore),qPrintable(restored.error()));
-                if (!complete) for (qsizetype request = beforeRestore; request < server.requests.size(); ++request)
-                    std::fprintf(stderr, "Request after removed context: %s\n", qPrintable(server.requests[request]));
+                    qPrintable(restored.currentSession()),static_cast<long long>(restoredRequests.count()),qPrintable(restored.error()));
                 return complete;
             }
             if (!waitFor([&] { return QDateTime::currentDateTimeUtc()>latest.importedAt; })
