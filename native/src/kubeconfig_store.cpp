@@ -29,6 +29,7 @@
 namespace podlord {
 namespace {
 constexpr qint64 maximumKubeconfigBytes = 16 * 1024 * 1024;
+constexpr int sourceLockWaitMs = 1000;
 bool contentSource(const QString& path) {
     return path.startsWith("content://", Qt::CaseInsensitive);
 }
@@ -587,7 +588,7 @@ Result<SourceSnapshot> KubeconfigStore::importOciCredentials(const QString& cont
     if (const auto* failure = std::get_if<Failure>(&directory)) return *failure;
     QLockFile lock(QDir(std::get<QString>(directory)).filePath("sources.lock"));
     lock.setStaleLockTime(0);
-    if (!lock.tryLock(0)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
+    if (!lock.tryLock(sourceLockWaitMs)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
         "Cannot lock owned kubeconfigs; OCI credential was not imported."};
     const auto catalog = list();
     if (const auto* failure = std::get_if<Failure>(&catalog)) return *failure;
@@ -656,7 +657,7 @@ Result<SourceSnapshot> KubeconfigStore::importAwsProfile(const QString& contextI
     if (const auto* failure = std::get_if<Failure>(&directory)) return *failure;
     QLockFile lock(QDir(std::get<QString>(directory)).filePath("sources.lock"));
     lock.setStaleLockTime(0);
-    if (!lock.tryLock(0)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
+    if (!lock.tryLock(sourceLockWaitMs)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
         "Cannot lock owned kubeconfigs; AWS profile was not imported."};
     const auto catalog = list();
     if (const auto* failure = std::get_if<Failure>(&catalog)) return *failure;
@@ -733,7 +734,7 @@ Result<SourceSnapshot> KubeconfigStore::importGkeServiceAccount(const QString& c
     if (const auto* failure = std::get_if<Failure>(&directory)) return *failure;
     QLockFile lock(QDir(std::get<QString>(directory)).filePath("sources.lock"));
     lock.setStaleLockTime(0);
-    if (!lock.tryLock(0)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
+    if (!lock.tryLock(sourceLockWaitMs)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
         "Cannot lock owned kubeconfigs; Google service-account key was not imported."};
     const auto catalog = list();
     if (const auto* failure = std::get_if<Failure>(&catalog)) return *failure;
@@ -798,7 +799,7 @@ Result<SourceSnapshot> KubeconfigStore::importContent(QString path, const QByteA
     if (std::holds_alternative<Failure>(directory)) return std::get<Failure>(directory);
     QLockFile lock(QDir(std::get<QString>(directory)).filePath("sources.lock"));
     lock.setStaleLockTime(0);
-    if (!lock.tryLock(0)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
+    if (!lock.tryLock(sourceLockWaitMs)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
         "Cannot lock owned kubeconfigs; import was not applied."};
     auto& source = std::get<SourceSnapshot>(parsed);
     source.ownedPath = QDir(std::get<QString>(directory)).filePath(source.id + ".json");
@@ -849,7 +850,7 @@ Result<SourceSnapshot> KubeconfigStore::renameContext(const QString& contextId, 
     if (!QDir(std::get<QString>(directory)).exists()) return Failure{StoreError::NotFound, "Source context is unavailable."};
     QLockFile lock(QDir(std::get<QString>(directory)).filePath("sources.lock"));
     lock.setStaleLockTime(0);
-    if (!lock.tryLock(0)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
+    if (!lock.tryLock(sourceLockWaitMs)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
         "Cannot lock owned kubeconfigs; display name was not changed."};
     const auto catalog = list();
     if (const auto* failure = std::get_if<Failure>(&catalog)) return *failure;
@@ -884,7 +885,7 @@ Result<SourceSnapshot> KubeconfigStore::rebindContext(const QString& oldContextI
     if (const auto* failure = std::get_if<Failure>(&directory)) return *failure;
     QLockFile lock(QDir(std::get<QString>(directory)).filePath("sources.lock"));
     lock.setStaleLockTime(0);
-    if (!lock.tryLock(0)) return Failure{StoreError::Busy, "Cannot lock owned kubeconfigs; context was not updated."};
+    if (!lock.tryLock(sourceLockWaitMs)) return Failure{StoreError::Busy, "Cannot lock owned kubeconfigs; context was not updated."};
     const auto loaded = list();
     if (const auto* failure = std::get_if<Failure>(&loaded)) return *failure;
     const auto& available = std::get<SourceCatalog>(loaded).sources;
@@ -943,7 +944,7 @@ Result<bool> KubeconfigStore::keepContext(const QString& contextId) const {
     if (const auto* failure = std::get_if<Failure>(&directory)) return *failure;
     QLockFile lock(QDir(std::get<QString>(directory)).filePath("sources.lock"));
     lock.setStaleLockTime(0);
-    if (!lock.tryLock(0)) return Failure{StoreError::Busy, "Cannot lock owned kubeconfigs; context was not retained."};
+    if (!lock.tryLock(sourceLockWaitMs)) return Failure{StoreError::Busy, "Cannot lock owned kubeconfigs; context was not retained."};
     const auto sources = list();
     if (const auto* failure = std::get_if<Failure>(&sources)) return *failure;
     const bool exists = std::any_of(std::get<SourceCatalog>(sources).sources.cbegin(),
@@ -987,7 +988,7 @@ Result<SessionCatalog> KubeconfigStore::removeContext(const QString& contextId, 
         return Failure{StoreError::NotFound, "Source context is unavailable; existing data was retained."};
     QLockFile lock(QDir(std::get<QString>(directory)).filePath("sources.lock"));
     lock.setStaleLockTime(0);
-    if (!lock.tryLock(0)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
+    if (!lock.tryLock(sourceLockWaitMs)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
         "Cannot lock owned kubeconfigs; context and sessions were retained."};
     const auto catalog = list();
     if (const auto* failure = std::get_if<Failure>(&catalog)) return *failure;
@@ -1019,7 +1020,7 @@ Result<SessionCatalog> KubeconfigStore::removeContext(const QString& contextId, 
                     return Failure{StoreError::WriteFailed, "Cannot safely lock the context settings."};
                 settingsLock = std::make_unique<QLockFile>(settingsPath + ".lock");
                 settingsLock->setStaleLockTime(0);
-                if (!settingsLock->tryLock(0)) return Failure{settingsLock->error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
+                if (!settingsLock->tryLock(sourceLockWaitMs)) return Failure{settingsLock->error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
                     "Cannot lock context settings. Try again when saving finishes."};
             }
             auto membership = readContextCatalog(profile_);

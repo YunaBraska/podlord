@@ -2222,7 +2222,7 @@ if(BUILD_TESTING AND TARGET podlord_workspace AND NOT ANDROID AND NOT CMAKE_SYST
         add_test(NAME native.context_catalog.${case} COMMAND context-catalog-test ${case})
         set_tests_properties(native.context_catalog.${case} PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77 LABELS behavior)
     endforeach()
-    foreach(case frequency recency active_repeat tab_switch visible_stability shared_windows invalid_action catalog_lock counter_saturation shutdown_write_failure restart remove remove_live remove_reload_race close_overview metadata_count metadata_time metadata_member scale_1000)
+    foreach(case frequency recency active_repeat tab_switch visible_stability shared_windows invalid_action catalog_lock transient_catalog_lock counter_saturation shutdown_write_failure restart remove remove_live remove_reload_race close_overview metadata_count metadata_time metadata_member scale_1000)
         foreach(style Basic Fusion)
             add_test(NAME native.context_usage.${case}_${style} COMMAND context-usage-test ${case})
             set_tests_properties(native.context_usage.${case}_${style} PROPERTIES TIMEOUT 60

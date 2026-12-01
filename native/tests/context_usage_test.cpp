@@ -22,6 +22,9 @@
 #include <algorithm>
 #include <vector>
 #include <limits>
+#include <atomic>
+#include <chrono>
+#include <thread>
 
 using namespace podlord;
 #define CHECK(condition) do { if (!(condition)) { std::fprintf(stderr, "Failed line %d: %s\n", __LINE__, #condition); return false; } } while (false)
@@ -89,6 +92,28 @@ bool scenario(const QString& name) {
     CHECK(std::holds_alternative<SourceSnapshot>(imported));
     const auto source = std::get<SourceSnapshot>(imported);
     const auto alpha = source.contexts[0].id, beta = source.contexts[1].id, gamma = source.contexts[2].id;
+    if (name == "transient_catalog_lock") {
+        const auto duringBriefLock = [&](auto action) {
+            std::atomic<int> state{0};
+            std::thread writer([&] {
+                QLockFile lock(profile + "/kubeconfigs/sources.lock");
+                lock.setStaleLockTime(0);
+                if (!lock.tryLock(0)) { state.store(-1); return; }
+                state.store(1);
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            });
+            const bool acquired = QTest::qWaitFor([&] { return state.load() != 0; }, 2000) && state.load() == 1;
+            const bool succeeded = acquired && action();
+            writer.join();
+            return succeeded;
+        };
+        CHECK(duringBriefLock([&] { return std::holds_alternative<SourceSnapshot>(store.renameContext(alpha, "Renamed")); }));
+        CHECK(duringBriefLock([&] { return std::holds_alternative<SessionCatalog>(store.removeContext(beta, {})); }));
+        const auto listed = store.list();
+        CHECK(std::holds_alternative<SourceCatalog>(listed));
+        const auto& contexts = std::get<SourceCatalog>(listed).sources.first().contexts;
+        return contexts.size() == 2 && contexts.first().displayName == "Renamed";
+    }
     auto now = QDateTime::fromString("2026-11-13T09:00:00.000Z", Qt::ISODateWithMs);
     if (name == "counter_saturation")
         CHECK(std::holds_alternative<ContextUsageMap>(recordContextUsage(profile, {{beta, {std::numeric_limits<qint64>::max(), now}}})));

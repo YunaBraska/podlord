@@ -134,7 +134,7 @@ Result<ContextUsageMap> recordContextUsage(const QString& profile, const Context
     if (QFileInfo(lockPath).isSymLink() || QFileInfo(lockPath).isDir())
         return Failure{StoreError::WriteFailed, "Cannot safely save context usage."};
     QLockFile lock(lockPath); lock.setStaleLockTime(0);
-    if (!lock.tryLock(0)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
+    if (!lock.tryLock(1000)) return Failure{lock.error() == QLockFile::LockFailedError ? StoreError::Busy : StoreError::WriteFailed,
         "Cannot save context usage while the context catalog is locked."};
     auto loaded = readContextCatalog(profile);
     if (const auto* failure = std::get_if<Failure>(&loaded)) return *failure;

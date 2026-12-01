@@ -2188,9 +2188,18 @@ bool execute(const QString& requestedScenario) {
                     && item(window,"contextMapCards")->property("count").toInt()==3;
             }
             if (scenario=="map_current_removed") {
-                if (!workspace.close(session) || !waitFor([&] { return !workspace.busy() && workspace.currentSession().isEmpty(); })) return false;
-                for (const auto& entry:latest.contexts)
-                    if (!std::holds_alternative<podlord::SessionCatalog>(store.removeContext(entry.id,{}))) return false;
+                if (!workspace.close(session) || !waitFor([&] { return !workspace.busy() && workspace.currentSession().isEmpty(); })) {
+                    std::fprintf(stderr,"Current context did not close: busy=%d current=%s error=%s\n",workspace.busy(),
+                        qPrintable(workspace.currentSession()),qPrintable(workspace.error()));
+                    return false;
+                }
+                for (const auto& entry:latest.contexts) {
+                    const auto removed=store.removeContext(entry.id,{});
+                    if (const auto* failure=std::get_if<podlord::Failure>(&removed)) {
+                        std::fprintf(stderr,"Current context removal failed: %s\n",qPrintable(failure->message));
+                        return false;
+                    }
+                }
                 const auto beforeRestore=server.requests.size();
                 podlord::Workspace restored(profile);
                 QQmlApplicationEngine restoredEngine;
@@ -2198,8 +2207,14 @@ bool execute(const QString& requestedScenario) {
                 restoredEngine.load(QUrl("qrc:/podlord/Main.qml"));
                 if (restoredEngine.rootObjects().isEmpty()) return false;
                 auto* restoredWindow=qobject_cast<QQuickWindow*>(restoredEngine.rootObjects().first());
-                return waitFor([&] { auto* cards=item(restoredWindow,"contextMapCards"); return !restored.busy() && restored.contexts().isEmpty() && cards && cards->property("count").toInt()==0; })
-                    && restored.currentSession().isEmpty() && restored.mapOverview() && server.requests.size()==beforeRestore;
+                const bool empty=waitFor([&] { auto* cards=item(restoredWindow,"contextMapCards"); return !restored.busy() && restored.contexts().isEmpty() && cards && cards->property("count").toInt()==0; });
+                const bool complete=empty && restored.currentSession().isEmpty() && restored.mapOverview() && server.requests.size()==beforeRestore;
+                if (!complete) std::fprintf(stderr,"Removed context reappeared: busy=%d contexts=%lld cards=%d current=%s requests=%lld/%lld error=%s\n",
+                    restored.busy(),static_cast<long long>(restored.contexts().size()),
+                    item(restoredWindow,"contextMapCards") ? item(restoredWindow,"contextMapCards")->property("count").toInt() : -1,
+                    qPrintable(restored.currentSession()),static_cast<long long>(server.requests.size()),
+                    static_cast<long long>(beforeRestore),qPrintable(restored.error()));
+                return complete;
             }
             if (!waitFor([&] { return QDateTime::currentDateTimeUtc()>latest.importedAt; })
                 || !original.open(QIODevice::WriteOnly|QIODevice::Truncate) || original.write(yaml)!=yaml.size()) return false;
@@ -3362,9 +3377,17 @@ bool execute(const QString& requestedScenario) {
         return counted;
     }
     if (scenario == "priority") {
-        if (!waitFor([&] { return !workspace.syncLoading(); }) || !workspace.filter("alpha")
-            || !waitFor([&] { const auto* cell = item(window, "cell_0_0");
-                return workspace.table()->rowCount() == 1 && cell && cell->width() > 0 && cell->height() > 0; })) return false;
+        const auto failed=[&](const char* stage) {
+            const auto* cell=item(window,"cell_0_0");
+            std::fprintf(stderr,"Priority failed at %s: syncLoading=%d loading=%d rows=%d cell=%p requests=%lld\n",
+                stage,workspace.syncLoading(),workspace.loading(),workspace.table()->rowCount(),static_cast<const void*>(cell),
+                static_cast<long long>(server.requests.size()));
+            return false;
+        };
+        if (!waitFor([&] { return !workspace.syncLoading(); })) return failed("initial sync");
+        if (!workspace.filter("alpha")) return failed("filter");
+        if (!waitFor([&] { const auto* cell = item(window, "cell_0_0");
+                return workspace.table()->rowCount() == 1 && cell && cell->width() > 0 && cell->height() > 0; })) return failed("visible cell");
         const auto calls = server.requests.size();
         server.holdPriorityReads = true;
         if (!workspace.refresh() || !waitFor([&] {
@@ -3381,7 +3404,7 @@ bool execute(const QString& requestedScenario) {
         if (!click(window, item(window, "cell_0_0")) || !waitFor([&] { return workspace.inspected().contains("fetchedAt"); })) {
             std::fprintf(stderr, "Priority inspector did not load; requests: %s\n", qPrintable(server.requests.join('\n'))); return false;
         }
-        if (!waitFor([&] { return !workspace.loading(); })) return false;
+        if (!waitFor([&] { return !workspace.loading(); }, 15000)) return failed("refresh completion");
         const auto discovered = server.requests.indexOf("/apis/example.test/v1/gadgets?limit=500", calls);
         const auto inspected = server.requests.indexOf("/api/v1/namespaces/default/pods/alpha", calls);
         if (inspected < 0 || discovered <= inspected) {
