@@ -3415,13 +3415,14 @@ bool execute(const QString& requestedScenario) {
     }
     const int expectedRows = scenario == "radar_loading_20k" ? 20000 : scenario == "radar_loading_large" ? 5001 : scenario == "radar_loading_incremental" ? 5000 : scenario == "radar_loading_responsive" ? 1905 : scenario.startsWith("radar_water_") ? 4 : scenario.startsWith("workload_") ? 1 : scenario == "radar_many" || (scenario == "radar_navigation_repeat" || scenario == "radar_navigation_water") || scenario == "radar_initial_population" || scenario == "radar_context_identity" || scenario == "radar_reopen_position" || scenario.startsWith("radar_pooled_") || scenario.startsWith("radar_accessibility_") || scenario == "columns_pin_all" ? 1001 : scenario == "inspector_related_workspace" || scenario.startsWith("inspector_related_event_") || scenario.startsWith("inspector_related_table_events_") || scenario == "inspector_related_table_links_messages" || scenario.startsWith("filter_event_") || scenario.startsWith("view_restore_event_") || scenario=="columns_isolation" || scenario=="shell_sidebar" || scenario == "inspector_related_alias_distinct" || scenario == "inspector_related_alias_reuse" ? 5 : scenario.startsWith("table_") || scenario == "inspector_custom_secret" || scenario.startsWith("inspector_related_") ? 4 : 3;
     if (scenario.startsWith("workload_") && !workspace.setWorkspacePage("resources")) return false;
-    if (!waitFor([&] { return item(window, "resourceTable")->property("rows").toInt() == std::min(expectedRows, podlord::ResourceDisplayModel::PageSize)
+    if (!waitFor([&] { return workspace.table()->rowCount() == expectedRows
+        && (workspace.workspacePage() != "resources" || item(window, "resourceTable")->property("rows").toInt() == std::min(expectedRows, podlord::ResourceDisplayModel::PageSize))
         && workspace.resourceCount() == expectedRows
         && (scenario != "radar_loading_large" || workspace.totalResourceCount() == expectedRows)
         && !workspace.loading(); }, scenario == "radar_loading_20k" ? 60000 : 10000)) {
-        std::fprintf(stderr, "Resource load failed: %s %s, page=%s, total=%d, visible=%d, table=%d, loading=%d, requests=%lld\n",
+        std::fprintf(stderr, "Resource load failed: %s %s, page=%s, total=%d, visible=%d, model=%d, table=%d, loading=%d, requests=%lld\n",
             qPrintable(text(window, "errorMessage")), qPrintable(text(window, "syncProblemMessage")), qPrintable(workspace.workspacePage()), workspace.totalResourceCount(),
-            workspace.resourceCount(), item(window, "resourceTable")->property("rows").toInt(), workspace.loading(),
+            workspace.resourceCount(), workspace.table()->rowCount(), item(window, "resourceTable")->property("rows").toInt(), workspace.loading(),
             static_cast<long long>(server.requests.size())); return false;
     }
     if (scenario.startsWith("radar_loading_")) {
