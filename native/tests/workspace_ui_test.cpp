@@ -4474,7 +4474,25 @@ bool execute(const QString& requestedScenario) {
         }
         const int requests = server.requests.size();
         auto* view = item(window, "resourceTable");
+        const auto pinnedColumn = [&](int logical) {
+            for (const auto& entry : workspace.resourceColumns()) {
+                const auto state = entry.toMap();
+                if (state.value("column").toInt() == logical) return state.value("pinned").toBool();
+            }
+            return false;
+        };
         const auto show = [&](int index) {
+            if (pinnedColumn(index)) {
+                auto* pinned = item(window, "resourcePinnedTable");
+                return pinned && waitFor([&] {
+                    auto* cell = item(window, "pinnedCell_0_" + QString::number(index));
+                    auto* header = item(window, "pinnedHeader_" + QString::number(index));
+                    return cell && cell->isVisible() && cell->width() > 0
+                        && header && header->isVisible() && header->width() > 0
+                        && cell->mapToItem(pinned, {0, 0}).x() >= -1
+                        && cell->mapToItem(pinned, {0, 0}).x() + cell->width() <= pinned->width() + 1;
+                });
+            }
             QQmlExpression position(qmlContext(view), view,
                 QString("positionViewAtColumn(columnAtIndex(model.index(0, %1)), TableView.Contain)").arg(index));
             const bool shown = waitFor([&] {
@@ -4828,7 +4846,9 @@ bool execute(const QString& requestedScenario) {
                     for (const auto& entry : workspace.resourceColumns()) if (entry.toMap()["id"] == field && entry.toMap()["shown"].toBool()) return false;
                     continue;
                 }
-                if (!show(column(field)) || text(window, "cell_0_" + QString::number(column(field))) != display->data(display->index(0, column(field))).toString()) return false;
+                const auto index = column(field);
+                const bool pinned = pinnedColumn(index);
+                if (!show(index) || text(window, (pinned ? "pinnedCell_0_" : "cell_0_") + QString::number(index)) != display->data(display->index(0, index)).toString()) return false;
             }
             return server.requests.size() == requests;
         }
