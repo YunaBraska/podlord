@@ -527,6 +527,9 @@ void scenario(const QString& name) {
                 static_cast<long long>(snapshot.size()), static_cast<long long>(duration), static_cast<long long>(longestGap));
             if (duration>=40 || longestGap>=80)
                 std::printf("Advisory: manual AI preparation exceeded a caller or UI event-gap target on this runner.\n");
+            require(server.chats == 0
+                && !ai.requestPreview("context", "/api/v1/namespaces/team/pods/failed-0").isEmpty(),
+                "Manual AI preparation did not expose a request preview or sent it automatically");
             return;
         }
         QSignalSpy changed(&ai, &podlord::IncidentAi::changed);
