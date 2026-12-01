@@ -651,8 +651,7 @@ bool Workspace::syncLoading() const {
 double Workspace::loadingProgress() const {
     if (authenticationRunning() && !client_.initialSyncComplete(active_)) return 0;
     const auto progress = client_.loadingProgress(active_);
-    return snapshotPreparation_ && snapshotPreparation_->session == active_
-        && !snapshotPreparation_->watcher->isCanceled() && !client_.initialSyncComplete(active_)
+    return syncLoading() && !initialPresentationComplete_.contains(active_)
         ? std::min(progress, 0.95) : progress;
 }
 bool Workspace::authenticationRequired() const { return client_.authenticationRequired(active_); }
@@ -1352,6 +1351,7 @@ bool Workspace::publish() {
     }
     events_.filter(nav.eventFilter); events_.sort(nav.eventColumn, nav.eventOrder);
     dashboardDirty_=true; publishDashboard();
+    if (!active_.isEmpty() && client_.initialSyncComplete(active_)) initialPresentationComplete_.insert(active_);
     publishInspector(false, true); emit resourcePresentationChanged(); emit changed();
     prepareSnapshot();
     return true;

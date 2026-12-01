@@ -966,6 +966,7 @@ private:
     CredentialProcess& credentials_;
     ResourceTable rows_;
     QMap<QString, ResourceTable::PreparedSnapshot> preparedSnapshots_;
+    QSet<QString> initialPresentationComplete_;
     struct SnapshotPreparation final {
         QString session, cluster;
         QJsonArray source;

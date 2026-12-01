@@ -56,6 +56,7 @@ bool WorkspaceRuntime::publishCatalog(const SessionCatalog& catalog, Workspace* 
         if (open.contains(it.key())) { ++it; continue; }
         it.value()->alerts_.closeSession(it.key());
         it.value()->preparedSnapshots_.remove(it.key());
+        it.value()->initialPresentationComplete_.remove(it.key());
         it.value()->navigation_.remove(it.key());
         for (auto position = it.value()->logPositions_.begin(); position != it.value()->logPositions_.end();)
             if (position.key().startsWith(it.key() + '\n')) position = it.value()->logPositions_.erase(position);
@@ -139,6 +140,7 @@ bool Workspace::finishWindowClose() {
     windowClosed_ = true;
     if (snapshotPreparation_) snapshotPreparation_->watcher->cancel();
     preparedSnapshots_.clear();
+    initialPresentationComplete_.clear();
     if (window_) window_->removeEventFilter(this);
     client_.hideLogs(viewId_);
     client_.showSession({}, viewId_);

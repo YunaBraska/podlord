@@ -137,7 +137,7 @@ Pane {
                     if (visible && !restoring && shownSession === workspace.currentSession) workspace.rememberRadarView(viewPose)
                 }
                 function fitInitialView() {
-                    if (!visible || restoring || workspace.loading || workspace.currentSession === ""
+                    if (!visible || restoring || workspace.syncLoading || workspace.currentSession === ""
                         || shownSession !== workspace.currentSession || workspace.radarView.zoom !== undefined) return
                     restoring = true
                     const fitted = fitView()

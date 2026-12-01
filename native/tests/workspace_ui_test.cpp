@@ -3408,9 +3408,11 @@ bool execute(const QString& requestedScenario) {
                 return radar->source() && radar->source()->rowCount() == expectedRows
                     && (scenario == "radar_loading_20k" ? radar->focusResource(expectedRows - 1) : tiles == expectedRows);
             }, scenario == "radar_loading_20k" ? 60000 : 10000)) {
-            std::fprintf(stderr, "Radar incomplete: tiles=%d, rows=%d, total=%d, elapsed=%lld ms.\n",
+            std::fprintf(stderr, "Radar incomplete: tiles=%d, rows=%d, total=%d, elapsed=%lld ms, width=%g, height=%g, pose=%s, saved=%s, sync=%d.\n",
                 radar ? radar->tiles()->rowCount() : -1, workspace.resourceCount(), workspace.totalResourceCount(),
-                static_cast<long long>(loadClock.elapsed()));
+                static_cast<long long>(loadClock.elapsed()), radar ? radar->width() : -1, radar ? radar->height() : -1,
+                qPrintable(radar ? QJsonDocument::fromVariant(radar->viewPose()).toJson(QJsonDocument::Compact) : QByteArray{}),
+                qPrintable(QJsonDocument::fromVariant(workspace.radarView()).toJson(QJsonDocument::Compact)), workspace.syncLoading());
             return false;
         }
         loadHeartbeat.stop();

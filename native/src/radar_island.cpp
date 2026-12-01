@@ -522,6 +522,7 @@ bool RadarIsland::validPose(const QVariantMap& pose) {
 }
 void RadarIsland::setViewPose(const QVariantMap& pose) {
     if (!validPose(pose)) return;
+    fitPending_=false;
     const double x=pose.value("x").toDouble(),y=pose.value("y").toDouble(),z=pose.value("zoom").toDouble();
     if (pan_==QPointF(x,y) && zoom_==z) return;
     pan_={x,y}; zoom_=z; project(); update(); emit viewPoseChanged();
