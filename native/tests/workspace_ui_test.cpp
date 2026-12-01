@@ -120,6 +120,7 @@ public:
     bool prematureDisconnect = false;
     bool refuseCollections = false;
     bool newApiKind = false;
+    bool holdPriorityReads = false;
     int managedSecretVersion = 1;
     bool managedClusterPresent = true;
     QString managedClusterUid = "uid-workload";
@@ -186,13 +187,15 @@ public:
                         if (scenario.startsWith("map_auto_")) groups.append(QJsonObject{{"preferredVersion", QJsonObject{{"groupVersion", "cluster.x-k8s.io/v1beta1"}}}});
                         document = {{"groups", groups}};
                     } else if (path == "/api/v1") {
-                        document = {{"resources", QJsonArray{
+                        QJsonArray resources{
                             QJsonObject{{"name", "pods"}, {"kind", "Pod"}, {"namespaced", true}, {"verbs", QJsonArray{"get", "list"}}},
                             QJsonObject{{"name", "events"}, {"kind", "Event"}, {"namespaced", true}, {"verbs", QJsonArray{"list"}}},
-                            QJsonObject{{"name", "pods/log"}, {"kind", "Pod"}, {"namespaced", true}, {"verbs", QJsonArray{"get"}}}}}};
+                            QJsonObject{{"name", "pods/log"}, {"kind", "Pod"}, {"namespaced", true}, {"verbs", QJsonArray{"get"}}}};
+                        if (scenario == "priority") resources.append(QJsonObject{{"name", "nodes"}, {"kind", "Node"}, {"namespaced", false}, {"verbs", QJsonArray{"list"}}});
+                        document = {{"resources", resources}};
                     } else if (path == "/apis/example.test/v1") {
                         QJsonArray resources{QJsonObject{{"name", "widgets"}, {"kind", "Widget"}, {"namespaced", true}, {"verbs", QJsonArray{"list"}}}};
-                        if (newApiKind) resources.append(QJsonObject{{"name", "gadgets"}, {"kind", "Gadget"}, {"namespaced", true}, {"verbs", QJsonArray{"list"}}});
+                        if (newApiKind || scenario == "priority") resources.append(QJsonObject{{"name", "gadgets"}, {"kind", "Gadget"}, {"namespaced", true}, {"verbs", QJsonArray{"list"}}});
                         document = {{"resources", resources}};
                     } else if (path == "/apis/cluster.x-k8s.io/v1beta1") {
                         document = {{"resources", QJsonArray{QJsonObject{{"name", "clusters"}, {"kind", "Cluster"}, {"namespaced", true}, {"verbs", QJsonArray{"list"}}}}}};
@@ -226,6 +229,8 @@ public:
                                 {"lastTimestamp", measured.toString(Qt::ISODateWithMs)}, {"involvedObject", QJsonObject{{"name", name}, {"namespace", "default"}, {"kind", "Pod"}, {"uid", "uid-" + name}}}});
                             document["items"] = events;
                         }
+                    } else if (path == "/api/v1/nodes") {
+                        document = {{"metadata", QJsonObject{}}, {"items", QJsonArray{}}};
                     } else if (path == "/apis/example.test/v1/widgets") {
                         document = {{"metadata", QJsonObject{}}, {"items", QJsonArray{pod("custom-widget", "Widget", "example.test/v1")}}};
                         if (scenario == "radar_loading_incremental" || scenario == "radar_loading_20k") {
@@ -629,6 +634,8 @@ public:
                         || ((scenario == "hidden_followup" || scenario == "shutdown_pending") && path == "/api") ? 400 : 0;
                     if (scenario=="map_preview_deferred" && path=="/api/v1/pods" && url.query().contains("continue=") && authorization=="Bearer inactive-token") delay=1800;
                     if (scenario=="shell_health_initial" && path=="/api/v1/pods") delay=1800;
+                    if (holdPriorityReads && (path=="/api/v1/pods"
+                        || path=="/api/v1/nodes" || path=="/api/v1/events" || path=="/apis/example.test/v1/widgets")) delay=6000;
                     if (scenario=="shell_health_tab_switch_inflight_large" && path=="/api/v1/pods" && authorization=="Bearer local-test-token") delay=1800;
                     if ((scenario=="initial_load_navigation" || scenario=="initial_map_resume") && path=="/api" && authorization=="Bearer local-test-token") delay=1200;
                     QTimer::singleShot(delay, this, [this, live, response, delay] {
@@ -3095,18 +3102,38 @@ bool execute(const QString& requestedScenario) {
         }
         if (scenario == "shell_health_refresh") {
             auto* health = item(window, "sessionHealthSegments");
-            if (!health || !waitFor([&] { return qAbs(health->height() - health->parentItem()->height()) < 1; })) return false;
-            if (!workspace.refresh()) return false;
+            if (!health || !waitFor([&] { return qAbs(health->height() - health->parentItem()->height()) < 1; })) {
+                std::fprintf(stderr, "Health bar initial layout failed: exists=%d height=%g parent=%g\n",
+                    health != nullptr, health ? health->height() : -1, health ? health->parentItem()->height() : -1);
+                return false;
+            }
+            if (!workspace.refresh()) {
+                std::fprintf(stderr, "Health bar refresh rejected: error=%s\n", qPrintable(workspace.error()));
+                return false;
+            }
             if (!workspace.syncLoading() || workspace.loadingProgress() != 1 || !workspace.initialSyncComplete()
-                || !health->isVisible() || qAbs(health->height() - health->parentItem()->height()) >= 1) return false;
+                || !health->isVisible() || qAbs(health->height() - health->parentItem()->height()) >= 1) {
+                std::fprintf(stderr, "Health bar refresh start failed: loading=%d progress=%g complete=%d visible=%d height=%g parent=%g\n",
+                    workspace.syncLoading(), workspace.loadingProgress(), workspace.initialSyncComplete(),
+                    health->isVisible(), health->height(), health->parentItem()->height());
+                return false;
+            }
             bool stable = true;
             if (!waitFor([&] {
                 stable = stable && health->isVisible()
                     && qAbs(health->height() - health->parentItem()->height()) < 1;
                 return !workspace.syncLoading();
-            }, 10000)) return false;
-            return stable && workspace.loadingProgress() == 1 && health->isVisible()
+            }, 10000)) {
+                std::fprintf(stderr, "Health bar refresh did not finish: error=%s progress=%g\n",
+                    qPrintable(workspace.error()), workspace.loadingProgress());
+                return false;
+            }
+            const bool passed = stable && workspace.loadingProgress() == 1 && health->isVisible()
                 && workspace.totalResourceCount() == 3 && server.requests.size() > calls;
+            if (!passed) std::fprintf(stderr, "Health bar refresh end failed: stable=%d progress=%g visible=%d resources=%d requests=%d baseline=%d\n",
+                stable, workspace.loadingProgress(), health->isVisible(), static_cast<int>(workspace.totalResourceCount()),
+                static_cast<int>(server.requests.size()), static_cast<int>(calls));
+            return passed;
         }
         if (scenario == "shell_quick_invalid_existing") {
             const auto session = workspace.currentSession();
@@ -3335,13 +3362,28 @@ bool execute(const QString& requestedScenario) {
         return counted;
     }
     if (scenario == "priority") {
-        if (!waitFor([&] { const auto* cell = item(window, "cell_0_0"); return workspace.table()->rowCount() > 0 && cell && cell->width() > 0 && cell->height() > 0; })) return false;
+        if (!waitFor([&] { return !workspace.syncLoading(); }) || !workspace.filter("alpha")
+            || !waitFor([&] { const auto* cell = item(window, "cell_0_0");
+                return workspace.table()->rowCount() == 1 && cell && cell->width() > 0 && cell->height() > 0; })) return false;
+        const auto calls = server.requests.size();
+        server.holdPriorityReads = true;
+        if (!workspace.refresh() || !waitFor([&] {
+                const auto started = server.requests.mid(calls);
+                return started.contains("/api/v1/pods?limit=500")
+                    && started.contains("/api/v1/nodes?limit=500")
+                    && started.contains("/api/v1/events?limit=500")
+                    && started.contains("/apis/example.test/v1/widgets?limit=500")
+                    && !started.contains("/apis/example.test/v1/gadgets?limit=500")
+                    && !server.delayedReadDelivered; }, 10000)) {
+            std::fprintf(stderr, "Priority fixture did not hold four collection requests: %s\n", qPrintable(server.requests.mid(calls).join('\n')));
+            return false;
+        }
         if (!click(window, item(window, "cell_0_0")) || !waitFor([&] { return workspace.inspected().contains("fetchedAt"); })) {
             std::fprintf(stderr, "Priority inspector did not load; requests: %s\n", qPrintable(server.requests.join('\n'))); return false;
         }
         if (!waitFor([&] { return !workspace.loading(); })) return false;
-        const auto discovered = server.requests.indexOf("/apis/example.test/v1");
-        const auto inspected = server.requests.indexOf("/api/v1/namespaces/default/pods/alpha");
+        const auto discovered = server.requests.indexOf("/apis/example.test/v1/gadgets?limit=500", calls);
+        const auto inspected = server.requests.indexOf("/api/v1/namespaces/default/pods/alpha", calls);
         if (inspected < 0 || discovered <= inspected) {
             std::fprintf(stderr, "Inspector should precede queued discovery. Requests: %s\n", qPrintable(server.requests.join('\n')));
             return false;
@@ -3558,9 +3600,9 @@ bool execute(const QString& requestedScenario) {
                 if (candidate != context) { other = candidate; break; }
             }
             if (other.isEmpty() || !openContextCard(window,workspace,other)
-                || !waitFor([&] { return !workspace.busy() && workspace.tabs().size()==2; })
+                || !waitFor([&] { return !workspace.busy() && !workspace.syncLoading() && workspace.tabs().size()==2; })
                 || !click(window,item(window,"activateSession_"+id))
-                || !waitFor([&] { return workspace.currentSession()==id && !workspace.busy() && !workspace.loading(); })) return false;
+                || !waitFor([&] { return workspace.currentSession()==id && !workspace.busy() && !workspace.syncLoading(); })) return false;
         }
         const auto contextId = workspace.sessionConfiguration(id).value("contextId").toString();
         auto contextInfo = [&] {
@@ -6648,14 +6690,30 @@ bool execute(const QString& requestedScenario) {
             if (operation == "context" || operation == "keyboard") {
                 const auto endpoint = name(event ? "Cell_0_2" : operation == "context" ? "Cell_1_5" : "Cell_2_5");
                 auto* target = item(window, endpoint.constData());
-                if (!target || !podlord::test::scrollIntoView(window, target)) return false;
+                if (!target || !podlord::test::scrollIntoView(window, target)) {
+                    std::fprintf(stderr, "Inspector link target unavailable: %s\n", qPrintable(endpoint));
+                    return false;
+                }
                 if (operation == "keyboard") { target->forceActiveFocus(); QTest::keyClick(window, Qt::Key_Return); }
                 else {
-                    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, target->mapToScene({target->width()/2, target->height()/2}).toPoint());
-                    if (!waitFor([&] { return item(window, name("MenuInspector").constData()) && item(window, name("MenuInspector").constData())->isVisible(); })
-                        || !click(window, item(window, name("MenuInspector").constData()))) return false;
+                    if (!podlord::test::clickVisible(window, endpoint, Qt::RightButton)) {
+                        std::fprintf(stderr, "Inspector link context click failed: %s\n", qPrintable(endpoint));
+                        return false;
+                    }
+                    if (!waitFor([&] { return item(window, name("MenuInspector").constData()) && item(window, name("MenuInspector").constData())->isVisible(); })) {
+                        std::fprintf(stderr, "Inspector link menu did not open: %s\n", qPrintable(endpoint));
+                        return false;
+                    }
+                    if (!click(window, item(window, name("MenuInspector").constData()))) {
+                        std::fprintf(stderr, "Inspector link menu action did not activate: %s\n", qPrintable(endpoint));
+                        return false;
+                    }
                 }
-                return waitFor([&] { return workspace.inspectorName() == (!event && operation == "keyboard" ? "custom-widget" : !event ? "bravo" : "alpha"); });
+                const auto expected = !event && operation == "keyboard" ? "custom-widget" : !event ? "bravo" : "alpha";
+                if (waitFor([&] { return workspace.inspectorName() == expected; })) return true;
+                std::fprintf(stderr, "Inspector link navigation failed: expected=%s actual=%s error=%s\n",
+                    expected, qPrintable(workspace.inspectorName()), qPrintable(workspace.error()));
+                return false;
             }
             if (operation == "invalid") {
                 QGuiApplication::clipboard()->setText("retained");

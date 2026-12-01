@@ -652,7 +652,8 @@ double Workspace::loadingProgress() const {
     if (authenticationRunning() && !client_.initialSyncComplete(active_)) return 0;
     const auto progress = client_.loadingProgress(active_);
     return snapshotPreparation_ && snapshotPreparation_->session == active_
-        && !snapshotPreparation_->watcher->isCanceled() ? std::min(progress, 0.95) : progress;
+        && !snapshotPreparation_->watcher->isCanceled() && !client_.initialSyncComplete(active_)
+        ? std::min(progress, 0.95) : progress;
 }
 bool Workspace::authenticationRequired() const { return client_.authenticationRequired(active_); }
 bool Workspace::authenticationRunning() const {
