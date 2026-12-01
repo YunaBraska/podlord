@@ -1497,6 +1497,9 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
             QCoreApplication::processEvents();
             if (!window->grabWindow().save(capture + "-narrow.png")) return false;
         }
+        QSignalSpy rendered(window, &QQuickWindow::frameSwapped);
+        window->update();
+        if (!waitFor([&] { return !rendered.isEmpty(); }, 2000)) return dashboardFailure("first rendered frame");
         const bool clicked=click(window, "dashboardResource_0");
         if (!waitFor([&] { return workspace.inspectorPath() == "/api/v1/namespaces/default/pods/alpha"; })) {
             qWarning() << "Dashboard resource click reported" << clicked;
