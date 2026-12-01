@@ -387,14 +387,22 @@ bool run(const QString& scenario) {
             if (scenario == "page_ui" || scenario == "page_narrow") {
                 if (scenario == "page_narrow") window->resize(520, 720);
                 if (!workspace.setWorkspacePage("resources")) return false;
+                const bool controlsReady = waitFor([&] {
+                    auto* next = item(window, "resourceNextPage");
+                    auto* previous = item(window, "resourcePreviousPage");
+                    auto* range = item(window, "resourcePageRange");
+                    return next && previous && next->isVisible() && !previous->isEnabled()
+                        && range && range->property("text") == "1-512 / 1301"
+                        && range->mapToScene(QPointF(range->width(), 0)).x() <= window->width();
+                });
                 auto* next = item(window, "resourceNextPage");
                 auto* previous = item(window, "resourcePreviousPage");
                 auto* range = item(window, "resourcePageRange");
-                if (!next || !previous || !next->isVisible() || previous->isEnabled()
-                    || !range || range->property("text") != "1-512 / 1301"
-                    || range->mapToScene(QPointF(range->width(), 0)).x() > window->width()) {
+                if (!controlsReady) {
                     qWarning() << "Page controls" << bool(next) << bool(previous) << (next && next->isVisible())
-                        << (previous && previous->isEnabled()) << (range ? range->property("text") : QVariant{}); return false;
+                        << (previous && previous->isEnabled()) << (range ? range->property("text") : QVariant{})
+                        << "range-right" << (range ? range->mapToScene(QPointF(range->width(), 0)).x() : -1)
+                        << "window-width" << window->width(); return false;
                 }
                 if (!click(window, "resourceNextPage") || !waitFor([&] { return workspace.resourcePage() == 1
                     && displayed->rowCount() == 512 && range->property("text") == "513-1024 / 1301"; })) {

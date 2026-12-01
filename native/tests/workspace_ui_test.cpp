@@ -2184,6 +2184,7 @@ bool execute(const QString& requestedScenario) {
                 if (!workspace.close(session) || !waitFor([&] { return !workspace.busy() && workspace.currentSession().isEmpty(); })) return false;
                 for (const auto& entry:latest.contexts)
                     if (!std::holds_alternative<podlord::SessionCatalog>(store.removeContext(entry.id,{}))) return false;
+                const auto beforeRestore=server.requests.size();
                 podlord::Workspace restored(profile);
                 QQmlApplicationEngine restoredEngine;
                 restoredEngine.rootContext()->setContextProperty("workspace",&restored);
@@ -2191,7 +2192,7 @@ bool execute(const QString& requestedScenario) {
                 if (restoredEngine.rootObjects().isEmpty()) return false;
                 auto* restoredWindow=qobject_cast<QQuickWindow*>(restoredEngine.rootObjects().first());
                 return waitFor([&] { auto* cards=item(restoredWindow,"contextMapCards"); return !restored.busy() && restored.contexts().isEmpty() && cards && cards->property("count").toInt()==0; })
-                    && restored.currentSession().isEmpty() && restored.mapOverview() && server.requests.size()==calls;
+                    && restored.currentSession().isEmpty() && restored.mapOverview() && server.requests.size()==beforeRestore;
             }
             if (!waitFor([&] { return QDateTime::currentDateTimeUtc()>latest.importedAt; })
                 || !original.open(QIODevice::WriteOnly|QIODevice::Truncate) || original.write(yaml)!=yaml.size()) return false;

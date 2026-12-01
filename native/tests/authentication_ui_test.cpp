@@ -213,9 +213,12 @@ bool execute(const QString& scenario) {
         window->resize(640, 320);
         server.reject = true;
         if (!workspace->refresh() || !waitFor([&] { return workspace->authenticationRequired(); })) return failed("compact rejection");
-        if (!click(window, "resourcesWorkspaceButton") || !click(window, "cell_0_0") || !waitFor([&] { return window->property("compactInspector").toBool(); })) {
+        if (!click(window, "resourcesWorkspaceButton") || !workspace->inspectorPath().isEmpty()) return failed("compact resource navigation");
+        const bool clicked = click(window, "cell_0_0");
+        if (!waitFor([&] { return window->property("compactInspector").toBool()
+            && workspace->inspectorPath() == "/api/v1/namespaces/default/pods/real-pod"; })) {
             const auto* cell = item(window, "cell_0_0");
-            qWarning() << "Compact auth inspector:" << window->size() << "landscape" << window->property("compactLandscape")
+            qWarning() << "Compact auth inspector:" << window->size() << "clicked" << clicked << "landscape" << window->property("compactLandscape")
                        << "inspector" << workspace->inspectorPath() << "cell" << (cell ? cell->mapToScene(QPointF{}) : QPointF{})
                        << "size" << (cell ? cell->size() : QSizeF{});
             const auto capture = qEnvironmentVariable("PODLORD_AUTH_FAILURE_FRAME");

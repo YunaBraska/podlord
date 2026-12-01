@@ -314,9 +314,10 @@ bool run(const QString& scenario) {
             require(remove && test::scrollIntoView(window,remove) && remove, "Sources removal target could not be revealed.");
             remove->forceActiveFocus(Qt::TabFocusReason);
             QTest::keyClick(window,Qt::Key_Space);
-            const QPointer<QQuickItem> confirm(control("confirmSourceRemoval"));
-            require(confirm && QTest::qWaitFor([&] { return confirm && confirm->isVisible() && confirm->isEnabled(); }),
+            require(QTest::qWaitFor([&] { auto* confirm=control("confirmSourceRemoval");
+                return confirm && confirm->isVisible() && confirm->isEnabled(); }),
                 "Sources removal confirmation did not become available.");
+            const QPointer<QQuickItem> confirm(control("confirmSourceRemoval"));
             confirm->forceActiveFocus(Qt::TabFocusReason);
             QTest::keyClick(window,Qt::Key_Space);
             require(QTest::qWaitFor([&] { return !workspace.busy() && model->rowCount()==0 && control("sourceEmpty"); }), "Sources empty state missing after confirmed removal.");

@@ -16,6 +16,7 @@ Pane {
     property Item detailsHost: null
     readonly property int count: workspace.resourceCount
     readonly property int navigationIndex: grid.currentIndex
+    property var pendingFocus: null
     function navigateRows(offset) {
         if (count === 0) return
         const row = offset === 0 ? 0 : navigationIndex < 0 ? (offset < 0 ? count - 1 : 0) : (navigationIndex + offset + count) % count
@@ -38,7 +39,20 @@ Pane {
     } }
     function focusPath(path, percent) {
         const index = workspace.alertResourceIndex(path)
-        return index >= 0 && grid.focusResource(index, percent / 100)
+        if (index < 0) return false
+        pendingFocus = { session: workspace.currentSession, path: path, zoom: percent / 100 }
+        applyPendingFocus()
+        return true
+    }
+    function applyPendingFocus() {
+        const request = pendingFocus
+        if (!request) return
+        if (request.session !== workspace.currentSession) { pendingFocus = null; return }
+        if (!grid.visible || grid.shownSession !== request.session) return
+        const index = workspace.alertResourceIndex(request.path)
+        if (index < 0) { pendingFocus = null; return }
+        pendingFocus = null
+        if (!grid.focusResource(index, request.zoom)) pendingFocus = request
     }
     function inspectResource(path) {
         const index = workspace.alertResourceIndex(path)
@@ -145,11 +159,15 @@ Pane {
                     restoring = false
                     fitInitialView()
                 }
-                onVisibleChanged: if (visible) Qt.callLater(restorePosition)
+                onVisibleChanged: if (visible) Qt.callLater(function() { grid.restorePosition(); radarPane.applyPendingFocus() })
+                onShownSessionChanged: Qt.callLater(radarPane.applyPendingFocus)
                 onViewPoseChanged: rememberPosition()
                 onWidthChanged: Qt.callLater(fitInitialView)
                 onHeightChanged: Qt.callLater(fitInitialView)
-                onCurrentResourceChanged: Qt.callLater(fitInitialView)
+                onCurrentResourceChanged: {
+                    radarPane.applyPendingFocus()
+                    Qt.callLater(fitInitialView)
+                }
                 Component.onCompleted: restorePosition()
                 Connections {
                     target: workspace

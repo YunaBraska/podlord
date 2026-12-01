@@ -1471,18 +1471,23 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
         return capture.isEmpty() || window->grabWindow().save(capture + "-empty.png");
     }
     if (scenario=="dashboard") {
+        const auto dashboardFailure=[&](const char* stage) {
+            qWarning() << "Dashboard failed at" << stage << "rows" << workspace.dashboardTable()->rowCount()
+                << "summary" << workspace.dashboardSummary() << "inspector" << workspace.inspectorPath();
+            return false;
+        };
         if (!workspace.setWorkspacePage("dashboard") || !waitFor([&] {
             const auto metrics=workspace.dashboardTable()->index(0,0).data(Qt::UserRole+7).toList();
             return metrics.size()>=2 && metrics.first().toMap().value("available").toBool()
                 && item(window,"dashboardResource_0")!=nullptr;
-        })) return false;
+        })) return dashboardFailure("initial data");
         const auto* cpu=item(window,"dashboardMetric_cpu");
         const auto* memory=item(window,"dashboardMetric_memory");
         const auto* glyph=item(window,"dashboardKindGlyph");
         if (!cpu || !memory || !glyph || !glyph->isVisible()
             || memory->mapToScene({0,0}).y() < cpu->mapToScene({0,cpu->height()}).y()
             || qAbs(memory->mapToScene({0,0}).x()-cpu->mapToScene({0,0}).x())>1
-            || item(window,"dashboardMetric_storage")) return false;
+            || item(window,"dashboardMetric_storage")) return dashboardFailure("metric layout");
         const auto capture = qEnvironmentVariable("PODLORD_DASHBOARD_FRAME");
         if (!capture.isEmpty()) {
             window->resize(1440, 900);
@@ -1492,8 +1497,11 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
             QCoreApplication::processEvents();
             if (!window->grabWindow().save(capture + "-narrow.png")) return false;
         }
-        if (!click(window, "dashboardResource_0")
-            || !waitFor([&] { return workspace.inspectorPath() == "/api/v1/namespaces/default/pods/alpha"; })) return false;
+        const bool clicked=click(window, "dashboardResource_0");
+        if (!waitFor([&] { return workspace.inspectorPath() == "/api/v1/namespaces/default/pods/alpha"; })) {
+            qWarning() << "Dashboard resource click reported" << clicked;
+            return dashboardFailure("resource navigation");
+        }
         const auto requests=server.requests;
         if (!workspace.filter("does-not-match")) return false;
         return workspace.dashboardTable()->rowCount()==0 && workspace.dashboardSummary().contains("0 / 1") && server.requests==requests;
