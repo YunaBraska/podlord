@@ -2,7 +2,9 @@
 ARG SDK_STAGE=source-sdk
 FROM node:24-bookworm-slim@sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c AS node-tools
 FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852 AS toolchain-dependencies
-RUN apt-get update && apt-get install --yes --no-install-recommends \
+RUN sed -i 's|archive.ubuntu.com|de.archive.ubuntu.com|g; s|security.ubuntu.com|de.archive.ubuntu.com|g' /etc/apt/sources.list.d/ubuntu.sources \
+    && apt-get update -o APT::Update::Error-Mode=any \
+    && apt-get install --yes --no-install-recommends \
     ca-certificates curl git build-essential clang llvm libclang-rt-dev cmake ninja-build pkg-config nasm fonts-dejavu-core \
     python3 python3-venv xz-utils libssl-dev libsecret-1-dev libgl-dev libegl-dev libopengl-dev \
     libdbus-1-dev libfontconfig1-dev libfreetype-dev libglib2.0-dev libgtk-3-dev \
