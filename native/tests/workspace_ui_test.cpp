@@ -4574,14 +4574,15 @@ bool execute(const QString& requestedScenario) {
             }
             QQmlExpression position(qmlContext(view), view,
                 QString("positionViewAtColumn(columnAtIndex(model.index(0, %1)), TableView.Contain)").arg(index));
+            position.evaluate();
+            if (position.hasError()) return false;
             const bool shown = waitFor([&] {
-                position.evaluate();
-                if (position.hasError()) return false;
                 auto* cell = item(window, "cell_0_" + QString::number(index));
                 if (!cell || !cell->isVisible() || cell->width() <= 0 || view->property("moving").toBool()) return false;
                 auto* header = item(window, "header_" + QString::number(index));
                 auto* headerView = item(window, "resourceHeaderView");
-                if (!header || !header->isVisible() || header->width() <= 0 || !headerView || !headerView->isVisible()) return false;
+                if (!header || !header->isVisible() || header->width() <= 0 || !headerView || !headerView->isVisible()
+                    || headerView->property("moving").toBool()) return false;
                 const auto left = cell->mapToItem(view, {0,0}).x();
                 const auto headerLeft = header->mapToItem(headerView, {0,0}).x();
                 return left >= -1 && left + cell->width() <= view->width() + 1
