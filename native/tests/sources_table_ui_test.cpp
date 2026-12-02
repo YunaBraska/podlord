@@ -310,7 +310,11 @@ bool run(const QString& scenario) {
         require(QTest::qWaitFor([&] { return !workspace.busy() && model->rowCount() == (scenario == "remove_cancel" ? 2 : 1)
             && !control("confirmSourceRemoval") && !control("cancelSourceRemoval"); }), "Source removal outcome incorrect.");
         if (scenario=="remove_all") {
-            click("removeSource_"+model->index(0,0).data(Qt::UserRole).toString());
+            const auto actionName="removeSource_"+model->index(0,0).data(Qt::UserRole).toString();
+            auto* liveCell=test::tableCell(control("sourcePinnedTable"),0,9);
+            auto* action=test::visibleItem(liveCell,actionName);
+            require(action && test::scrollIntoView(window,action,true), "Live source removal action is unavailable.");
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,test::visibleBounds(window,action).center().toPoint());
             require(QTest::qWaitFor([&] { auto* confirm=control("confirmSourceRemoval");
                 return confirm && confirm->isVisible() && confirm->isEnabled(); }),
                 "Sources removal confirmation did not become available.");

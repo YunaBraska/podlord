@@ -4940,13 +4940,14 @@ bool execute(const QString& requestedScenario) {
             const auto field = scenario.mid(QString("table_sort_").size());
             const int index = column(field);
             if (index < 0 || !waitFor([&] { return podlord::test::tableColumnsReady(view,workspace.resourceColumns()); })) return false;
-            if (!pinnedColumn(index)) {
-                QQmlExpression position(qmlContext(view),view,
-                    QString("positionViewAtColumn(columnAtIndex(model.index(0, %1)), TableView.Contain)").arg(index));
-                position.evaluate();
-                if (position.hasError()) return false;
-            }
             const auto headerName = "header_" + QString::number(index);
+            if (!pinnedColumn(index)) {
+                QQmlExpression targetX(qmlContext(view),view,
+                    QString("(function() { let x=0; const target=columnAtIndex(model.index(0, %1)); for (let c=0;c<target;++c) x+=columnWidth(c); return Math.max(0,Math.min(x,contentWidth-width)) })()").arg(index));
+                const auto position=targetX.evaluate();
+                if (targetX.hasError() || !position.isValid()) return false;
+                view->setProperty("contentX",position);
+            }
             if (!waitFor([&] { return item(window,headerName) != nullptr; })) {
                 std::fprintf(stderr,"Sort header was not created: %s\n",qPrintable(headerName));
                 return false;
