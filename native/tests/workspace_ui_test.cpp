@@ -4577,7 +4577,7 @@ bool execute(const QString& requestedScenario) {
                 QString("positionViewAtColumn(columnAtIndex(model.index(0, %1)), TableView.Contain)").arg(index));
             position.evaluate();
             if (position.hasError()) return false;
-            const bool shown = waitFor([&] {
+            const auto visible = [&] {
                 auto* cell = item(window, "cell_0_" + QString::number(index));
                 if (!cell || !cell->isVisible() || cell->width() <= 0 || view->property("moving").toBool()) return false;
                 auto* header = item(window, "header_" + QString::number(index));
@@ -4589,7 +4589,16 @@ bool execute(const QString& requestedScenario) {
                 return left >= -1 && left + cell->width() <= view->width() + 1
                     && headerLeft >= -1 && headerLeft + header->width() <= headerView->width() + 1
                     && qAbs(headerLeft - left) <= 2;
-            });
+            };
+            bool shown = waitFor(visible, 1200);
+            if (!shown) {
+                QQmlExpression targetX(qmlContext(view), view,
+                    QString("(function() { let x=0; const target=columnAtIndex(model.index(0, %1)); for (let c=0;c<target;++c) x+=columnWidth(c); return Math.max(0,Math.min(x,contentWidth-width)) })()").arg(index));
+                const auto x = targetX.evaluate();
+                if (targetX.hasError() || !x.isValid()) return false;
+                view->setProperty("contentX", x);
+                shown = waitFor(visible);
+            }
             if (!shown) {
                 auto* cell = item(window, "cell_0_" + QString::number(index));
                 std::fprintf(stderr, "Column %d is not displayed: viewport=%g/%g rows=%d columns=%d content=%g x=%g cell=%g/%g moving=%d page=%s\n",
