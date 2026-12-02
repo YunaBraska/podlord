@@ -310,10 +310,7 @@ bool run(const QString& scenario) {
         require(QTest::qWaitFor([&] { return !workspace.busy() && model->rowCount() == (scenario == "remove_cancel" ? 2 : 1)
             && !control("confirmSourceRemoval") && !control("cancelSourceRemoval"); }), "Source removal outcome incorrect.");
         if (scenario=="remove_all") {
-            const QPointer<QQuickItem> remove(control("removeSource_"+model->index(0,0).data(Qt::UserRole).toString()));
-            require(remove && test::scrollIntoView(window,remove) && remove, "Sources removal target could not be revealed.");
-            remove->forceActiveFocus(Qt::TabFocusReason);
-            QTest::keyClick(window,Qt::Key_Space);
+            click("removeSource_"+model->index(0,0).data(Qt::UserRole).toString());
             require(QTest::qWaitFor([&] { auto* confirm=control("confirmSourceRemoval");
                 return confirm && confirm->isVisible() && confirm->isEnabled(); }),
                 "Sources removal confirmation did not become available.");

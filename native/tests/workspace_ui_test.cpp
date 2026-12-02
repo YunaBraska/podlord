@@ -4939,19 +4939,31 @@ bool execute(const QString& requestedScenario) {
         if (scenario.startsWith("table_sort_")) {
             const auto field = scenario.mid(QString("table_sort_").size());
             const int index = column(field);
-            if (index < 0 || !show(index)) return false;
+            if (index < 0 || !waitFor([&] { return podlord::test::tableColumnsReady(view,workspace.resourceColumns()); })) return false;
+            if (!pinnedColumn(index)) {
+                QQmlExpression position(qmlContext(view),view,
+                    QString("positionViewAtColumn(columnAtIndex(model.index(0, %1)), TableView.Contain)").arg(index));
+                position.evaluate();
+                if (position.hasError()) return false;
+            }
+            const auto headerName = "header_" + QString::number(index);
+            if (!waitFor([&] { return item(window,headerName) != nullptr; })) {
+                std::fprintf(stderr,"Sort header was not created: %s\n",qPrintable(headerName));
+                return false;
+            }
+            const auto sortClick = [&] { return podlord::test::clickVisible(window,headerName); };
             const bool readiness = field == "ready";
             const QString first = readiness ? "charlie" : field == "createdAt" ? "alpha" : "bravo", second = readiness ? "alpha" : first == "alpha" ? "bravo" : "alpha", third = readiness ? "bravo" : "charlie";
             const auto order = [&](const QString& a, const QString& b, const QString& c) { return value(0,"name") == a && value(1,"name") == b && value(2,"name") == c && value(3,"name") == "custom-widget"; };
-            if (!click(window, item(window, "header_" + QString::number(index))) || !waitFor([&] { return order(first, second, third) && workspace.sortDirection() == "ASC"; })) {
+            if (!sortClick() || !waitFor([&] { return order(first, second, third) && workspace.sortDirection() == "ASC"; })) {
                 std::fprintf(stderr, "Sort %s: header=%s requested=%d actual=%d/%s names=%s,%s,%s,%s\n", qPrintable(field), qPrintable(text(window, "header_" + QString::number(index))), index, workspace.sortColumnIndex(), qPrintable(workspace.sortDirection()), qPrintable(value(0,"name")), qPrintable(value(1,"name")), qPrintable(value(2,"name")), qPrintable(value(3,"name")));
                 return false;
             }
-            if (!click(window, item(window, "header_" + QString::number(index))) || !waitFor([&] { return order(readiness ? third : second, readiness ? second : first, readiness ? first : third) && workspace.sortDirection() == "DESC"; })) {
+            if (!sortClick() || !waitFor([&] { return order(readiness ? third : second, readiness ? second : first, readiness ? first : third) && workspace.sortDirection() == "DESC"; })) {
                 std::fprintf(stderr, "Second sort %s: actual=%d/%s names=%s,%s,%s,%s\n", qPrintable(field), workspace.sortColumnIndex(), qPrintable(workspace.sortDirection()), qPrintable(value(0,"name")), qPrintable(value(1,"name")), qPrintable(value(2,"name")), qPrintable(value(3,"name")));
                 return false;
             }
-            return click(window, item(window, "header_" + QString::number(index))) && waitFor([&] { return workspace.sortColumnIndex() == -1 && order("alpha", "bravo", "charlie"); }) && server.requests.size() == requests;
+            return sortClick() && waitFor([&] { return workspace.sortColumnIndex() == -1 && order("alpha", "bravo", "charlie"); }) && server.requests.size() == requests;
         }
         if (scenario == "table_cluster_filter" || scenario == "table_owner_filter") {
             return type(window, item(window, "resourceFilter"), scenario == "table_cluster_filter" ? "local" : "ReplicaSet/workload")
