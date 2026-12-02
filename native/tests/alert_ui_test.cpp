@@ -1365,7 +1365,11 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
         }
         if (!workspace.setWorkspacePage("resources") || (radar && !podlord::test::focusResourceRadar(window))) return false;
         if (radar) { item(window,"resourceRadar")->forceActiveFocus(); QTest::keyClick(window,Qt::Key_Home); }
-        if (!waitFor([&] { return radar ? podlord::test::radarTarget(window,0)!=nullptr : item(window,"cell_0_5")!=nullptr; })) { std::fprintf(stderr,"Radar resource surface did not become operable.\n"); return false; }
+        if (!waitFor([&] {
+                if (radar) return podlord::test::radarTarget(window,0)!=nullptr;
+                auto* table=item(window,"resourceTable"); auto* current=item(window,"cell_0_5");
+                return table && current && current->isVisible() && QRectF(QPointF{},table->size()).contains(current->mapToItem(table,{current->width()/2,current->height()/2}));
+            })) { std::fprintf(stderr,"Radar resource surface did not become operable.\n"); return false; }
         const auto requests=server.requests; auto* cell=radar ? podlord::test::radarTarget(window,0) : item(window,"cell_0_5");
         cell->forceActiveFocus();
         QTest::mouseMove(window,cell->mapToScene({cell->width()/2,cell->height()/2}).toPoint());
@@ -1374,6 +1378,13 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
                 const auto* tip=item(quick,radar ? "radarInfoStatus" : "plainTipText");
                 if (quick->isVisible() && tip && tip->isVisible() && tip->property("text").toString().contains("<img src=")
                     && (!radar || tip->property("textFormat").toInt()==Qt::PlainText)) return true;
+            }
+            if (!radar) {
+                auto* current=item(window,"cell_0_5");
+                auto* table=item(window,"resourceTable");
+                if (current && table && current->isVisible() && !current->property("hovered").toBool()
+                    && QRectF(QPointF{},table->size()).contains(current->mapToItem(table,{current->width()/2,current->height()/2})))
+                    QTest::mouseMove(window,current->mapToScene({current->width()/2,current->height()/2}).toPoint());
             }
             return false;
         });
