@@ -4592,8 +4592,11 @@ bool execute(const QString& requestedScenario) {
             });
             if (!shown) {
                 auto* cell = item(window, "cell_0_" + QString::number(index));
-                std::fprintf(stderr, "Column %d is not displayed: viewport=%g x=%g cell=%g/%g moving=%d\n", index, view->width(), view->property("contentX").toDouble(),
-                    cell ? cell->mapToItem(view, {0,0}).x() : -1, cell ? cell->width() : -1, view->property("moving").toBool());
+                std::fprintf(stderr, "Column %d is not displayed: viewport=%g/%g rows=%d columns=%d content=%g x=%g cell=%g/%g moving=%d page=%s\n",
+                    index, view->width(), view->height(), view->property("rows").toInt(), view->property("columns").toInt(),
+                    view->property("contentWidth").toDouble(), view->property("contentX").toDouble(),
+                    cell ? cell->mapToItem(view, {0,0}).x() : -1, cell ? cell->width() : -1,
+                    view->property("moving").toBool(), qPrintable(workspace.workspacePage()));
             }
             return shown;
         };
@@ -7217,8 +7220,12 @@ bool execute(const QString& requestedScenario) {
         const bool secret = scenario.startsWith("inspector_secret_") || scenario == "inspector_edit_secret" || scenario == "inspector_auto_secret";
         if (!type(window, item(window, "resourceFilter"), secret ? "Secret" : scenario == "inspector_custom_secret" ? "custom-secret" : "bravo")
             || !waitFor([&] { return workspace.table()->rowCount() == 1 && item(window, "cell_0_0"); }, 15000)) {
-            std::fprintf(stderr, "Inspector resource filter did not expose its expected row: rows=%d total=%d loading=%d error=%s\n",
-                workspace.table()->rowCount(), workspace.totalResourceCount(), workspace.loading(), qPrintable(workspace.error()));
+            auto* view = item(window, "resourceTable");
+            std::fprintf(stderr, "Inspector resource filter did not expose its expected row: rows=%d visual=%d size=%g/%g visible=%d total=%d loading=%d page=%s filter=%s error=%s\n",
+                workspace.table()->rowCount(), view ? view->property("rows").toInt() : -1,
+                view ? view->width() : -1, view ? view->height() : -1, view && view->isVisible(),
+                workspace.totalResourceCount(), workspace.loading(), qPrintable(workspace.workspacePage()),
+                qPrintable(workspace.filterText()), qPrintable(workspace.error()));
             return false;
         }
         if (!click(window, item(window, "cell_0_0")) || !click(window, item(window, "yamlButton"))) {
