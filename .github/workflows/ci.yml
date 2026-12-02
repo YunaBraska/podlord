@@ -47,6 +47,6 @@ jobs:
         run: |
           set -eu
           case "$NATIVE_RESULT" in
-            success|cancelled) exit 0 ;;
+            success) exit 0 ;;
             *) printf 'Native qualification did not succeed: %s\n' "$NATIVE_RESULT" >&2; exit 1 ;;
           esac
