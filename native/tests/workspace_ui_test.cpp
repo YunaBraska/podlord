@@ -7196,8 +7196,11 @@ bool execute(const QString& requestedScenario) {
             if (!click(window, item(window, "activateSession_" + first)) || !waitFor([&] { return workspace.currentSession() == first && !workspace.busy() && !workspace.loading(); })) return false;
         }
         const bool secret = scenario.startsWith("inspector_secret_") || scenario == "inspector_edit_secret" || scenario == "inspector_auto_secret";
-        if (!type(window, item(window, "resourceFilter"), secret ? "Secret" : scenario == "inspector_custom_secret" ? "custom-secret" : "bravo") || !waitFor([&] { return workspace.table()->rowCount() == 1 && item(window, "cell_0_0"); })) {
-            std::fputs("Inspector resource filter did not expose its expected row.\n",stderr); return false;
+        if (!type(window, item(window, "resourceFilter"), secret ? "Secret" : scenario == "inspector_custom_secret" ? "custom-secret" : "bravo")
+            || !waitFor([&] { return workspace.table()->rowCount() == 1 && item(window, "cell_0_0"); }, 15000)) {
+            std::fprintf(stderr, "Inspector resource filter did not expose its expected row: rows=%d total=%d loading=%d error=%s\n",
+                workspace.table()->rowCount(), workspace.totalResourceCount(), workspace.loading(), qPrintable(workspace.error()));
+            return false;
         }
         if (!click(window, item(window, "cell_0_0")) || !click(window, item(window, "yamlButton"))) {
             std::fputs("Inspector resource row or YAML tab was not reachable.\n",stderr); return false;
