@@ -4580,9 +4580,13 @@ bool execute(const QString& requestedScenario) {
                 auto* cell = item(window, "cell_0_" + QString::number(index));
                 if (!cell || !cell->isVisible() || cell->width() <= 0 || view->property("moving").toBool()) return false;
                 auto* header = item(window, "header_" + QString::number(index));
-                if (!header || !header->isVisible() || header->width() <= 0) return false;
+                auto* headerView = item(window, "resourceHeaderView");
+                if (!header || !header->isVisible() || header->width() <= 0 || !headerView || !headerView->isVisible()) return false;
                 const auto left = cell->mapToItem(view, {0,0}).x();
-                return left >= -1 && left + cell->width() <= view->width() + 1;
+                const auto headerLeft = header->mapToItem(headerView, {0,0}).x();
+                return left >= -1 && left + cell->width() <= view->width() + 1
+                    && headerLeft >= -1 && headerLeft + header->width() <= headerView->width() + 1
+                    && qAbs(headerLeft - left) <= 2;
             });
             if (!shown) {
                 auto* cell = item(window, "cell_0_" + QString::number(index));
