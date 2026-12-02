@@ -311,9 +311,13 @@ bool run(const QString& scenario) {
             && !control("confirmSourceRemoval") && !control("cancelSourceRemoval"); }), "Source removal outcome incorrect.");
         if (scenario=="remove_all") {
             const auto actionName="removeSource_"+model->index(0,0).data(Qt::UserRole).toString();
-            auto* liveCell=test::tableCell(control("sourcePinnedTable"),0,9);
-            auto* action=test::visibleItem(liveCell,actionName);
-            require(action && test::scrollIntoView(window,action,true), "Live source removal action is unavailable.");
+            QPointer<QQuickItem> action;
+            require(QTest::qWaitFor([&] {
+                auto* liveCell=test::tableCell(control("sourcePinnedTable"),0,9);
+                action=test::visibleItem(liveCell,actionName);
+                return action && action->isEnabled();
+            }), "Live source removal action is unavailable.");
+            require(test::scrollIntoView(window,action,true) && action, "Live source removal action cannot be reached.");
             QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,test::visibleBounds(window,action).center().toPoint());
             require(QTest::qWaitFor([&] { auto* confirm=control("confirmSourceRemoval");
                 return confirm && confirm->isVisible() && confirm->isEnabled(); }),
