@@ -221,12 +221,6 @@ ColumnLayout {
         table.forceLayout()
         pinnedTable.forceLayout()
     }
-    function synchronizeRows() {
-        if (!visible) return
-        table.clearRowReordering()
-        table.forceLayout()
-        if (grid.pinnedWidth > 0) pinnedTable.forceLayout()
-    }
     onLayoutSignatureChanged: { cellMenu.close(); valueTip.target = null; Qt.callLater(synchronizeColumns) }
     onVisibleChanged: {
         if (visible) Qt.callLater(synchronizeColumns)
@@ -241,11 +235,11 @@ ColumnLayout {
     ResourceFindFilter { id: findMatches; sourceModel: grid.findOpen && grid.visible ? grid.tableModel : null }
     Connections {
         target: grid.visible ? grid.tableModel : null
-        // Defer row-map repair until TableView has processed the model change.
-        function onRowsInserted() { Qt.callLater(grid.synchronizeRows) }
-        function onRowsRemoved() { Qt.callLater(grid.synchronizeRows) }
-        function onModelReset() { Qt.callLater(grid.synchronizeRows) }
-        function onLayoutChanged() { Qt.callLater(grid.synchronizeRows) }
+        // Moving a column initializes Qt's row map. Clear it before row membership changes are rendered.
+        function onRowsInserted() { table.clearRowReordering() }
+        function onRowsRemoved() { table.clearRowReordering() }
+        function onModelReset() { table.clearRowReordering() }
+        function onLayoutChanged() { table.clearRowReordering() }
     }
     Connections {
         target: findMatches
