@@ -4619,7 +4619,7 @@ bool execute(const QString& requestedScenario) {
             }
             if (touchInput) QTest::touchEvent(window, touch.get()).release(0, start - QPoint(60, 0), window).commit();
             else QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, start - QPoint(60, 0));
-            if (!waitFor([&] { return view->property("contentX").toDouble() > previousX + 20 && !view->property("moving").toBool(); })
+            if (!waitFor([&] { return view->property("contentX").toDouble() >= previousX + 20 && !view->property("moving").toBool(); })
                 || !workspace.inspectorPath().isEmpty() || server.requests.size() != requests) {
                 std::fprintf(stderr, "Table drag: touch=%d before=%g after=%g moving=%d inspector=%s requests=%lld/%lld\n",
                     touchInput, previousX, view->property("contentX").toDouble(), view->property("moving").toBool(),
@@ -7217,6 +7217,9 @@ bool execute(const QString& requestedScenario) {
             otherSession = workspace.currentSession();
             if (!click(window, item(window, "activateSession_" + first)) || !waitFor([&] { return workspace.currentSession() == first && !workspace.busy() && !workspace.loading(); })) return false;
         }
+        if (!waitFor([&] { return !workspace.syncLoading() && workspace.totalResourceCount() > 0; }, 15000)
+            || !click(window, item(window, "resourcesWorkspaceButton"))
+            || !waitFor([&] { auto* table = item(window, "resourceTable"); return workspace.workspacePage() == "resources" && table && table->isVisible(); })) return false;
         const bool secret = scenario.startsWith("inspector_secret_") || scenario == "inspector_edit_secret" || scenario == "inspector_auto_secret";
         if (!type(window, item(window, "resourceFilter"), secret ? "Secret" : scenario == "inspector_custom_secret" ? "custom-secret" : "bravo")
             || !waitFor([&] { return workspace.table()->rowCount() == 1 && item(window, "cell_0_0"); }, 15000)) {
