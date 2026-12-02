@@ -4572,6 +4572,7 @@ bool execute(const QString& requestedScenario) {
                         && cell->mapToItem(pinned, {0, 0}).x() + cell->width() <= pinned->width() + 1;
                 });
             }
+            if (!waitFor([&] { return podlord::test::tableColumnsReady(view, workspace.resourceColumns()); })) return false;
             QQmlExpression position(qmlContext(view), view,
                 QString("positionViewAtColumn(columnAtIndex(model.index(0, %1)), TableView.Contain)").arg(index));
             position.evaluate();
