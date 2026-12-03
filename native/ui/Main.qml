@@ -1135,10 +1135,7 @@ ApplicationWindow {
                             anchors.bottom: parent.bottom
                             active: parent.visible && workspace.workspacePage === "map" && workspace.mapOverview
                             visible: active
-                            sourceComponent: MapOverview {
-                                contexts: window.mapContexts
-                                onImportRequested: quickChooser.open()
-                            }
+                            sourceComponent: MapOverview { contexts: window.mapContexts }
                         }
                         Item { id: resourceMapHost; objectName: "resourceMapHost"; anchors.fill: parent; visible: !workspace.mapOverview }
                     }
