@@ -223,8 +223,10 @@ try {
     if (!(Test-Path -LiteralPath $appSdkRuntime -PathType Leaf)) {
         throw 'The self-contained Windows App SDK runtime is missing from the application build.'
     }
+    # The self-contained SDK emits runtime files without a Microsoft prefix too,
+    # including dcompi.dll. Package its complete runtime output.
     Get-ChildItem -LiteralPath $appSdkOutput -File | Where-Object {
-        $_.Name -match '^(Microsoft\.|MRM\.|PushNotifications).*\.(dll|pri|winmd)$'
+        $_.Extension -in @('.dll', '.pri', '.winmd')
     } | Copy-Item -Destination $PackageDirectory
     if ($LASTEXITCODE -ne 0) { throw 'windeployqt failed.' }
     $crtFiles = @(Get-ChildItem -LiteralPath $crtRoot -Filter '*.dll' -File)
