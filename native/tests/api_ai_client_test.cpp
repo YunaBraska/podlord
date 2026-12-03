@@ -112,8 +112,10 @@ void oauthScenario() {
         socket.write("GET " + uri.toEncoded(QUrl::RemoveScheme | QUrl::RemoveAuthority)
             + " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
         socket.flush();
-        QTest::qWait(50);
-        return socket.bytesAvailable() ? socket.readAll() : QByteArray{};
+        require(QTest::qWaitFor([&] {
+            return socket.state() == QAbstractSocket::UnconnectedState && socket.bytesAvailable() > 0;
+        }, 2000), "OpenRouter callback did not complete");
+        return socket.readAll();
     };
     callback(true);
     require(!client.configured() && boundary.oauthSubmitted.isEmpty(), "Wrong OAuth state was accepted");

@@ -30,6 +30,7 @@ unpackaged desktop applications.
 
 The Windows package grows by the app-local runtime and gains two pinned NuGet
 dependencies, one of which is build-only. Windows CI must compile the adapter,
-verify the extracted runtime, and exercise launch and notification activation.
-A compiler-only check does not prove operating-system permission, delivery, or
-activation behavior.
+verify the extracted runtime, and exercise package launch. Before release, an
+installed Windows build must also prove operating-system permission, delivery,
+and notification activation after the app has exited. A compiler or package
+smoke check cannot establish that behavior.
