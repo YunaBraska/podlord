@@ -108,6 +108,10 @@ rm -f "$APP/Contents/PlugIns/quick/libqtquicktimelineplugin.dylib" \
 rm -rf "$APP/Contents/Resources/qml/QtQuick/Timeline"
 rm -rf "$APP/Contents/Frameworks/QtQuickTimeline.framework" \
     "$APP/Contents/Frameworks/QtQuickTimelineBlendTrees.framework"
+# The app does not import Qt PDF; Homebrew may deploy its plugins without their frameworks.
+rm -f "$APP/Contents/PlugIns/imageformats/libqpdf.dylib" \
+    "$APP/Contents/PlugIns/quick/libpdfquickplugin.dylib"
+rm -rf "$APP/Contents/Resources/qml/QtQuick/Pdf"
 # The application has no ODBC, PostgreSQL or Mimer database integration.
 # Keep SQLite for Qt's deployed local-storage module.
 rm -f "$APP/Contents/PlugIns/sqldrivers/libqsqlodbc.dylib" \
