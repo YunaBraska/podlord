@@ -4,6 +4,7 @@
 #include <QUrl>
 #include <winrt/Microsoft.Windows.AppNotifications.h>
 #include <winrt/Microsoft.Windows.AppNotifications.Builder.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <objbase.h>
 #include <utility>
 
