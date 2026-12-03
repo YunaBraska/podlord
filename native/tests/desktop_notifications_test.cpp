@@ -14,6 +14,7 @@ private slots:
     void unavailablePermissionCanBeRetried();
     void newErrorUsesStableWorkload();
     void coalescesAffectedResources();
+    void newestWarningUsesEventTime();
     void notificationCarriesResourceTarget();
 };
 
@@ -115,6 +116,33 @@ void DesktopNotificationsTest::notificationCarriesResourceTarget() {
     QCOMPARE(activated.first().at(0).toString(), QString("session-2"));
     QCOMPARE(activated.first().at(1).toString(), QString("ctx:cluster"));
     QCOMPARE(activated.first().at(2).toString(), QString("/api/v1/namespaces/ns/pods/app-c"));
+}
+
+void DesktopNotificationsTest::newestWarningUsesEventTime() {
+    QList<DesktopNotification> sent;
+    DesktopNotificationBackend backend;
+    backend.status = [](auto done) { done(NotificationPermission::Allowed); };
+    backend.send = [&](const DesktopNotification& notification) { sent.append(notification); };
+    DesktopNotifications notifications(std::move(backend));
+    notifications.refreshPermission();
+    notifications.setDesiredEnabled(true);
+    QTRY_VERIFY(notifications.enabled());
+    notifications.observe("session", "cluster", QJsonArray{}, true);
+    finishObservation();
+
+    auto newer = resource("newer", "uid-newer", "");
+    auto older = resource("older", "uid-older", "");
+    newer["problemSeverity"] = 0;
+    older["problemSeverity"] = 0;
+    const QJsonObject newerEvent{{"kubernetesEvent", true}, {"eventType", "Warning"},
+        {"eventReason", "FailedMount"}, {"eventTargetUid", "uid-newer"},
+        {"eventTime", "2026-12-03T10:02:00Z"}};
+    const QJsonObject olderEvent{{"kubernetesEvent", true}, {"eventType", "Warning"},
+        {"eventReason", "FailedMount"}, {"eventTargetUid", "uid-older"},
+        {"eventTime", "2026-12-03T10:01:00Z"}};
+    notifications.observe("session", "cluster", QJsonArray{newer, older, newerEvent, olderEvent}, true);
+    QTRY_COMPARE(sent.size(), 1);
+    QCOMPARE(sent.first().path, newer.value("path").toString());
 }
 
 void DesktopNotificationsTest::coalescesAffectedResources() {

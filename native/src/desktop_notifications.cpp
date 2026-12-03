@@ -154,7 +154,7 @@ void DesktopNotifications::startObservation(const QString& session, Pending pend
             if (row["kubernetesEvent"].toBool()) {
                 if (row["eventType"] != "Warning") continue;
                 const auto target = byUid.value(row["eventTargetUid"].toString());
-                if (!target.isEmpty()) add(target, row["eventReason"].toString(), row["eventLastTime"].toString());
+                if (!target.isEmpty()) add(target, row["eventReason"].toString(), row["eventTime"].toString());
                 continue;
             }
             if (row["problemSeverity"].toInt() <= 0) continue;
