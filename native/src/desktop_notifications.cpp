@@ -187,7 +187,7 @@ void DesktopNotifications::acceptObservation(const QString& session, const Snaps
     }
     activeBySession_.insert(session, std::move(active));
     for (auto it = newest.cbegin(); it != newest.cend(); ++it) {
-        const int count = snapshot.pathsByCode.value(it.key()).size();
+        const auto count = snapshot.pathsByCode.value(it.key()).size();
         if (backend_.send) backend_.send({it.key(), QString("%1 %2 · %3")
             .arg(count).arg(count == 1 ? singular_ : plural_, it->display), session, it->path});
     }
