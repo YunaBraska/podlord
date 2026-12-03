@@ -52,9 +52,9 @@ public:
     void flushViewSaves();
     WindowHost* host = nullptr;
     QTimer notificationNavigation;
-    QString notificationSession, notificationPath;
+    QString notificationSession, notificationContextId, notificationPath;
     QDateTime notificationDeadline;
-    bool openNotification(const QString& session, const QString& path);
+    bool openNotification(const QString& session, const QString& contextId, const QString& path);
     bool publishCatalog(const SessionCatalog& catalog, Workspace* source);
 };
 }

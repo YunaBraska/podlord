@@ -105,15 +105,16 @@ void DesktopNotificationsTest::newErrorUsesStableWorkload() {
 }
 
 void DesktopNotificationsTest::notificationCarriesResourceTarget() {
-    std::function<void(QString, QString)> clicked;
+    std::function<void(QString, QString, QString)> clicked;
     DesktopNotificationBackend backend;
     backend.onActivated = [&](auto callback) { clicked = std::move(callback); };
     DesktopNotifications notifications(std::move(backend));
     QSignalSpy activated(&notifications, &DesktopNotifications::activated);
-    clicked("session-2", "/api/v1/namespaces/ns/pods/app-c");
+    clicked("session-2", "ctx:cluster", "/api/v1/namespaces/ns/pods/app-c");
     QTRY_COMPARE(activated.count(), 1);
     QCOMPARE(activated.first().at(0).toString(), QString("session-2"));
-    QCOMPARE(activated.first().at(1).toString(), QString("/api/v1/namespaces/ns/pods/app-c"));
+    QCOMPARE(activated.first().at(1).toString(), QString("ctx:cluster"));
+    QCOMPARE(activated.first().at(2).toString(), QString("/api/v1/namespaces/ns/pods/app-c"));
 }
 
 void DesktopNotificationsTest::coalescesAffectedResources() {
@@ -136,6 +137,7 @@ void DesktopNotificationsTest::coalescesAffectedResources() {
     QVERIFY(sent.first().body.contains("2 affected resources"));
     QVERIFY(sent.first().body.contains("app-b"));
     QCOMPARE(sent.first().path, newer.value("path").toString());
+    QCOMPARE(sent.first().contextId, QString("cluster"));
     auto otherWorkload = resource("other-a", "uid-other", "CrashLoopBackOff", "other");
     notifications.observe("session", "cluster", QJsonArray{older, newer, otherWorkload}, true);
     QTRY_COMPARE(sent.size(), 2);

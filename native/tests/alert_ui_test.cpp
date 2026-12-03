@@ -324,9 +324,9 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
     const auto profile = temporary.filePath("profile");
     const auto previewClock=QDateTime::currentDateTimeUtc();
     QList<podlord::DesktopNotification> deliveredNotifications;
-    std::function<void(QString, QString)> openNotification;
+    std::function<void(QString, QString, QString)> openNotification;
     auto notificationBackend = podlord::systemDesktopNotificationBackend();
-    if (scenario == "desktop_notification_navigation") {
+    if (scenario.startsWith("desktop_notification_")) {
         notificationBackend.available = true;
         notificationBackend.status = [](auto done) { done(podlord::NotificationPermission::Allowed); };
         notificationBackend.request = [](auto done) { done(podlord::NotificationPermission::Allowed); };
@@ -356,7 +356,7 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
                     : scenario.startsWith("radar_focus_") || scenario=="reference_zoom_preview_unsaved" ? 2 : 1) && !workspace.loading()
                 : workspace.totalResourceCount()>=1051; }, realConfig.isEmpty() ? 9000 : 180000);
     };
-    if (scenario == "desktop_notification_navigation") {
+    if (scenario.startsWith("desktop_notification_")) {
         if (!workspace.setDesktopNotificationsEnabled(true)
             || !waitFor([&] { return !workspace.busy() && workspace.desktopNotificationsEnabled(); })
             || !loadSession() || !openNotification) return setupFailure("notification-ready");
@@ -365,10 +365,17 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
             return setupFailure("new-error-notification");
         const auto notification = deliveredNotifications.first();
         if (notification.title.isEmpty() || !notification.body.contains("alpha")
-            || notification.session != workspace.currentSession() || notification.path.isEmpty())
+            || notification.session != workspace.currentSession() || notification.contextId.isEmpty()
+            || notification.path.isEmpty())
             return setupFailure("notification-content");
-        openNotification(notification.session, notification.path);
-        return waitFor([&] { return workspace.workspacePage() == "map" && workspace.inspectorPath() == notification.path; });
+        if (scenario == "desktop_notification_reopens_context") {
+            if (!workspace.close(notification.session)
+                || !waitFor([&] { return !workspace.busy() && workspace.currentSession().isEmpty(); }))
+                return setupFailure("notification-close-context");
+        }
+        openNotification(notification.session, notification.contextId, notification.path);
+        return waitFor([&] { return workspace.workspacePage() == "map" && workspace.inspectorPath() == notification.path
+            && workspace.sessionConfiguration(workspace.currentSession()).value("contextId").toString() == notification.contextId; });
     }
     if (scenario.startsWith("reference_")) {
         const auto rules = [&] { return workspace.alerts()->rules(); };

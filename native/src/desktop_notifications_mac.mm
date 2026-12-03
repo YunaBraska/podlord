@@ -9,8 +9,8 @@
 #include <QUuid>
 #include <utility>
 
-static std::function<void(QString, QString)> activated;
-static QList<QPair<QString, QString>> pendingActivations;
+static std::function<void(QString, QString, QString)> activated;
+static QList<QStringList> pendingActivations;
 static NSString* nativeText(const QString& text) {
     const auto bytes = text.toUtf8();
     return [NSString stringWithUTF8String:bytes.constData()];
@@ -36,11 +36,14 @@ static podlord::NotificationPermission permission(UNNotificationSettings* settin
     Q_UNUSED(center);
     const auto info = response.notification.request.content.userInfo;
     NSString* session = info[@"session"];
+    NSString* contextId = info[@"contextId"];
     NSString* path = info[@"path"];
-    if ([session isKindOfClass:[NSString class]] && [path isKindOfClass:[NSString class]]) {
-        const auto target = qMakePair(QString::fromUtf8(session.UTF8String), QString::fromUtf8(path.UTF8String));
+    if ([session isKindOfClass:[NSString class]] && [contextId isKindOfClass:[NSString class]]
+        && [path isKindOfClass:[NSString class]]) {
+        const QStringList target{QString::fromUtf8(session.UTF8String), QString::fromUtf8(contextId.UTF8String),
+            QString::fromUtf8(path.UTF8String)};
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (activated) activated(target.first, target.second);
+            if (activated) activated(target[0], target[1], target[2]);
             else pendingActivations.append(target);
         });
     }
@@ -92,14 +95,15 @@ DesktopNotificationBackend systemDesktopNotificationBackend() {
         auto* content = [UNMutableNotificationContent new];
         content.title = nativeText(notification.title);
         content.body = nativeText(notification.body);
-        content.userInfo = @{@"session": nativeText(notification.session), @"path": nativeText(notification.path)};
+        content.userInfo = @{@"session": nativeText(notification.session), @"contextId": nativeText(notification.contextId),
+            @"path": nativeText(notification.path)};
         auto* request = [UNNotificationRequest requestWithIdentifier:nativeText(QUuid::createUuid().toString(QUuid::WithoutBraces))
             content:content trigger:nil];
         [[UNUserNotificationCenter currentNotificationCenter] addNotificationRequest:request withCompletionHandler:nil];
     };
     backend.onActivated = [](auto callback) {
         activated = std::move(callback);
-        for (const auto& target : std::exchange(pendingActivations, {})) activated(target.first, target.second);
+        for (const auto& target : std::exchange(pendingActivations, {})) activated(target[0], target[1], target[2]);
     };
     return backend;
 }

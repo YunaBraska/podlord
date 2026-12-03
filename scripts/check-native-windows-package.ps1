@@ -218,6 +218,14 @@ function Invoke-PackageProbe([string]$Style, [string]$Renderer) {
 try {
     Copy-Item -LiteralPath $app -Destination (Join-Path $PackageDirectory 'podlord-native.exe')
     & $deploy --release --no-translations --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler --force-openssl --qmldir (Join-Path $SourceDirectory 'native\ui') --dir $PackageDirectory (Join-Path $PackageDirectory 'podlord-native.exe') *> (Join-Path $EvidenceDirectory 'windeployqt.log')
+    $appSdkOutput = Join-Path $BuildDirectory 'Release'
+    $appSdkRuntime = Join-Path $appSdkOutput 'Microsoft.WindowsAppRuntime.dll'
+    if (!(Test-Path -LiteralPath $appSdkRuntime -PathType Leaf)) {
+        throw 'The self-contained Windows App SDK runtime is missing from the application build.'
+    }
+    Get-ChildItem -LiteralPath $appSdkOutput -File | Where-Object {
+        $_.Name -match '^(Microsoft\.|MRM\.|PushNotifications).*\.(dll|pri|winmd)$'
+    } | Copy-Item -Destination $PackageDirectory
     if ($LASTEXITCODE -ne 0) { throw 'windeployqt failed.' }
     $crtFiles = @(Get-ChildItem -LiteralPath $crtRoot -Filter '*.dll' -File)
     if (!$crtFiles.Count) { throw 'The official CRT directory is empty.' }
@@ -242,6 +250,15 @@ try {
     Copy-Item -LiteralPath (Join-Path $SourceDirectory 'native\licenses') -Destination (Join-Path $PackageDirectory 'licenses') -Recurse
     Copy-Item -LiteralPath (Join-Path $SourceDirectory 'LICENSE') -Destination (Join-Path $PackageDirectory 'licenses\Podlord-LICENSE.txt')
     Copy-Item -LiteralPath $sslLicense -Destination (Join-Path $PackageDirectory 'licenses\OpenSSL-supplier-LICENSE.txt')
+    $nugetRoot = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget\packages' }
+    $sdkLicenses = @(Get-ChildItem -Path (Join-Path $nugetRoot 'microsoft.windowsappsdk.*\2.7.0\license.txt') -File -ErrorAction SilentlyContinue)
+    if (!$sdkLicenses.Count) { throw 'Windows App SDK supplier licenses are missing from the restored NuGet packages.' }
+    $sdkLicenseDirectory = Join-Path $PackageDirectory 'licenses\WindowsAppSDK'
+    New-Item -ItemType Directory -Path $sdkLicenseDirectory | Out-Null
+    foreach ($license in $sdkLicenses) {
+        $packageName = $license.Directory.Parent.Name
+        Copy-Item -LiteralPath $license.FullName -Destination (Join-Path $sdkLicenseDirectory "$packageName.txt")
+    }
     $metadataDirectory = Join-Path $PackageDirectory 'licenses\qt-spdx'
     New-Item -ItemType Directory -Path $metadataDirectory | Out-Null
     foreach ($module in @('qtbase', 'qtdeclarative', 'qtmultimedia', 'qtsvg', 'qtwebsockets')) {
@@ -280,6 +297,9 @@ try {
     }
     foreach ($required in @('Qt6Core.dll', 'platforms\qwindows.dll', 'tls\qopensslbackend.dll', 'msvcp140.dll', 'vcruntime140.dll')) {
         if (!(Test-Path -LiteralPath (Join-Path $PackageDirectory $required))) { throw "Required packaged runtime missing: $required" }
+    }
+    if (!(Test-Path -LiteralPath (Join-Path $PackageDirectory 'Microsoft.WindowsAppRuntime.dll'))) {
+        throw 'Windows App SDK cannot start from the extracted package.'
     }
     if (Test-Path -LiteralPath (Join-Path $PackageDirectory 'opengl32sw.dll')) { throw 'Software OpenGL was not omitted as requested.' }
     if (Test-Path -LiteralPath (Join-Path $PackageDirectory 'D3DCompiler_47.dll')) { throw 'Bundled duplicate D3DCompiler_47.dll remains.' }

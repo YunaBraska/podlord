@@ -165,7 +165,7 @@ jobs:
           $env:QT_QPA_PLATFORM = 'offscreen'
           $env:QT_QUICK_BACKEND = 'software'
           $env:QT_QUICK_CONTROLS_STYLE = 'Basic'
-          ctest --test-dir "$env:RUNNER_TEMP\podlord-windows-build" -C Release --parallel 4 --output-on-failure -R '^native\.(metrics\.|window\.(active|close_isolation)_Basic$|ui\.empty_brand_Basic$|sessions\.empty_profile$|sources\.success$)'
+          ctest --test-dir "$env:RUNNER_TEMP\podlord-windows-build" -C Release --parallel 4 --output-on-failure -R '^native\.(metrics\.|notifications\.(permission_and_incidents|click_opens_inspector|reopen_context_from_click)$|window\.(active|close_isolation)_Basic$|ui\.empty_brand_Basic$|sessions\.empty_profile$|sources\.success$)'
           if ($LASTEXITCODE -ne 0) { throw 'Native Windows public smoke tests failed.' }
           ctest --test-dir "$env:RUNNER_TEMP\podlord-windows-build" -C Release --output-on-failure -L 'audio_decode|audio_failure'
           if ($LASTEXITCODE -ne 0) { throw 'Native Windows silent audio tests failed.' }

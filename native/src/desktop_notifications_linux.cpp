@@ -19,14 +19,15 @@ public:
         QDBusConnection::sessionBus().connect(service, object, service, "NotificationClosed",
             this, SLOT(notificationClosed(uint,uint)));
     }
-    std::function<void(QString, QString)> activated;
-    QMap<uint, QPair<QString, QString>> targets;
+    std::function<void(QString, QString, QString)> activated;
+    QMap<uint, podlord::DesktopNotification> targets;
 
 private slots:
     void actionInvoked(uint id, const QString& action) {
         if (action != "default") return;
         const auto target = targets.take(id);
-        if (activated && !target.first.isEmpty() && !target.second.isEmpty()) activated(target.first, target.second);
+        if (activated && !target.contextId.isEmpty() && !target.path.isEmpty())
+            activated(target.session, target.contextId, target.path);
     }
     void notificationClosed(uint id, uint) { targets.remove(id); }
 };
@@ -66,7 +67,7 @@ DesktopNotificationBackend systemDesktopNotificationBackend() {
         auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call("Notify", arguments)), bridge());
         QObject::connect(watcher, &QDBusPendingCallWatcher::finished, bridge(), [watcher, notification] {
             const QDBusPendingReply<uint> reply = *watcher;
-            if (!reply.isError()) bridge()->targets.insert(reply.value(), {notification.session, notification.path});
+            if (!reply.isError()) bridge()->targets.insert(reply.value(), notification);
             watcher->deleteLater();
         });
     };

@@ -9,7 +9,7 @@
 namespace podlord {
 enum class NotificationPermission { Unknown, Allowed, Denied, Unavailable };
 struct DesktopNotification final {
-    QString title, body, session, path;
+    QString title, body, session, path, contextId;
 };
 /** Native OS calls are supplied at this boundary so permission and delivery can be tested without an OS prompt. */
 struct DesktopNotificationBackend final {
@@ -17,7 +17,7 @@ struct DesktopNotificationBackend final {
     std::function<void(std::function<void(NotificationPermission)>)> request;
     std::function<void()> openSettings;
     std::function<void(const DesktopNotification&)> send;
-    std::function<void(std::function<void(QString, QString)>)> onActivated;
+    std::function<void(std::function<void(QString, QString, QString)>)> onActivated;
     bool available = true;
 };
 DesktopNotificationBackend systemDesktopNotificationBackend();
@@ -42,7 +42,7 @@ public:
 signals:
     void stateChanged();
     void permissionGranted();
-    void activated(const QString& session, const QString& path);
+    void activated(const QString& session, const QString& contextId, const QString& path);
 private:
     struct Problem final {
         QString key, code, path, display, createdAt;

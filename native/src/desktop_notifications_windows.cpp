@@ -1,109 +1,110 @@
 #include "desktop_notifications.h"
 #include <QCoreApplication>
-#include <QMap>
-#include <QTimer>
-#include <qt_windows.h>
-#include <shellapi.h>
+#include <QDesktopServices>
+#include <QUrl>
+#include <winrt/Microsoft.Windows.AppNotifications.h>
+#include <winrt/Microsoft.Windows.AppNotifications.Builder.h>
+#include <objbase.h>
 #include <utility>
 
 namespace {
-constexpr UINT callbackMessage = WM_APP + 57;
+using winrt::Microsoft::Windows::AppNotifications::AppNotificationActivatedEventArgs;
+using winrt::Microsoft::Windows::AppNotifications::AppNotificationManager;
+using winrt::Microsoft::Windows::AppNotifications::AppNotificationSetting;
+using winrt::Microsoft::Windows::AppNotifications::Builder::AppNotificationBuilder;
 
 class WindowsNotifications final : public QObject {
 public:
     explicit WindowsNotifications(QObject* parent) : QObject(parent) {
-        WNDCLASSW type{};
-        type.lpfnWndProc = [](HWND window, UINT message, WPARAM word, LPARAM detail) -> LRESULT {
-            if (message == callbackMessage) {
-                auto* owner = reinterpret_cast<WindowsNotifications*>(GetWindowLongPtrW(window, GWLP_USERDATA));
-                if (owner && (LOWORD(detail) == NIN_BALLOONUSERCLICK || LOWORD(detail) == NIN_BALLOONTIMEOUT
-                    || LOWORD(detail) == NIN_BALLOONHIDE)) {
-                    const UINT id = HIWORD(detail);
-                    const auto target = owner->targets.value(id);
-                    if (LOWORD(detail) == NIN_BALLOONUSERCLICK && owner->activated
-                        && !target.session.isEmpty() && !target.path.isEmpty())
-                        owner->activated(target.session, target.path);
-                    owner->remove(id);
-                    return 0;
-                }
-            }
-            return DefWindowProcW(window, message, word, detail);
-        };
-        type.hInstance = GetModuleHandleW(nullptr);
-        type.lpszClassName = L"PodlordNotifications";
-        RegisterClassW(&type);
-        window = CreateWindowExW(0, type.lpszClassName, L"PodlordNotifications", 0,
-            0, 0, 0, 0, nullptr, nullptr, type.hInstance, nullptr);
-        if (window) SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
-    }
-    ~WindowsNotifications() override {
-        for (const auto id : targets.keys()) remove(id);
-        if (window) DestroyWindow(window);
-    }
-    bool available() const { return window != nullptr; }
-    void show(const podlord::DesktopNotification& notification) {
-        if (!available()) return;
-        UINT id = nextId;
-        do {
-            id = id == 65535 ? 1 : id + 1;
-        } while (targets.contains(id) && id != nextId);
-        if (targets.contains(id)) return;
-        nextId = id;
-        NOTIFYICONDATAW icon{};
-        icon.cbSize = sizeof(icon);
-        icon.hWnd = window;
-        icon.uID = id;
-        icon.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_INFO;
-        icon.uCallbackMessage = callbackMessage;
-        icon.hIcon = LoadIconW(nullptr, IDI_ERROR);
-        icon.dwInfoFlags = NIIF_ERROR;
-        wcscpy_s(icon.szTip, L"Podlord");
-        const auto title = notification.title.toStdWString();
-        const auto body = notification.body.toStdWString();
-        wcsncpy_s(icon.szInfoTitle, title.c_str(), _TRUNCATE);
-        wcsncpy_s(icon.szInfo, body.c_str(), _TRUNCATE);
-        if (!Shell_NotifyIconW(NIM_ADD, &icon)) return;
-        icon.uVersion = NOTIFYICON_VERSION_4;
-        if (!Shell_NotifyIconW(NIM_SETVERSION, &icon)) {
-            Shell_NotifyIconW(NIM_DELETE, &icon);
-            return;
+        try {
+            try { winrt::init_apartment(winrt::apartment_type::single_threaded); }
+            catch (const winrt::hresult_error& error) { if (error.code() != RPC_E_CHANGED_MODE) throw; }
+            manager = AppNotificationManager::Default();
+            invoked = manager.NotificationInvoked([this](const auto&, const AppNotificationActivatedEventArgs& args) {
+                const auto values = args.Arguments();
+                if (!values.HasKey(L"contextId") || !values.HasKey(L"path")) return;
+                const auto session = values.HasKey(L"session") ? QString::fromWCharArray(values.Lookup(L"session").c_str()) : QString{};
+                const auto contextId = QString::fromWCharArray(values.Lookup(L"contextId").c_str());
+                const auto path = QString::fromWCharArray(values.Lookup(L"path").c_str());
+                QMetaObject::invokeMethod(this, [this, session, contextId, path] {
+                    if (activated) activated(session, contextId, path);
+                    else pending.append({session, contextId, path});
+                }, Qt::QueuedConnection);
+            });
+            manager.Register();
+            registered = true;
+            QObject::connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, [this] {
+                manager.NotificationInvoked(invoked);
+                manager.Unregister();
+                registered = false;
+            });
+        } catch (const winrt::hresult_error&) {
+            registered = false;
         }
-        targets.insert(id, notification);
-        QTimer::singleShot(60000, this, [this, id] { remove(id); });
     }
-    std::function<void(QString, QString)> activated;
+    bool available() const { return registered; }
+    podlord::NotificationPermission permission() const {
+        if (!registered) return podlord::NotificationPermission::Unavailable;
+        try {
+            const auto setting = manager.Setting();
+            if (setting == AppNotificationSetting::Enabled) return podlord::NotificationPermission::Allowed;
+            if (setting == AppNotificationSetting::Unsupported) return podlord::NotificationPermission::Unavailable;
+            return podlord::NotificationPermission::Denied;
+        } catch (const winrt::hresult_error&) {
+            return podlord::NotificationPermission::Unavailable;
+        }
+    }
+    void show(const podlord::DesktopNotification& notification) const {
+        if (permission() != podlord::NotificationPermission::Allowed) return;
+        try {
+            const auto message = AppNotificationBuilder()
+                .AddArgument(L"session", winrt::hstring(notification.session.toStdWString()))
+                .AddArgument(L"contextId", winrt::hstring(notification.contextId.toStdWString()))
+                .AddArgument(L"path", winrt::hstring(notification.path.toStdWString()))
+                .AddText(winrt::hstring(notification.title.toStdWString()))
+                .AddText(winrt::hstring(notification.body.toStdWString()))
+                .BuildNotification();
+            manager.Show(message);
+        } catch (const winrt::hresult_error&) {
+            // Permission and OS delivery can change after the last status check.
+        }
+    }
+    std::function<void(QString, QString, QString)> activated;
+    QList<QStringList> pending;
 private:
-    void remove(UINT id) {
-        if (!targets.remove(id)) return;
-        NOTIFYICONDATAW icon{};
-        icon.cbSize = sizeof(icon);
-        icon.hWnd = window;
-        icon.uID = id;
-        Shell_NotifyIconW(NIM_DELETE, &icon);
-    }
-    HWND window = nullptr;
-    UINT nextId = 0;
-    QMap<UINT, podlord::DesktopNotification> targets;
+    AppNotificationManager manager{nullptr};
+    winrt::event_token invoked{};
+    bool registered = false;
 };
 
-WindowsNotifications* bridge() {
-    static auto* instance = new WindowsNotifications(QCoreApplication::instance());
+WindowsNotifications* bridge(bool initialize = false) {
+    static WindowsNotifications* instance = nullptr;
+    if (initialize && !instance) instance = new WindowsNotifications(QCoreApplication::instance());
     return instance;
 }
 }
 
 namespace podlord {
-void initializeSystemDesktopNotifications() {}
+void initializeSystemDesktopNotifications() { bridge(true); }
 
 DesktopNotificationBackend systemDesktopNotificationBackend() {
     DesktopNotificationBackend backend;
-    backend.available = bridge()->available();
-    backend.status = [](auto done) {
-        done(bridge()->available() ? NotificationPermission::Allowed : NotificationPermission::Unavailable);
+    auto* instance = bridge();
+    backend.available = instance && instance->available();
+    backend.status = [instance](auto done) {
+        done(instance ? instance->permission() : NotificationPermission::Unavailable);
     };
     backend.request = backend.status;
-    backend.send = [](const DesktopNotification& notification) { bridge()->show(notification); };
-    backend.onActivated = [](auto callback) { bridge()->activated = std::move(callback); };
+    backend.openSettings = [] { QDesktopServices::openUrl(QUrl("ms-settings:notifications")); };
+    backend.send = [instance](const DesktopNotification& notification) {
+        if (instance) instance->show(notification);
+    };
+    backend.onActivated = [instance](auto callback) {
+        if (!instance) return;
+        instance->activated = std::move(callback);
+        for (const auto& target : std::exchange(instance->pending, {}))
+            instance->activated(target[0], target[1], target[2]);
+    };
     return backend;
 }
 }

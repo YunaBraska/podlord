@@ -26,7 +26,7 @@ public final class PodlordActivity extends QtActivity {
     private static final AtomicReference<String[]> pendingNotificationTarget = new AtomicReference<>();
 
     private static native void notifyNotificationPermission(int status);
-    private static native void notifyNotificationActivated(String session, String path);
+    private static native void notifyNotificationActivated(String session, String contextId, String path);
 
     @Override
     public void onCreate(final Bundle state) {
@@ -44,13 +44,15 @@ public final class PodlordActivity extends QtActivity {
     private void acceptNotificationIntent(final Intent intent) {
         if (intent == null) return;
         final String session = intent.getStringExtra("notificationSession");
+        final String contextId = intent.getStringExtra("notificationContextId");
         final String path = intent.getStringExtra("notificationPath");
-        if (session == null || path == null) return;
-        pendingNotificationTarget.set(new String[]{session, path});
+        if (session == null || contextId == null || path == null) return;
+        pendingNotificationTarget.set(new String[]{session, contextId, path});
         intent.removeExtra("notificationSession");
+        intent.removeExtra("notificationContextId");
         intent.removeExtra("notificationPath");
         try {
-            notifyNotificationActivated(session, path);
+            notifyNotificationActivated(session, contextId, path);
             pendingNotificationTarget.set(null);
         } catch (final UnsatisfiedLinkError notStarted) {
             // The native callback consumes this target after Qt starts.
@@ -101,7 +103,7 @@ public final class PodlordActivity extends QtActivity {
     }
 
     public static void showProblemNotification(final Context context, final String title, final String body,
-                                               final String session, final String path) {
+                                               final String session, final String contextId, final String path) {
         if (notificationPermissionStatus(context) != 1) return;
         final NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
@@ -110,6 +112,7 @@ public final class PodlordActivity extends QtActivity {
         final int id = notificationId.incrementAndGet();
         final Intent open = new Intent(context, PodlordActivity.class);
         open.putExtra("notificationSession", session);
+        open.putExtra("notificationContextId", contextId);
         open.putExtra("notificationPath", path);
         open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         final PendingIntent click = PendingIntent.getActivity(context, id, open,

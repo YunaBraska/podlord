@@ -11,10 +11,10 @@ DesktopNotifications::DesktopNotifications(DesktopNotificationBackend backend, s
     : QObject(parent), backend_(std::move(backend)), now_(std::move(now)) {
     if (backend_.onActivated) {
         const QPointer<DesktopNotifications> guarded(this);
-        backend_.onActivated([guarded](QString session, QString path) {
+        backend_.onActivated([guarded](QString session, QString contextId, QString path) {
             if (!guarded) return;
-            QMetaObject::invokeMethod(guarded, [guarded, session = std::move(session), path = std::move(path)] {
-                if (guarded && !session.isEmpty() && !path.isEmpty()) emit guarded->activated(session, path);
+            QMetaObject::invokeMethod(guarded, [guarded, session = std::move(session), contextId = std::move(contextId), path = std::move(path)] {
+                if (guarded && !contextId.isEmpty() && !path.isEmpty()) emit guarded->activated(session, contextId, path);
             }, Qt::QueuedConnection);
         });
     }
@@ -191,7 +191,7 @@ void DesktopNotifications::acceptObservation(const QString& session, const Snaps
     for (auto it = newest.cbegin(); it != newest.cend(); ++it) {
         const auto count = snapshot.pathsByCode.value(it.key()).size();
         if (backend_.send) backend_.send({it.key(), QString("%1 %2 · %3")
-            .arg(count).arg(count == 1 ? singular_ : plural_, it->display), session, it->path});
+            .arg(count).arg(count == 1 ? singular_ : plural_, it->display), session, it->path, snapshot.cluster});
     }
     for (auto it = seen_.begin(); it != seen_.end();) {
         const bool activeElsewhere = std::any_of(activeBySession_.cbegin(), activeBySession_.cend(),
