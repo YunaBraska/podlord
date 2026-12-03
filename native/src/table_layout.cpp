@@ -45,13 +45,13 @@ TableLayouts defaultTableLayouts(const TableSchemas& schemas) {
         TableLayout layout;
         for (const auto& id : table.value()) layout.append({id});
         if (table.key()=="resource" && table.value().contains("status") && table.value().contains("createdAt")) {
-            const QStringList order{"status","kind","name","namespace","cluster","cpu","memory","storage","createdAt","ready","restarts","node","image","owner","issue","uid"};
-            const QMap<QString,int> widths{{"status",140},{"kind",150},{"name",280},{"namespace",150},{"cluster",180},{"cpu",90},{"memory",95},{"storage",95},{"createdAt",90},{"ready",90},{"restarts",95},{"node",190},{"image",230},{"owner",220},{"issue",240},{"uid",280}};
+            const QStringList order{"portForward","status","kind","name","namespace","cluster","cpu","memory","storage","createdAt","ready","restarts","node","image","owner","issue","uid"};
+            const QMap<QString,int> widths{{"portForward",52},{"status",140},{"kind",150},{"name",280},{"namespace",150},{"cluster",180},{"cpu",90},{"memory",95},{"storage",95},{"createdAt",90},{"ready",90},{"restarts",95},{"node",190},{"image",230},{"owner",220},{"issue",240},{"uid",280}};
             std::stable_sort(layout.begin(),layout.end(),[&](const auto& a,const auto& b) {
                 const auto rank=[&](const QString& id) { const auto index=order.indexOf(id); return index<0 ? order.size() : index; };
                 return rank(a.id)<rank(b.id);
             });
-            for (auto& column:layout) { column.width=widths.value(column.id,170); column.visible=column.id!="issue" && column.id!="uid"; }
+            for (auto& column:layout) { column.width=widths.value(column.id,170); column.visible=column.id!="issue" && column.id!="uid"; column.pinned=column.id=="portForward"; }
         }
         if (table.key() == "event" && table.value().contains("eventTargetName")) {
             const QStringList order{"eventType", "name", "eventReason", "owner", "namespace", "eventMessage", "eventTime", "eventCount", "eventTargetName"};
@@ -62,7 +62,7 @@ TableLayouts defaultTableLayouts(const TableSchemas& schemas) {
             });
             for (auto& column : layout) {
                 column.width = widths.value(column.id, 170);
-                column.visible = column.id != "eventTime" && column.id != "eventCount" && column.id != "eventTargetName" && column.id != "namespace";
+                column.visible = column.id != "eventCount" && column.id != "eventTargetName" && column.id != "namespace";
             }
         }
         if (table.key() == "port") {
@@ -96,8 +96,14 @@ TableLayouts defaultTableLayouts(const TableSchemas& schemas) {
         }
         if (table.key() == "inspectorEvent" || table.key() == "inspectorLink") {
             const QMap<QString, int> widths{{"time",180},{"type",110},{"reason",180},{"count",110},{"message",480},
-                {"from",240},{"relation",110},{"to",240},{"namespace",160},{"status",160}};
+                {"resource",240},{"from",200},{"relation",110},{"to",200},{"namespace",150},{"status",140}};
             for (auto& column : result[table.key()]) column.width = widths.value(column.id,170);
+            if (table.key() == "inspectorLink") {
+                const QStringList order{"resource", "relation", "message", "status", "namespace", "from", "to"};
+                std::stable_sort(result[table.key()].begin(), result[table.key()].end(), [&](const auto& a, const auto& b) {
+                    return order.indexOf(a.id) < order.indexOf(b.id);
+                });
+            }
         }
     }
     return result;
@@ -122,8 +128,25 @@ Result<TableLayouts> TableLayoutStore::load() const {
     for (const auto& key : values.keys()) if (!schemas_.contains(key)) return Failure{StoreError::InvalidData, "Unsupported table layout type. The file was left unchanged."};
     TableLayouts result;
     for (auto table = schemas_.cbegin(); table != schemas_.cend(); ++table) {
-        const auto layout = decode(values.value(table.key()), table.value());
+        auto layout = decode(values.value(table.key()), table.value());
+        if (!layout && table.key() == "resource" && table.value().contains("portForward")) {
+            auto olderFields = table.value();
+            olderFields.removeAll("portForward");
+            layout = decode(values.value(table.key()), olderFields);
+            if (layout) layout->prepend({"portForward", true, true, 52});
+        }
+        if (!layout && table.key() == "inspectorLink" && table.value().contains("resource") && table.value().contains("message")) {
+            // Preserve widths, visibility, pins and relative order from older Links layouts.
+            layout = decode(values.value(table.key()), {"from", "relation", "to", "namespace", "status"});
+            if (layout) { layout->prepend({"message", true, false, 480}); layout->prepend({"resource", true, false, 240}); }
+        }
         if (!layout) return Failure{StoreError::InvalidData, "Invalid table columns. The file was left unchanged."};
+        if (table.key() == "event" && table.value().contains("eventTime")) {
+            const auto updatedDefault = defaultTableLayouts(schemas_).value("event");
+            auto oldDefault = updatedDefault;
+            for (auto& column : oldDefault) if (column.id == "eventTime") column.visible = false;
+            if (*layout == oldDefault) *layout = updatedDefault;
+        }
         result.insert(table.key(), *layout);
     }
     return result;

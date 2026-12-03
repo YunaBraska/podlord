@@ -276,7 +276,8 @@ bool run(const QString& scenario, const QString& kubeconfig) {
         if (!status().contains("different UID") || !click("deleteResource") || !waitFor(pending)
             || !workspace.property("deletionTarget").toString().contains("replacement-uid") || !click("confirmResourceDelete")) return false;
         if (!waitFor([&] { return deletes == 2 && details == 3 && !deleting(); })) return false;
-        const bool passed = requestSafe && status().contains("acknowledged") && status().contains("absent") && workspace.table()->rowCount() == 0;
+        const bool passed = requestSafe && status().contains("acknowledged") && status().contains("absent")
+            && waitFor([&] { return workspace.table()->rowCount() == 0; });
         if (!passed) std::fprintf(stderr, "Recreated target deletion: deletes=%d safe=%d cachedRows=%d status=%s\n", deletes, requestSafe, workspace.table()->rowCount(), qPrintable(status()));
         return passed;
     }
@@ -302,9 +303,9 @@ bool run(const QString& scenario, const QString& kubeconfig) {
     if (scenario == "lost_failed" || scenario == "lost_invalid" || scenario == "lost_notfound_malformed") return details == 2 && status().contains("uncertain") && status().contains("unavailable") && !deleteButton->isEnabled() && workspace.table()->rowCount() == 1;
     if (scenario == "lost_recreated") return details == 2 && status().contains("uncertain") && status().contains("different UID") && present;
     if (scenario == "lost_present" || scenario == "server") return details == 2 && status().contains("uncertain") && status().contains("present") && present;
-    if (scenario == "lost_absent" || scenario == "malformed" || scenario == "failure_receipt") return details == 2 && status().contains("uncertain") && status().contains("absent") && workspace.table()->rowCount() == 0;
+    if (scenario == "lost_absent" || scenario == "malformed" || scenario == "failure_receipt") return details == 2 && status().contains("uncertain") && status().contains("absent") && waitFor([&] { return workspace.table()->rowCount() == 0; });
     if (scenario == "finalizer") return details == 2 && status().contains("acknowledged") && status().contains("terminating") && workspace.table()->rowCount() == 1;
-    return details == 2 && status().contains("acknowledged") && status().contains("absent") && workspace.table()->rowCount() == 0;
+    return details == 2 && status().contains("acknowledged") && status().contains("absent") && waitFor([&] { return workspace.table()->rowCount() == 0; });
 }
 }
 int main(int argc, char** argv) {

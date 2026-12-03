@@ -32,9 +32,8 @@ ColumnLayout {
             elide: Text.ElideMiddle
             textFormat: Text.PlainText
             Accessible.name: root.terminal ? root.terminal.target : text
-            ToolTip.visible: targetHover.hovered
-            ToolTip.text: Accessible.name
-            HoverHandler { id: targetHover }
+            PlainToolTip { target: terminalTarget; visible: targetHover.hovered && terminalTarget.contentWidth > terminalTarget.width; delay: 700; text: terminalTarget.Accessible.name }
+            HoverHandler { id: targetHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
         }
         ComboBox {
             id: container
@@ -56,12 +55,12 @@ ColumnLayout {
             elide: Text.ElideMiddle
         }
         SelectableText {
+            id: terminalStatusText
             objectName: "terminalStatus"
             visible: root.terminal !== null && (root.running || root.terminal.failed)
             text: root.terminal ? (root.terminal.connected ? "\u2713" : root.terminal.active ? "\u2026" : "!") : ""
             Accessible.name: root.terminal ? root.terminal.target + ": " + root.terminal.status : "Not connected"
-            ToolTip.visible: statusHover.hovered
-            ToolTip.text: root.terminal ? root.terminal.status : ""
+            PlainToolTip { target: terminalStatusText; visible: statusHover.hovered; text: root.terminal ? root.terminal.status : "" }
             HoverHandler { id: statusHover }
         }
         FlatButton {
@@ -140,6 +139,7 @@ ColumnLayout {
                     { id: "down", label: "Down", key: Qt.Key_Down, input: "", help: "Send the down arrow key" }
                 ]
                 delegate: FlatButton {
+                    id: terminalKeyButton
                     required property var modelData
                     objectName: "terminalKey_" + modelData.id
                     text: modelData.label
@@ -149,8 +149,7 @@ ColumnLayout {
                     Accessible.name: text
                     Accessible.description: modelData.help
                     onActiveFocusChanged: if (activeFocus) keyScroll.contentX = Math.max(0, Math.min(x, keyScroll.contentWidth - keyScroll.width))
-                    ToolTip.visible: hovered || visualFocus
-                    ToolTip.text: modelData.help
+                    PlainToolTip { target: terminalKeyButton; visible: terminalKeyButton.hovered || terminalKeyButton.visualFocus; text: terminalKeyButton.modelData.help }
                     onClicked: if (root.terminal.key(modelData.key, modelData.input, Qt.NoModifier)) surface.forceActiveFocus()
                 }
             }
@@ -181,6 +180,7 @@ ColumnLayout {
         id: actions
         width: Math.min(360, Math.max(0, root.width - 16))
         MenuItem {
+            id: disconnectItem
             visible: !terminalTarget.visible && text !== ""
             enabled: false
             text: terminalTarget.text
@@ -200,8 +200,7 @@ ColumnLayout {
             text: "Disconnect"
             enabled: root.running
             Accessible.description: "Remote processes may continue after disconnecting. Exit the shell first to stop it."
-            ToolTip.visible: hovered || activeFocus
-            ToolTip.text: Accessible.description
+            PlainToolTip { target: disconnectItem; visible: disconnectItem.hovered || disconnectItem.activeFocus; text: disconnectItem.Accessible.description }
             onTriggered: workspace.stopContainerTerminal()
         }
     }
@@ -230,7 +229,7 @@ ColumnLayout {
         onOpened: { const content = surface.clipboardForPaste(); payload = content.text; pasteError = content.error; reviewedTerminal = root.terminal }
         contentItem: ColumnLayout {
             SelectableText { Layout.fillWidth: true; text: "This text may execute commands. Confirm only trusted content."; textFormat: Text.PlainText; wrapMode: Text.Wrap }
-            SelectableText { objectName: "terminalPasteError"; Layout.fillWidth: true; visible: text !== ""; text: pasteReview.pasteError; textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text }
+            SelectableText { objectName: "terminalPasteError"; Layout.fillWidth: true; visible: text !== ""; text: pasteReview.pasteError; textFormat: Text.PlainText; wrapMode: Text.Wrap }
             ScrollView {
                 Layout.fillWidth: true; Layout.preferredHeight: 140
                 TextArea { text: pasteReview.payload; readOnly: true; textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap; font.family: workspace.monospaceFamily }

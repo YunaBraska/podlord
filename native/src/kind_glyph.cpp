@@ -68,7 +68,7 @@ const QHash<QString, Glyph>& catalog() {
         ellipse(.18,.5,.11,.11); ellipse(.5,.22,.11,.11); ellipse(.82,.5,.11,.11); ellipse(.5,.82,.11,.11); finish({"EndpointSlice"});
         polygon({{.5,.08},{.86,.22},{.78,.68},{.5,.92},{.22,.68},{.14,.22}}); line(.5,.18,.5,.78); finish({"NetworkPolicy"});
         polygon({{.22,.1},{.62,.1},{.82,.3},{.82,.9},{.22,.9}});
-        line(.62,.1,.62,.3); line(.62,.3,.82,.3); line(.34,.48,.7,.48); line(.34,.64,.7,.64); finish({"ConfigMap"});
+        line(.62,.1,.62,.3); line(.62,.3,.82,.3); line(.34,.48,.7,.48); line(.34,.64,.7,.64); finish({"ConfigMap", "File"});
         rect(.18,.46,.64,.4); polygon({{.32,.46},{.32,.28},{.5,.14},{.68,.28},{.68,.46}},Fill::None);
         rect(.46,.62,.08,.12,Fill::Ink,false); finish({"Secret"});
         ellipse(.5,.28,.17,.17); polygon({{.18,.88},{.28,.56},{.72,.56},{.82,.88}}); finish({"ServiceAccount"});
@@ -85,7 +85,7 @@ const QHash<QString, Glyph>& catalog() {
         line(.16,.66,.16,.88); line(.16,.88,.84,.88); line(.84,.88,.84,.66); finish({"Export", "Upload"});
         polygon({{.1,.25},{.4,.25},{.5,.38},{.9,.38},{.9,.83},{.1,.83}},Fill::None); finish({"Folder"});
         rect(.16,.28,.52,.58,Fill::None); rect(.32,.14,.52,.58,Fill::None); finish({"Copy"});
-        rect(.14,.3,.56,.56,Fill::None); line(.48,.52,.86,.14); line(.57,.14,.86,.14); line(.86,.14,.86,.43); finish({"External"});
+        rect(.14,.3,.56,.56,Fill::None); line(.48,.52,.86,.14); line(.57,.14,.86,.14); line(.86,.14,.86,.43); finish({"External", "Link"});
         rect(.14,.18,.52,.64,Fill::None); line(.48,.5,.9,.5); line(.7,.3,.9,.5); line(.9,.5,.7,.7); finish({"SignOut"});
         ellipse(.5,.5,.38,.38,Fill::None); ellipse(.5,.29,.035,.035); line(.5,.45,.5,.7); finish({"Info"});
         polygon({{.16,.12},{.72,.12},{.88,.28},{.88,.88},{.16,.88}},Fill::None);

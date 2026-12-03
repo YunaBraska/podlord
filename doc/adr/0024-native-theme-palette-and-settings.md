@@ -81,3 +81,11 @@ identifiers or a second presentation state. Existing persistence, validation,
 failure feedback and atomic save ownership remain unchanged. Tests use actual
 inline selectors and the water slider's keyboard interaction. This subtraction
 does not resolve the separate native Cocoa accessibility/occlusion investigation.
+
+## Control shape and space
+
+Shared buttons, toolbar search fields and shared modal dialogs use one four logical pixel corner
+radius from the active appearance. Radar resource points and table cells retain
+their existing shape. The radius does not add a theme setting or change the 19
+palette colors. Session tabs take free space in the toolbar before metric
+cards, whose existing overflow menu keeps them available at narrower widths.

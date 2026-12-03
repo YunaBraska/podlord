@@ -17,14 +17,15 @@ ToolButton {
     padding: 6
     Accessible.name: text
     property string tipText: text
-    property bool wantsTip: !showText && (hovered || visualFocus)
-    PlainToolTip { target: control }
+    property bool wantsTip: !showText && !checked && (iconHover.hovered || visualFocus)
+    HoverHandler { id: iconHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
+    PlainToolTip { target: control; delay: control.visualFocus ? 0 : 700 }
     background: Rectangle {
+        radius: workspace.appearanceColors.controlRadius
         color: control.down || control.checked ? workspace.appearanceColors.selection
-            : control.hovered ? workspace.appearanceColors.raised : workspace.appearanceColors.inset
-        border.color: control.destructive ? workspace.appearanceColors.danger
-            : control.checked || control.activeIndicator || control.activeFocus
-            ? workspace.appearanceColors.accent : workspace.appearanceColors.border
+            : control.hovered ? workspace.appearanceColors.raised : "transparent"
+        border.width: control.destructive || control.checked || control.activeIndicator || control.activeFocus ? 1 : 0
+        border.color: control.destructive ? workspace.appearanceColors.danger : workspace.appearanceColors.accent
     }
     contentItem: RowLayout {
         spacing: control.glyph !== "" && control.showText ? 6 : 0

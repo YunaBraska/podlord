@@ -49,7 +49,9 @@ int main(int argc, char** argv) {
         require(server.scheme() == "https" && server.host() == "127.0.0.1", "TLS tests must use their local external boundary.");
         require(workspace.openContext(context["id"].toString()), "Cannot open actual TLS context.");
         require(waitFor([&] {
-            return !workspace.currentSession().isEmpty() && !workspace.busy() && !workspace.loading();
+            if (workspace.currentSession().isEmpty() || workspace.busy() || workspace.loading()) return false;
+            return scenario == "trusted" || scenario == "system_trusted"
+                ? workspace.resourceCount() == 1 : !workspace.syncProblem().isEmpty();
         }, 15000), "TLS discovery did not complete.");
         if (scenario == "trusted" || scenario == "system_trusted") require(workspace.resourceCount() == 1, "Trusted mutual TLS did not populate the real session cache.");
         else {

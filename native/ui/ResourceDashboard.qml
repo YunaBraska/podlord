@@ -4,16 +4,25 @@ import QtQuick.Layouts
 import Podlord.Graphics 1.0
 
 Pane {
+    signal closeRequested()
     padding: 12
     background: Rectangle { color: workspace.appearanceColors.panel }
     contentItem: ColumnLayout {
         spacing: 8
-        SelectableText { text: workspace.uiText["dashboard.title"]; font.bold: true }
+        RowLayout {
+            Layout.fillWidth: true
+            SelectableText { Layout.fillWidth: true; text: workspace.uiText["dashboard.title"]; font.bold: true }
+            IconButton {
+                objectName: "dashboardClose"
+                glyph: "Close"
+                text: workspace.uiText["action.close"]
+                onClicked: closeRequested()
+            }
+        }
         SelectableText {
             objectName: "dashboardSummary"
             Layout.fillWidth: true
             text: workspace.dashboardSummary
-            Accessible.name: text
         }
         ListView {
             id: metricRows

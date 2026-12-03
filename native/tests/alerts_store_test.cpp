@@ -19,6 +19,55 @@ bool run(const QString& scenario) {
     }
     const auto original=std::get<podlord::AlertCatalog>(loaded);
     if (scenario=="missing") return original.rules.size()==3 && !QFile::exists(profile);
+    if (scenario=="default_motion") return original.rules.size()==3
+        && original.rules[1].value["color"]=="fresh"
+        && original.rules[1].value["animation"]=="pulse"
+        && original.rules[1].value["animationMode"]=="duration"
+        && original.rules[1].value["animationSeconds"]==5
+        && !original.rules[2].value["enabled"].toBool()
+        && original.rules[2].value["color"]!="none";
+    if (scenario=="legacy_builtin_upgrade") {
+        auto legacy=original;
+        legacy.rules[1].value["animation"]="none";
+        legacy.rules[1].value["animationMode"]="no-match";
+        legacy.rules[1].value["description"]="Highlight recently changed resources green for the freshness window.";
+        legacy.rules[2].value["enabled"]=true;
+        legacy.rules[2].value["color"]="none";
+        legacy.rules[2].value["colorMode"]="no-match";
+        legacy.rules[2].value["description"]="Pulse active resources briefly when they enter the view.";
+        QJsonArray rules;
+        for (const auto& rule : legacy.rules) rules.append(rule.value);
+        auto custom=legacy.rules[2].value;
+        custom["id"]="custom-pulse"; custom["name"]="Custom pulse"; custom["builtIn"]=false;
+        rules.append(custom);
+        if (!QDir().mkpath(profile)) return false;
+        QFile file(profile+"/alert-rules.json");
+        const auto bytes=QJsonDocument(QJsonObject{{"version",2},{"rules",rules},{"muted",false},{"reducedMotion",false}}).toJson();
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size()) return false;
+        file.close();
+        const auto migrated=store.load();
+        if (!std::holds_alternative<podlord::AlertCatalog>(migrated)) return false;
+        const auto& current=std::get<podlord::AlertCatalog>(migrated);
+        return current.rules[1].value["animation"]=="pulse"
+            && !current.rules[2].value["enabled"].toBool()
+            && current.rules[2].value["color"]!="none"
+            && current.rules.size()==4 && current.rules[3].value["color"]=="#e3aa46";
+    }
+    if (scenario=="previous_builtin_upgrade") {
+        auto previous=original;
+        previous.rules[1].value["animationMode"]="no-match";
+        previous.rules[1].value["description"]="Highlight and pulse recently changed resources green for 30 seconds.";
+        QJsonArray rules;
+        for (const auto& rule : previous.rules) rules.append(rule.value);
+        if (!QDir().mkpath(profile)) return false;
+        QFile file(profile+"/alert-rules.json");
+        const auto bytes=QJsonDocument(QJsonObject{{"version",2},{"rules",rules},{"muted",false},{"reducedMotion",false}}).toJson();
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size()) return false;
+        file.close();
+        const auto migrated=store.load();
+        return std::holds_alternative<podlord::AlertCatalog>(migrated)
+            && std::get<podlord::AlertCatalog>(migrated).rules[1].value==original.rules[1].value;
+    }
     if (scenario=="draft_round_trip" || scenario=="draft_enable_requires_valid_matcher") {
         auto draft=original.rules[0].value; draft["id"]="draft"; draft["name"]="Incomplete"; draft["builtIn"]=false; draft["enabled"]=false; draft["draft"]=true;
         draft["groups"]=QJsonArray{QJsonValue(QJsonArray{QJsonObject{{"field","name"},{"expression",""}}})};
@@ -34,13 +83,19 @@ bool run(const QString& scenario) {
     if (scenario.startsWith("description_")) {
         const QStringList descriptions{
             "Paint resources yellow or red while they have an active problem.",
-            "Highlight recently changed resources green for the freshness window.",
-            "Pulse active resources briefly when they enter the view."};
+            "Highlight changed resources green for 30 seconds and pulse for 5 seconds.",
+            "Highlight and pulse active resources for 5 seconds when they enter the view."};
         const auto index=scenario=="description_problem" ? 0 : scenario=="description_recent" ? 1 : 2;
         return original.rules[index].value["description"].toString()==descriptions[index] && !QFile::exists(profile);
     }
     auto desired=original;
     auto custom=original.rules[0].value; custom["id"]="custom"; custom["builtIn"]=false; custom["name"]="Custom";
+    if (scenario=="colorless_animation_default") {
+        custom["color"]="none"; custom["animation"]="pulse";
+        const auto parsed=podlord::parseAlertRule(custom);
+        return std::holds_alternative<podlord::AlertRule>(parsed)
+            && std::get<podlord::AlertRule>(parsed).value["color"]=="#e3aa46";
+    }
     if (scenario == "once") { custom["colorMode"] = "once"; custom["animationMode"] = "once"; }
     const auto parsed=podlord::parseAlertRule(custom); if (!std::holds_alternative<podlord::AlertRule>(parsed)) return false;
     desired.rules.append(std::get<podlord::AlertRule>(parsed));

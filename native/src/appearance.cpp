@@ -73,6 +73,7 @@ Result<Appearance> makeAppearance(const QString& name, const QString& variant) {
     const auto& colors = variant == "light" ? selected->light : selected->dark;
     const QStringList keys{"app", "panel", "raised", "inset", "border", "strongBorder", "accent", "accentMuted", "accentGlow", "text", "muted", "success", "warning", "danger", "unknown", "radarShell", "radarGlass"};
     Appearance appearance{name, variant, {}, {}};
+    appearance.colors.insert("controlRadius", 4);
     for (int index = 0; index < colors.size(); ++index) appearance.colors.insert(keys[index], colors[index]);
     const QColor selection = mix(colors[3], colors[6], 0.28);
     appearance.colors.insert("selection", selection);

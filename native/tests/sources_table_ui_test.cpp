@@ -302,21 +302,27 @@ bool run(const QString& scenario) {
     } else if (scenario == "refresh_changed") {
         require(config.open(QIODevice::WriteOnly|QIODevice::Truncate) && config.write(bytes+"# changed\n")==bytes.size()+10, "Cannot change external kubeconfig.");
         config.close(); click("refreshSourceFilesButton");
-        require(QTest::qWaitFor([&] { return !workspace.busy() && workspace.contexts().size()==4
-            && model->rowCount()==4 && control("settingsSourceList")->property("count").toInt()==4; }), "Pinned Sources table did not grow after reimport.");
+        require(QTest::qWaitFor([&] { return !workspace.busy() && workspace.contexts().size()==2
+            && model->rowCount()==2 && control("settingsSourceList")->property("count").toInt()==2; }), "Refresh duplicated current contexts.");
     } else if (scenario == "remove_cancel" || scenario == "remove" || scenario == "remove_all") {
         click("removeSource_"+identity);
         click(scenario == "remove_cancel" ? "cancelSourceRemoval" : "confirmSourceRemoval");
         require(QTest::qWaitFor([&] { return !workspace.busy() && model->rowCount() == (scenario == "remove_cancel" ? 2 : 1)
             && !control("confirmSourceRemoval") && !control("cancelSourceRemoval"); }), "Source removal outcome incorrect.");
         if (scenario=="remove_all") {
-            const QPointer<QQuickItem> remove(control("removeSource_"+model->index(0,0).data(Qt::UserRole).toString()));
-            require(remove && test::scrollIntoView(window,remove) && remove, "Sources removal target could not be revealed.");
-            remove->forceActiveFocus(Qt::TabFocusReason);
-            QTest::keyClick(window,Qt::Key_Space);
-            const QPointer<QQuickItem> confirm(control("confirmSourceRemoval"));
-            require(confirm && QTest::qWaitFor([&] { return confirm && confirm->isVisible() && confirm->isEnabled(); }),
+            const auto actionName="removeSource_"+model->index(0,0).data(Qt::UserRole).toString();
+            QPointer<QQuickItem> action;
+            require(QTest::qWaitFor([&] {
+                auto* liveCell=test::tableCell(control("sourcePinnedTable"),0,9);
+                action=test::visibleItem(liveCell,actionName);
+                return action && action->isEnabled();
+            }), "Live source removal action is unavailable.");
+            require(test::scrollIntoView(window,action,true) && action, "Live source removal action cannot be reached.");
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,test::visibleBounds(window,action).center().toPoint());
+            require(QTest::qWaitFor([&] { auto* confirm=control("confirmSourceRemoval");
+                return confirm && confirm->isVisible() && confirm->isEnabled(); }),
                 "Sources removal confirmation did not become available.");
+            const QPointer<QQuickItem> confirm(control("confirmSourceRemoval"));
             confirm->forceActiveFocus(Qt::TabFocusReason);
             QTest::keyClick(window,Qt::Key_Space);
             require(QTest::qWaitFor([&] { return !workspace.busy() && model->rowCount()==0 && control("sourceEmpty"); }), "Sources empty state missing after confirmed removal.");

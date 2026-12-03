@@ -28,7 +28,7 @@ bool run(const QString& scenario) {
     }
     QTcpServer api;
     QWebSocketServer streams("Kubernetes files boundary", QWebSocketServer::NonSecureMode);
-    streams.setSupportedSubprotocols({"v5.channel.k8s.io"});
+    streams.setSupportedSubprotocols({scenario == "v4" ? "v4.channel.k8s.io" : "v5.channel.k8s.io"});
     REQUIRE(api.listen(QHostAddress::LocalHost));
     const QString path = "/api/v1/namespaces/default/pods/test-pod";
     const QJsonObject pod{{"apiVersion", "v1"}, {"kind", "Pod"},
@@ -103,9 +103,19 @@ bool run(const QString& scenario) {
         } else if (listing) {
             output.append("d", 1); output.append('\0'); output.append("sub", 3); output.append('\0');
             output.append("f", 1); output.append('\0'); output.append("hello.txt", 9); output.append('\0');
+            if (scenario.startsWith("preview_")) for (const auto& name : {"unicode.txt", "binary.dat", "large.txt", "empty.txt"}) {
+                output.append("f", 1); output.append('\0'); output.append(name); output.append('\0');
+            }
+        } else if (scenario.startsWith("preview_")) {
+            const auto target = commands.last();
+            output = target.endsWith("unicode.txt") ? QByteArray::fromHex("fffe47007200fc00df00650020003cd80ddf0a00")
+                : target.endsWith("binary.dat") ? QByteArray("a\0b", 3)
+                : target.endsWith("large.txt") ? QByteArray(65537, 'x')
+                : target.endsWith("empty.txt") ? QByteArray{}
+                : QByteArray("Grüße 🌍\n");
         } else output = "hello from pod\n";
         peer->sendBinaryMessage(QByteArray(1, char(1)) + output);
-        if (scenario == "status_disconnect") {
+        if (scenario == "status_disconnect" || scenario == "v4") {
             peer->sendBinaryMessage(QByteArray(1, char(3)) + "{\"status\":\"Success\"}");
             peer->close();
         } else {
@@ -148,6 +158,9 @@ bool run(const QString& scenario) {
         REQUIRE(files.browse("fixture") && waitFor([&] { return !files.busy(); }));
         REQUIRE(files.entries().size() == 2 && files.directory() == "/fixture");
         REQUIRE(files.entries().first().toMap().value("name") == "sub");
+        REQUIRE(files.preview("hello+world.txt") && waitFor([&] { return !files.busy(); }));
+        REQUIRE(files.previewText() == "hello from pod\n" && files.status().isEmpty());
+        files.closePreview();
         REQUIRE(files.download("hello+world.txt") && waitFor([&] { return !files.busy(); }));
         REQUIRE(lastUpgrade.toString(QUrl::FullyEncoded).contains("hello%2Bworld.txt"));
         QTemporaryDir destination; REQUIRE(destination.isValid());
@@ -155,7 +168,7 @@ bool run(const QString& scenario) {
         REQUIRE(files.save(QUrl::fromLocalFile(local)));
         QFile copied(local);
         REQUIRE(copied.open(QIODevice::ReadOnly) && copied.readAll() == "hello from pod\n");
-        REQUIRE(upgrades == 3 && targetReads == 3);
+        REQUIRE(upgrades == 4 && targetReads == 4);
         return true;
     }
     if (scenario != "recreated" && scenario != "target_forbidden")
@@ -169,8 +182,32 @@ bool run(const QString& scenario) {
         REQUIRE(upgrades == 1 && files.status() == "files.execFailed" && files.entries().isEmpty());
         return true;
     }
-    REQUIRE(upgrades == 1 && files.status().isEmpty() && files.entries().size() == 2);
+    REQUIRE(upgrades == 1 && files.status().isEmpty() && files.entries().size() == (scenario.startsWith("preview_") ? 6 : 2));
     REQUIRE(files.entries().first().toMap().value("name") == "sub");
+    if (scenario.startsWith("preview_")) {
+        const auto name = scenario == "preview_unicode" ? "unicode.txt" : scenario == "preview_binary" ? "binary.dat" : scenario == "preview_large" ? "large.txt"
+            : scenario == "preview_empty" ? "empty.txt" : "hello.txt";
+        REQUIRE(!files.preview("not-listed"));
+        REQUIRE(files.preview(name) && waitFor([&] { return !files.busy(); }));
+        REQUIRE(files.previewName() == name && files.downloadName().isEmpty());
+        if (scenario == "preview_text") REQUIRE(files.previewText() == QString::fromUtf8("Grüße 🌍\n") && files.status().isEmpty());
+        if (scenario == "preview_unicode") REQUIRE(files.previewText() == QString::fromUtf8("Grüße 🌍\n") && files.status().isEmpty());
+        if (scenario == "preview_binary") REQUIRE(files.previewText().isEmpty() && files.status() == "files.previewUnavailable");
+        if (scenario == "preview_large") REQUIRE(files.previewText().isEmpty() && files.status() == "files.previewTooLarge");
+        if (scenario == "preview_empty") REQUIRE(files.previewText().isEmpty() && files.status() == "files.emptyFile");
+        files.closePreview();
+        REQUIRE(files.previewName().isEmpty() && files.previewText().isEmpty());
+        REQUIRE(files.download(name) && waitFor([&] { return !files.busy(); }));
+        QTemporaryDir destination; REQUIRE(destination.isValid());
+        const auto local = destination.filePath("copied.txt");
+        REQUIRE(files.save(QUrl::fromLocalFile(local)));
+        QFile copied(local); REQUIRE(copied.open(QIODevice::ReadOnly));
+        REQUIRE(copied.readAll() == (scenario == "preview_unicode" ? QByteArray::fromHex("fffe47007200fc00df00650020003cd80ddf0a00")
+            : scenario == "preview_binary" ? QByteArray("a\0b", 3)
+            : scenario == "preview_large" ? QByteArray(65537, 'x')
+            : scenario == "preview_empty" ? QByteArray{} : QByteArray("Grüße 🌍\n")));
+        return true;
+    }
     REQUIRE(files.download("hello.txt"));
     REQUIRE(waitFor([&] { return !files.busy(); }));
     REQUIRE(targetReads == 2 && upgrades == 2 && files.downloadName() == "hello.txt");

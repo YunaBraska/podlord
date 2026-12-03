@@ -125,6 +125,35 @@ bool run(const QString& scenario) {
     QSignalSpy sounds(&alerts, &Alerts::soundRequested);
     if (!waitFor([&] { return !alerts.busy(); }) || !alerts.error().isEmpty()) return false;
     const auto builtins = alerts.rules();
+    if (scenario == "default_recent_pulse") {
+        if (builtins.size() != 3 || builtins[2].toMap()["enabled"].toBool()) return false;
+        auto problem=builtins[0].toMap(); problem["enabled"]=false;
+        if (!alerts.saveRule(problem) || !waitFor([&] { return !alerts.busy(); })) return false;
+        ClusterConnection connection;
+        connection.contextId="local-context";
+        connection.server=QUrl(QString("http://127.0.0.1:%1").arg(server.serverPort()));
+        if (!client.open("session", connection, {"default"}) || !alerts.showSession("session")) return false;
+        const QString path="/api/v1/namespaces/default/pods/worker";
+        if (!waitFor([&] { return client.initialSyncComplete("session"); })
+            || !alerts.setVisibleResources("session", {path}) || !alerts.effect(path).isEmpty()) return false;
+        ++server.version; now=now.addSecs(1);
+        if (!client.refresh("session") || !waitFor([&] {
+                const auto effect=alerts.effect(path);
+                return !client.syncLoading("session") && effect["color"]=="fresh" && effect["animation"]=="pulse";
+            })) return false;
+        now=now.addSecs(6);
+        if (!client.refresh("session") || !waitFor([&] {
+                const auto effect=alerts.effect(path);
+                return !client.syncLoading("session") && effect["color"]=="fresh" && !effect.contains("animation");
+            })) return false;
+        ++server.version; now=now.addSecs(1);
+        if (!client.refresh("session") || !waitFor([&] {
+                const auto effect=alerts.effect(path);
+                return !client.syncLoading("session") && effect["color"]=="fresh" && effect["animation"]=="pulse";
+            })) return false;
+        now=now.addSecs(31);
+        return client.refresh("session") && waitFor([&] { return !client.syncLoading("session") && alerts.effect(path).isEmpty(); });
+    }
     for (int index = 1; index < builtins.size(); ++index) {
         auto disabled = builtins[index].toMap(); disabled["enabled"] = false;
         if (!alerts.saveRule(disabled) || !waitFor([&] { return !alerts.busy(); }) || !alerts.error().isEmpty()) return false;
@@ -246,6 +275,9 @@ bool run(const QString& scenario) {
     }
     if (scenario == "view_snapshot_pending") {
         if (countForRule() != 0 || effect()["color"] == "#123456") return false;
+        server.version = 2; server.restarts = 1; now = now.addMSecs(1000);
+        if (!client.refresh("session") || !waitFor([&] { return !client.syncLoading("session")
+                && client.resource("session", path)["restarts"].toInt() == 1; })) return false;
         auto* pool = QThreadPool::globalInstance();
         pool->waitForDone();
         const int maximum = pool->maxThreadCount();
@@ -254,17 +286,16 @@ bool run(const QString& scenario) {
         auto held = QtConcurrent::run([&] { entered.release(); release.acquire(); });
         const auto restore = qScopeGuard([&] { release.release(); held.waitForFinished(); pool->setMaxThreadCount(maximum); });
         if (!entered.tryAcquire(1, 1000) || !alerts.setVisibleResources("session", {})) return false;
-        for (int version = 2; version <= 3; ++version) {
-            server.version = version; server.restarts = version - 1; now = now.addMSecs(1000);
-            if (!client.refresh("session") || !waitFor([&] { return !client.syncLoading("session")
-                    && client.resource("session", path)["restarts"].toInt() == version - 1; })
-                || !alerts.setVisibleResources("session", {path})) return false;
-        }
+        if (!alerts.setVisibleResources("session", {path})) return false;
         const QString peer = "/api/v1/namespaces/default/pods/peer-0";
         if (!alerts.setVisibleResources("session", {peer})) return false;
         release.release(); held.waitForFinished();
-        if (!waitFor([&] { return countForRule() == 1; }) || effect()["color"] == "#123456"
-            || !alerts.setVisibleResources("session", {path}) || !waitFor([&] { return effect()["color"] == "#123456"; })) return false;
+        if (!waitFor([&] { return countForRule() == 0; }) || effect()["color"] == "#123456") return false;
+        server.version = 3; server.restarts = 2; now = now.addMSecs(1000);
+        if (!client.refresh("session") || !waitFor([&] { return !client.syncLoading("session")
+                && client.resource("session", path)["restarts"].toInt() == 2; })) return false;
+        if (!waitFor([&] { return countForRule() == 1; }) || effect()["color"] == "#123456") return false;
+        if (!alerts.setVisibleResources("session", {path}) || !waitFor([&] { return effect()["color"] == "#123456"; })) return false;
         ++server.version; ++server.restarts; now = now.addMSecs(1000);
         if (!client.refresh("session") || !waitFor([&] { return !client.syncLoading("session")
                 && client.resource("session", path)["restarts"].toInt() == 3; })) return false;

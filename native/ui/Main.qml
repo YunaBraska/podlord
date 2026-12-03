@@ -6,6 +6,12 @@ import QtQuick.Dialogs
 
 ApplicationWindow {
     id: window
+    property string dashboardReturnPage: "map"
+    function openDashboard() {
+        if (workspace.workspacePage === "dashboard") return
+        const page = workspace.workspacePage
+        if (workspace.setWorkspacePage("dashboard")) dashboardReturnPage = page
+    }
     objectName: "podlordWindow"
     width: 1440
     height: 920
@@ -17,6 +23,11 @@ ApplicationWindow {
     readonly property real controlHeight: Math.max(touchLayout ? 44 : 32, Math.ceil(workspace.textSizes.body * 1.3) + 12)
     property bool sidebarOpen: true
     property bool searchOpen: false
+    onSearchOpenChanged: if (!searchOpen && workspace.currentSession !== "") {
+        workspace.filter("")
+        workspace.filterEvents("")
+        workspace.filterPorts("")
+    }
     readonly property bool terminalExpanded: terminalDialog.visible
     function openContainerTerminal(followsInspector) {
         terminalDialog.ownerSession = workspace.currentSession
@@ -45,6 +56,17 @@ ApplicationWindow {
     readonly property bool sidebarDocked: wideLayout || compactLandscape
     readonly property bool hasInspector: workspace.inspectorPath !== "" || !!workspace.sourceInspection.snapshotId
     readonly property bool compactInspector: (compactLandscape || width < 600) && hasInspector && !(workspace.workspacePage === "map" && workspace.mapOverview)
+    FontMetrics { id: sessionTabFont; font.family: window.font.family; font.pixelSize: window.font.pixelSize; font.bold: true }
+    function sessionTabWidth(tab) {
+        return Math.min(Math.max(120, sessionTabFont.advanceWidth(tab.name)
+            + (workspace.windowActionsAvailable ? 26 : 0) + 26 + (tab.connectionCount > 0 ? 30 : 0) + 24),
+            window.wideLayout ? 240 : 160)
+    }
+    readonly property bool tabsInHeader: workspace.tabs.length > 1 && !inputPriority && !compactInspector
+        && sessionTabs.desiredWidth > 0
+        && headerLayout.width >= navigationRow.fullWidth + sessionTabs.desiredWidth
+            + (sidebarControl.visible ? sidebarControl.implicitWidth : 0)
+            + (closeContextControl.visible ? closeContextControl.implicitWidth : 0) + 4 * headerLayout.spacing
     readonly property real keyboardTop: Qt.inputMethod.visible
         && Qt.inputMethod.keyboardRectangle.width >= width * 0.75
         && Qt.inputMethod.keyboardRectangle.height > 0
@@ -178,7 +200,7 @@ ApplicationWindow {
         anchors.centerIn: parent
         modal: true
         closePolicy: Popup.CloseOnEscape
-        contentItem: SelectableText { text: workspace.discardPrompt; textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text }
+        contentItem: SelectableText { text: workspace.discardPrompt; textFormat: Text.PlainText; wrapMode: Text.Wrap }
         footer: DialogButtonBox {
             FlatButton {
                 id: discardStayButton
@@ -217,21 +239,28 @@ ApplicationWindow {
         closePolicy: Popup.CloseOnEscape
         property bool stopMode: !!workspace.portForwardTarget.existingId
         contentItem: ColumnLayout {
-            SelectableText { Layout.fillWidth: true; text: (workspace.portForwardTarget.title || "") + "\n" + (workspace.portForwardTarget.namespace || "") + " / " + (workspace.portForwardTarget.kind || "") + " / " + (workspace.portForwardTarget.name || ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: "Port-forward target: " + text }
-            SelectableText { Layout.fillWidth: true; text: "Only this device can access 127.0.0.1. Closing this tab stops its forwards."; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+            SelectableText { Layout.fillWidth: true; text: workspace.portForwardTarget.title || ""; visible: text !== ""; color: workspace.portForwardTarget.clusterColor || workspace.appearanceColors.text }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                SelectableText { text: workspace.portForwardTarget.namespace || ""; color: workspace.portForwardTarget.namespaceColor || workspace.appearanceColors.text }
+                SelectableText { text: "/" }
+                SelectableText { text: workspace.portForwardTarget.kind || ""; color: workspace.portForwardTarget.kindColor || workspace.appearanceColors.text }
+                SelectableText { text: "/" }
+                SelectableText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: workspace.portForwardTarget.name || ""; color: workspace.appearanceColors.text }
+            }
             RowLayout {
                 visible: !portForwardDialog.stopMode
-                SelectableText { text: "Local TCP port" }
+                SelectableText { objectName: "portForwardFromLabel"; text: "From port" }
                 TextField { id: forwardLocal; objectName: "portForwardLocal"; Layout.fillWidth: true; inputMethodHints: Qt.ImhDigitsOnly; Accessible.name: "Local TCP port, 1 through 65535" }
             }
             RowLayout {
                 visible: !portForwardDialog.stopMode
-                SelectableText { text: "Target TCP port" }
+                SelectableText { objectName: "portForwardToLabel"; text: "To port" }
                 TextField { id: forwardRemote; objectName: "portForwardRemote"; Layout.fillWidth: true; inputMethodHints: Qt.ImhDigitsOnly; Accessible.name: "Pod or Service TCP port, 1 through 65535" }
             }
-            SelectableText { Layout.fillWidth: true; visible: portForwardDialog.stopMode; text: "This tab already has a forward for this resource. Stop it to release the local port."; textFormat: Text.PlainText; wrapMode: Text.Wrap }
-            SelectableText { Layout.fillWidth: true; visible: portForwardDialog.stopMode; text: "127.0.0.1:" + workspace.portForwardTarget.localPort + " -> target:" + workspace.portForwardTarget.remotePort; textFormat: Text.PlainText; wrapMode: Text.Wrap }
-            SelectableText { Layout.fillWidth: true; text: workspace.error; visible: text !== ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text }
+            SelectableText { Layout.fillWidth: true; visible: portForwardDialog.stopMode; text: "127.0.0.1:" + workspace.portForwardTarget.localPort + " → " + workspace.portForwardTarget.kind + ":" + workspace.portForwardTarget.remotePort; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+            SelectableText { Layout.fillWidth: true; text: workspace.error; visible: text !== ""; textFormat: Text.PlainText; wrapMode: Text.Wrap }
         }
         footer: DialogButtonBox {
             FlatButton { id: forwardCancel; text: workspace.uiText["action.cancel"]; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
@@ -315,7 +344,7 @@ ApplicationWindow {
             SelectableText { Layout.fillWidth: true; text: "Choose a GKE context and a Google service-account JSON key. A validated copy is kept in private app storage; the original file remains where you selected it."; textFormat: Text.PlainText; wrapMode: Text.Wrap }
             ComboBox { id: gkeImportContext; objectName: "gkeImportContext"; Layout.fillWidth: true; model: workspace.contexts; textRole: "name"; valueRole: "id"; Accessible.name: "GKE context for service-account key" }
             FlatButton { objectName: "chooseGkeKey"; text: workspace.busy ? "Importing..." : "Choose service-account JSON key"; enabled: gkeImportContext.currentIndex >= 0 && !workspace.busy; onClicked: gkeKeyChooser.open() }
-            SelectableText { objectName: "gkeImportError"; Layout.fillWidth: true; text: workspace.sourceImportError; visible: gkeImportDialog.visible && text !== ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.danger; Accessible.name: text }
+            SelectableText { objectName: "gkeImportError"; Layout.fillWidth: true; text: workspace.sourceImportError; visible: gkeImportDialog.visible && text !== ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.danger }
         }
         onClosed: importing = false
         Connections { target: workspace; function onSourceImportFinished(success) { if (gkeImportDialog.importing) { gkeImportDialog.importing = false; if (success) gkeImportDialog.close() } } }
@@ -359,7 +388,106 @@ ApplicationWindow {
                 required property var modelData
                 width: ListView.view.width
                 text: modelData.sourcePath + "\n" + modelData.message
-                contentItem: SelectableText { text: parent.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text }
+                contentItem: SelectableText { text: parent.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+            }
+        }
+    }
+    ModalDialog {
+        id: sourceConflictDialog
+        objectName: "sourceConflictDialog"
+        title: workspace.uiText["sources.matches"]
+        width: Math.min(760, window.width - 24)
+        height: Math.min(window.height - 24, Math.min(560,
+            150 + workspace.sourceImportChoices.length * (window.width < 600 ? 200 : 135)))
+        anchors.centerIn: parent
+        modal: true
+        closePolicy: Popup.CloseOnEscape
+        property int chosenCount: 0
+        contentItem: ScrollView {
+            clip: true
+            ColumnLayout {
+                width: sourceConflictDialog.availableWidth
+                spacing: 12
+                Repeater {
+                    id: sourceConflictRows
+                    model: workspace.sourceImportChoices
+                    delegate: ColumnLayout {
+                        id: conflictRow
+                        required property var modelData
+                        required property int index
+                        property int selectedIndex: -1
+                        property alias targetChoice: sourceChoice
+                        Layout.fillWidth: true
+                        spacing: 3
+                        SelectableText {
+                            Layout.fillWidth: true
+                            text: modelData.name + (modelData.cluster && modelData.cluster !== modelData.name ? " · " + modelData.cluster : "")
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                        }
+                        SelectableText {
+                            Layout.fillWidth: true
+                            text: modelData.sourcePath + (modelData.server ? "\n" + modelData.server : "")
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            color: workspace.appearanceColors.muted
+                        }
+                        ComboBox {
+                            id: sourceChoice
+                            objectName: "sourceConflictChoice_" + index
+                            Layout.fillWidth: true
+                            model: [{id: "", shortLabel: workspace.uiText["action.add"], label: workspace.uiText["action.add"]}].concat(
+                                modelData.targets.map(target => ({id: target.id,
+                                    shortLabel: workspace.uiText["sources.update"] + " · " + target.name,
+                                    label: workspace.uiText["sources.update"] + " · " + target.name + "\n" + target.sourcePath + "\n" + target.server})))
+                            textRole: "shortLabel"
+                            valueRole: "id"
+                            currentIndex: -1
+                            displayText: currentIndex < 0 ? "…" : model[currentIndex].shortLabel
+                            Accessible.name: workspace.uiText["sources.matches"] + ": " + modelData.name
+                            delegate: ItemDelegate {
+                                required property var modelData
+                                width: sourceChoice.width
+                                text: modelData.label
+                                contentItem: Label {
+                                    text: parent.text
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.WrapAnywhere
+                                    color: workspace.appearanceColors.text
+                                }
+                            }
+                            onActivated: {
+                                if (conflictRow.selectedIndex < 0) sourceConflictDialog.chosenCount++
+                                conflictRow.selectedIndex = currentIndex
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        footer: DialogButtonBox {
+            FlatButton {
+                objectName: "confirmSourceConflicts"
+                text: workspace.uiText["action.import"]
+                enabled: sourceConflictDialog.chosenCount === workspace.sourceImportChoices.length
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+        }
+        onOpened: chosenCount = 0
+        onAccepted: {
+            let decisions = []
+            for (let i = 0; i < sourceConflictRows.count; i++) {
+                const row = sourceConflictRows.itemAt(i)
+                decisions.push({candidateId: row.modelData.candidateId, targetId: row.targetChoice.currentValue})
+            }
+            workspace.resolveSourceImport(decisions)
+        }
+        onRejected: workspace.cancelSourceImport()
+        Connections {
+            target: workspace
+            function onChanged() {
+                if (workspace.sourceImportChoices.length > 0 && !sourceConflictDialog.visible) sourceConflictDialog.open()
+                else if (workspace.sourceImportChoices.length === 0 && sourceConflictDialog.visible) sourceConflictDialog.close()
             }
         }
     }
@@ -373,7 +501,7 @@ ApplicationWindow {
         focus: true
         closePolicy: Popup.CloseOnEscape
         contentItem: ColumnLayout {
-            SelectableText { objectName: "resourceDeleteTarget"; Layout.fillWidth: true; text: workspace.deletionTarget; textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text }
+            SelectableText { objectName: "resourceDeleteTarget"; Layout.fillWidth: true; text: workspace.deletionTarget; textFormat: Text.PlainText; wrapMode: Text.Wrap }
             SelectableText { Layout.fillWidth: true; text: "Only this UID will be authorized. Kubernetes grace periods and finalizers remain in effect. This cannot be undone."; textFormat: Text.PlainText; wrapMode: Text.Wrap }
         }
         footer: DialogButtonBox {
@@ -395,7 +523,7 @@ ApplicationWindow {
         modal: true
         closePolicy: Popup.CloseOnEscape
         contentItem: ColumnLayout {
-            SelectableText { Layout.fillWidth: true; text: workspace.yamlApplyTarget; textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text }
+            SelectableText { Layout.fillWidth: true; text: workspace.yamlApplyTarget; textFormat: Text.PlainText; wrapMode: Text.Wrap }
             ScrollView {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 TextArea { objectName: "yamlApplyDiff"; readOnly: true; selectByMouse: true; text: workspace.yamlApplyDiff; textFormat: TextEdit.PlainText; font.family: workspace.monospaceFamily; Accessible.name: "Field changes, Secret values hidden" }
@@ -513,7 +641,7 @@ ApplicationWindow {
             spacing: 6
             Item {
                 id: navigationSlot
-                Layout.fillWidth: true; Layout.minimumWidth: 0
+                Layout.fillWidth: !window.tabsInHeader; Layout.minimumWidth: 0
                 Layout.preferredWidth: navigationRow.fullWidth
                 Layout.preferredHeight: navigationRow.implicitHeight
                 Row {
@@ -544,11 +672,12 @@ ApplicationWindow {
                     NavButton { id: settingsControl; objectName: "settingsWorkspaceButton"; glyph: "Settings"; action: settingsCommand; text: workspace.uiText["nav.settings"]; visible: navigationRow.fits(this) }
                     IconButton {
                         id: musicControl
-                        objectName: "workspaceMusicButton"
+                        readonly property bool available: !sidebar.visible
+                        objectName: "workspaceMusicFallbackButton"
                         glyph: workspace.music.playing ? "Pause" : "Play"
                         action: musicCommand
                         activeIndicator: workspace.music.playing
-                        visible: navigationRow.fits(this)
+                        visible: available && navigationRow.fits(this)
                     }
                     IconButton {
                         id: searchToggle
@@ -558,19 +687,30 @@ ApplicationWindow {
                         activeIndicator: workspace.workspacePage === "events" ? workspace.eventFilterText !== ""
                             : workspace.workspacePage === "ports" ? workspace.portFilterText !== "" : workspace.filterText !== ""
                         Accessible.name: "Show or hide current search"
-                        Accessible.description: "Search this view. Hiding search keeps the filter."
+                        Accessible.description: "Search this view. Hiding search clears the filter."
                     }
 
                 IconButton { id: workspaceActionsButton; objectName: "workspaceActionsButton"; glyph: "Menu"; text: workspace.uiText["action.more"]; visible: navigationRow.controls.some(control => control.available !== false && !control.visible) || headerMetrics.overflowMetrics.length > 0 || ["resources", "events"].includes(workspace.workspacePage); activeIndicator: navigationRow.controls.some(control => !control.visible && control.checkable && control.checked); onClicked: workspaceActions.popup(workspaceActionsButton, 0, workspaceActionsButton.height) }
                 }
             }
+            Item {
+                id: headerTabSlot
+                visible: window.tabsInHeader
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredWidth: sessionTabs.desiredWidth
+                Layout.preferredHeight: sessionTabs.implicitHeight
+            }
             PulseStrip {
                 id: headerMetrics
                 objectName: "headerMetrics"
-                availableWidth: Math.max(0, headerLayout.width - navigationRow.fullWidth - headerLayout.spacing - (sidebarControl.visible ? sidebarControl.implicitWidth + headerLayout.spacing : 0) - (closeContextControl.visible ? closeContextControl.implicitWidth + headerLayout.spacing : 0))
+                availableWidth: Math.max(0, headerLayout.width - navigationRow.fullWidth - headerLayout.spacing
+                    - (window.tabsInHeader ? sessionTabs.desiredWidth + headerLayout.spacing : 0)
+                    - (sidebarControl.visible ? sidebarControl.implicitWidth + headerLayout.spacing : 0)
+                    - (closeContextControl.visible ? closeContextControl.implicitWidth + headerLayout.spacing : 0))
                 Layout.alignment: Qt.AlignRight
                 Layout.preferredHeight: implicitHeight
-                onDetailsRequested: workspace.setWorkspacePage("dashboard")
+                onDetailsRequested: window.openDashboard()
             }
             IconButton { id: sidebarControl; objectName: "toggleSidebar"; glyph: "Sidebar"; action: sidebarCommand; visible: workspace.currentSession !== "" && !(workspace.workspacePage === "map" && workspace.mapOverview) }
             IconButton { id: closeContextControl; objectName: "closeCurrentSession"; glyph: "Close"; text: "Close context"; visible: workspace.currentSession !== "" && workspace.tabs.length < 2; enabled: !workspace.busy; onClicked: workspace.close(workspace.currentSession) }
@@ -590,6 +730,7 @@ ApplicationWindow {
             active: workspaceActions.visible
             model: workspaceActions.overflowEntries
             delegate: MenuItem {
+                id: overflowEntry
                 required property var modelData
                 readonly property bool metricEntry: !!modelData.metric
                 objectName: metricEntry ? "overflowMetric_" + modelData.metric.id : modelData.objectName
@@ -600,8 +741,7 @@ ApplicationWindow {
                 checked: !metricEntry && modelData.checked
                 Accessible.name: metricEntry ? text : modelData.Accessible.name
                 implicitHeight: window.controlHeight
-                ToolTip.visible: metricEntry && (hovered || activeFocus)
-                ToolTip.text: metricEntry ? modelData.metric.description : ""
+                PlainToolTip { target: overflowEntry; visible: overflowEntry.metricEntry && (overflowEntry.hovered || overflowEntry.activeFocus); text: overflowEntry.metricEntry ? overflowEntry.modelData.metric.description : "" }
                 onTriggered: if (metricEntry) headerMetrics.detailsRequested()
             }
             onObjectAdded: (index, object) => workspaceActions.insertItem(index, object)
@@ -643,19 +783,25 @@ ApplicationWindow {
     ColumnLayout {
         anchors.fill: parent; anchors.margins: 6
         spacing: 4
-        RowLayout {
+        Item {
+            id: lowerTabSlot
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             Layout.preferredHeight: sessionTabs.implicitHeight
-            spacing: 2
-            visible: !window.inputPriority && !window.compactInspector && workspace.tabs.length > 1
+            visible: !window.inputPriority && !window.compactInspector && workspace.tabs.length > 1 && !window.tabsInHeader
             TabBar {
                 id: sessionTabs
                 objectName: "sessionTabs"
                 visible: workspace.tabs.length > 1
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
+                readonly property real desiredWidth: workspace.tabs.reduce((total, tab) => total + window.sessionTabWidth(tab), 0)
+                parent: window.tabsInHeader ? headerTabSlot : lowerTabSlot
+                width: window.tabsInHeader ? Math.min(parent.width, desiredWidth) : parent.width
+                x: window.tabsInHeader ? Math.max(0, (parent.width - width) / 2) : 0
+                y: (parent.height - height) / 2
                 clip: true
+                padding: 0
+                implicitHeight: window.controlHeight
+                background: Item {}
                     spacing: 0
                     function indexForCurrentSession() {
                         for (var i = 0; i < workspace.tabs.length; ++i) {
@@ -682,7 +828,7 @@ ApplicationWindow {
                             required property var modelData
                             objectName: "activateSession_" + modelData.id
                             implicitHeight: window.controlHeight
-                            implicitWidth: Math.min(Math.max(120, sessionName.implicitWidth + tabActions.implicitWidth + (connectionBadge.visible ? connectionBadge.implicitWidth : 0) + 24), window.wideLayout ? 240 : 160)
+                            implicitWidth: window.sessionTabWidth(modelData)
                             width: implicitWidth
                             leftPadding: 8
                             rightPadding: 8
@@ -745,6 +891,7 @@ ApplicationWindow {
                             }
                             TapHandler { acceptedButtons: Qt.RightButton; onTapped: tabMenu.popup(sessionTab, 0, sessionTab.height) }
                             TapHandler { acceptedDevices: PointerDevice.TouchScreen; onLongPressed: tabMenu.popup(sessionTab, 0, sessionTab.height) }
+                            HoverHandler { id: tabHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
                             Keys.priority: Keys.BeforeItem
                             Keys.onPressed: function(event) {
                                 if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
@@ -761,8 +908,7 @@ ApplicationWindow {
                                 MenuItem { objectName: "renameTab_" + modelData.id; text: workspace.uiText["context.rename"] + "..."; enabled: !workspace.busy; onTriggered: window.editTabContextAlias(modelData.id) }
                                 MenuItem { objectName: "detachTab_" + modelData.id; text: "Open in separate window"; visible: workspace.windowActionsAvailable; enabled: workspace.sessionWindowActionsReady; onTriggered: workspace.detachSession(modelData.id) }
                             }
-                            ToolTip.visible: hovered || activeFocus
-                            ToolTip.text: modelData.name + (modelData.connectionCount > 0 ? " / " + modelData.connectionCount + " open connections" : "")
+                            PlainToolTip { target: sessionTab; visible: (tabHover.hovered || sessionTab.activeFocus) && sessionName.implicitWidth > sessionName.width; delay: sessionTab.activeFocus ? 0 : 700; text: sessionTab.modelData.name }
                         }
                     }
             }
@@ -774,10 +920,11 @@ ApplicationWindow {
             readonly property bool navigating: window.searchOpen && (["resources", "events"].indexOf(workspace.workspacePage) >= 0 || (workspace.workspacePage === "map" && !workspace.mapOverview))
             readonly property bool hasQuery: (workspace.workspacePage === "events" ? workspace.eventFilterText : workspace.filterText).trim() !== ""
             Layout.fillWidth: true
-            visible: !window.compactInspector && ((window.searchOpen && (["resources", "events", "dashboard"].indexOf(workspace.workspacePage) >= 0 || (workspace.workspacePage === "map" && !workspace.mapOverview))) || workspace.authenticationRequired || workspace.authenticationRunning) || (window.compactInspector && (workspace.authenticationRequired || workspace.authenticationRunning))
+            visible: !window.compactInspector && window.searchOpen && (["resources", "events", "dashboard"].indexOf(workspace.workspacePage) >= 0 || (workspace.workspacePage === "map" && !workspace.mapOverview))
             TextField {
                 id: resourceFilterInput
                 objectName: "resourceFilter"
+                background: Rectangle { radius: workspace.appearanceColors.controlRadius; color: workspace.appearanceColors.inset; border.color: resourceFilterInput.activeFocus ? workspace.appearanceColors.accent : workspace.appearanceColors.border }
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 enabled: workspace.currentSession !== "" && !workspace.busy
                 Layout.fillWidth: true
@@ -787,7 +934,6 @@ ApplicationWindow {
                 placeholderText: "Search resources"
                 Accessible.name: "Filter resources"
                 Accessible.description: "Space-separated alternatives; quoted exact values; ~prefix; suffix~; /regular expression/; integer comparisons such as >=2."
-                ToolTip.visible: hovered; ToolTip.text: Accessible.description
                 visible: window.searchOpen && (["resources", "dashboard"].indexOf(workspace.workspacePage) >= 0 || (workspace.workspacePage === "map" && !workspace.mapOverview))
                 onTextEdited: if (workspace.filter(text) && workspace.workspacePage !== "map") Qt.callLater(resourceGrid.navigateRows, 0)
                 Keys.onPressed: event => {
@@ -799,6 +945,7 @@ ApplicationWindow {
             }
             TextField {
                 id: eventFilterInput; objectName: "eventFilter"
+                background: Rectangle { radius: workspace.appearanceColors.controlRadius; color: workspace.appearanceColors.inset; border.color: eventFilterInput.activeFocus ? workspace.appearanceColors.accent : workspace.appearanceColors.border }
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: window.controlHeight
                 visible: window.searchOpen && workspace.workspacePage === "events"
@@ -814,10 +961,7 @@ ApplicationWindow {
             IconButton { objectName: "queryPrevious"; glyph: "Previous"; text: workspace.uiText["tooltip.previousMatch"]; visible: queryRow.navigating; enabled: queryRow.hasQuery && queryRow.activeGrid && queryRow.activeGrid.count > 0; onClicked: queryRow.activeGrid.navigateRows(-1) }
             IconButton { objectName: "queryNext"; glyph: "Next"; text: workspace.uiText["tooltip.nextMatch"]; visible: queryRow.navigating; enabled: queryRow.hasQuery && queryRow.activeGrid && queryRow.activeGrid.count > 0; onClicked: queryRow.activeGrid.navigateRows(1) }
             SelectableText { objectName: "queryMatchCount"; visible: queryRow.navigating; text: queryRow.hasQuery && queryRow.activeGrid ? (queryRow.activeGrid.navigationIndex + 1) + "/" + queryRow.activeGrid.count : "0/0"; textFormat: Text.PlainText; color: workspace.appearanceColors.accent; Accessible.name: "Search match " + text }
-            FlatButton { objectName: "authenticationButton"; text: "Authenticate"; visible: workspace.authenticationRequired; enabled: !workspace.busy && !workspace.authenticationRunning; onClicked: authentication.open() }
-            FlatButton { objectName: "cancelAuthentication"; text: "Cancel login"; visible: workspace.authenticationRunning; onClicked: workspace.cancelAuthentication() }
         }
-        SelectableText { objectName: "authenticationInstruction"; Layout.fillWidth: true; text: workspace.authenticationInstruction; visible: text !== "" && !workspace.authenticationChallenge.id; textFormat: Text.PlainText; wrapMode: Text.Wrap; Accessible.name: text }
         Loader {
             id: mfaForm
             Layout.fillWidth: true
@@ -833,7 +977,6 @@ ApplicationWindow {
                     textFormat: Text.PlainText
                     wrapMode: TextEdit.NoWrap
                     clip: true
-                    Accessible.name: text
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -863,37 +1006,9 @@ ApplicationWindow {
                     FlatButton { objectName: "submitAuthenticationMfa"; text: "Continue"; enabled: mfaCode.acceptableInput && mfaCode.text.length === 6; onClicked: mfaCode.submit() }
                     FlatButton { objectName: "cancelAuthenticationMfa"; text: workspace.uiText["action.cancel"]; onClicked: workspace.cancelAuthentication() }
                 }
-                SelectableText { Layout.fillWidth: true; text: mfaCode.errorText; visible: text !== ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.danger; Accessible.name: text }
+                SelectableText { Layout.fillWidth: true; text: mfaCode.errorText; visible: text !== ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.danger }
             }
         }
-        SelectableText { objectName: "filterErrorMessage"; Layout.rightMargin: window.contentRightMargin; Layout.fillWidth: true; text: workspace.filterError; textFormat: Text.PlainText; color: workspace.appearanceColors.danger; visible: text !== ""; wrapMode: Text.Wrap; Accessible.name: text }
-        RowLayout {
-            Layout.fillWidth: true; Layout.rightMargin: window.contentRightMargin
-            visible: workspace.error !== "" || !!workspace.uiText[workspace.music.error]
-            SelectableText {
-                objectName: "errorMessage"; Layout.fillWidth: true
-                text: workspace.error && workspace.error === workspace.incidentAiDiagnostic.original
-                    ? (workspace.incidentAiDiagnostic.summary || workspace.uiText["error.kubeconfigExecEnv"])
-                    : (workspace.error || workspace.uiText[workspace.music.error] || "")
-                textFormat: Text.PlainText; color: workspace.appearanceColors.danger; wrapMode: Text.Wrap; Accessible.name: text
-            }
-            IconButton {
-                objectName: "errorAiInfo"; glyph: "Info"
-                visible: workspace.error !== "" && workspace.error === workspace.incidentAiDiagnostic.original
-                    && !!workspace.incidentAiDiagnostic.cause
-                text: workspace.incidentAiDiagnostic.cause + "\n" + workspace.incidentAiDiagnostic.action
-            }
-        }
-        SelectableText {
-            objectName: "syncProblemMessage"; Layout.rightMargin: window.contentRightMargin
-            Layout.fillWidth: true; Layout.minimumWidth: 0
-            text: workspace.syncProblem; textFormat: Text.PlainText
-            visible: text !== ""; wrapMode: TextEdit.NoWrap; clip: true
-            color: workspace.appearanceColors.danger; Accessible.name: text
-            ToolTip.visible: problemHover.hovered; ToolTip.text: text
-            HoverHandler { id: problemHover }
-        }
-        FlatButton { objectName: "reloadSavedViews"; text: "Reload saved filters and sorts"; visible: workspace.viewStateFailed; enabled: !workspace.busy; onClicked: workspace.reloadSavedViews() }
         SplitView {
             id: workspaceSplit
             objectName: "workspaceSplit"
@@ -929,10 +1044,32 @@ ApplicationWindow {
                     visible: workspace.workspacePage === "resources"
                     inlineTools: false
                     tableModel: workspace.visibleResourceTable
+                    pageIndex: workspace.resourcePage
+                    pageCount: workspace.resourcePageCount
+                    onPageRequested: function(page) { workspace.setResourcePage(page) }
                     sortColumn: workspace.sortColumnIndex; sortDirection: workspace.sortDirection
                     emptyText: workspace.currentSession === "" ? workspace.uiText["resource.emptyMessage"] : workspace.loading ? workspace.uiText["resource.loadingMessage"] : workspace.uiText["resource.noMatchingMessage"]
                     onSortRequested: function(column) { workspace.sortColumn(column) }
                     onInspectRequested: function(path) { workspace.inspectPath(path) }
+                    accessoryColumns: [workspace.resourceColumns.find(column => column.id === "portForward")?.column ?? -1]
+                    accessibleAccessoryCells: true
+                    cellAccessory: Component {
+                        IconButton {
+                            readonly property string path: parent.identity
+                            readonly property bool forwarded: {
+                                workspace.portForwards
+                                return workspace.hasPortForwardPath(path)
+                            }
+                            objectName: "forwardResource_" + path
+                            anchors.centerIn: parent
+                            glyph: forwarded ? "External" : "Service"
+                            activeIndicator: forwarded
+                            glyphColor: forwarded ? workspace.appearanceColors.accent : workspace.appearanceColors.text
+                            text: forwarded ? "Manage port forward" : "Port forward"
+                            visible: forwarded || workspace.canPortForwardPath(path)
+                            onClicked: workspace.preparePortForwardPath(path)
+                        }
+                    }
                     onCopyRequested: function(row, column) { workspace.copyCell(row, column) }
                     onCopyPathRequested: function(path, column) { workspace.copyPathCell(path, column, false) }
                 }
@@ -957,8 +1094,8 @@ ApplicationWindow {
                             Layout.minimumWidth: 0
                             Layout.minimumHeight: workspace.mapOverview ? implicitHeight : window.touchLayout ? 44 : 24
                             verticalAlignment: Text.AlignVCenter
-                            text: workspace.mapOverview ? (workspace.mapCatalogWarning || "Contexts") : workspace.mapContextCaption
-                            color: workspace.mapCatalogWarning ? "#FFE866" : "#DDE7EC"
+                            text: workspace.mapOverview ? "Contexts" : workspace.mapContextCaption
+                            color: "#DDE7EC"
                             leftPadding: 4; rightPadding: 4
                             background: Rectangle {
                                 width: Math.min(mapCaption.width, mapCaption.contentWidth + 8)
@@ -970,10 +1107,6 @@ ApplicationWindow {
                             elide: Text.ElideRight
                             maximumLineCount: 1
                             wrapMode: Text.NoWrap
-                            Accessible.description: workspace.mapCatalogWarning
-                            ToolTip.visible: mapTitleHover.hovered && workspace.mapCatalogWarning !== ""
-                            ToolTip.text: workspace.mapCatalogWarning
-                            HoverHandler { id: mapTitleHover }
                             activeFocusOnTab: !workspace.mapOverview
                             Accessible.role: workspace.mapOverview ? Accessible.StaticText : Accessible.Button
                             Accessible.onPressAction: if (!workspace.mapOverview) mapIdentityMenu.popup(mapCaption, 0, mapCaption.height)
@@ -996,7 +1129,14 @@ ApplicationWindow {
                     }
                     Item {
                         anchors.fill: parent
-                        Loader { anchors.fill: parent; active: parent.visible && workspace.workspacePage === "map" && workspace.mapOverview; visible: active; sourceComponent: MapOverview { contexts: window.mapContexts } }
+                        Loader {
+                            anchors.left: parent.left; anchors.right: parent.right
+                            anchors.top: parent.top; anchors.topMargin: mapNavigationSlot.height
+                            anchors.bottom: parent.bottom
+                            active: parent.visible && workspace.workspacePage === "map" && workspace.mapOverview
+                            visible: active
+                            sourceComponent: MapOverview { contexts: window.mapContexts }
+                        }
                         Item { id: resourceMapHost; objectName: "resourceMapHost"; anchors.fill: parent; visible: !workspace.mapOverview }
                     }
                 }
@@ -1024,7 +1164,7 @@ ApplicationWindow {
                     property bool opened: false
                     active: opened
                     onVisibleChanged: if (visible) opened = true
-                    sourceComponent: ResourceDashboard {}
+                    sourceComponent: ResourceDashboard { onCloseRequested: workspace.setWorkspacePage(window.dashboardReturnPage) }
                 }
                 Loader {
                     id: portsView
@@ -1078,16 +1218,50 @@ ApplicationWindow {
                 SplitView.maximumWidth: sidebar.compactFilterRail ? sidebar.collapsedFilterWidth : window.compactLandscape ? 320 : 720
             }
         }
-        RowLayout {
+        ColumnLayout {
             Layout.fillWidth: true
             objectName: "workspaceFooter"
-            visible: !window.inputPriority && window.width >= 600 && window.height >= 600
-                && !["settings", "alerts"].includes(workspace.workspacePage)
-                && (workspace.totalResourceCount > 0 || (workspace.workspacePage === "map" && workspace.mapOverview && window.mapContexts.length > 0))
-            Layout.minimumHeight: Math.max(24, Math.ceil(workspace.textSizes.caption * 1.3) + 4); Layout.maximumHeight: Layout.minimumHeight; Layout.preferredHeight: Layout.minimumHeight
+            Layout.minimumHeight: 24
+            spacing: 2
             LayoutMirroring.enabled: workspace.uiRightToLeft; LayoutMirroring.childrenInherit: true
-            SelectableText { objectName: "resourceMatchCount"; Layout.minimumWidth: 0; Layout.maximumWidth: window.width * 0.45; font.pixelSize: workspace.textSizes.caption; wrapMode: TextEdit.NoWrap; clip: true; text: workspace.workspacePage === "map" ? (workspace.mapOverview ? "contexts: " + window.mapContexts.length : "matches: " + workspace.resourceCount + "/" + workspace.totalResourceCount ) : "visible: " + workspace.displayedResourceCount + "/" + workspace.totalResourceCount; Accessible.name: workspace.workspacePage === "map" && workspace.mapOverview ? text : text + ", " + workspace.resourceCount + " matching resources" }
-            SelectableText { objectName: "syncStatus"; Layout.fillWidth: true; Layout.minimumWidth: 0; font.pixelSize: workspace.textSizes.caption; wrapMode: TextEdit.NoWrap; clip: true; text: workspace.workspacePage === "map" && workspace.mapOverview ? "" : workspace.syncSummary; textFormat: Text.PlainText; Accessible.name: text; ToolTip.visible: syncHover.hovered; ToolTip.text: text; HoverHandler { id: syncHover } }
+            RowLayout {
+                Layout.fillWidth: true; Layout.minimumHeight: 24; spacing: 6
+                SelectableText { objectName: "resourceMatchCount"; Layout.minimumWidth: 0; Layout.maximumWidth: window.width * 0.45; font.pixelSize: workspace.textSizes.caption; wrapMode: TextEdit.NoWrap; clip: true; visible: workspace.authenticationInstruction === ""; text: workspace.workspacePage === "map" ? (workspace.mapOverview ? "contexts: " + window.mapContexts.length : "matches: " + workspace.resourceCount + "/" + workspace.totalResourceCount ) : workspace.workspacePage === "settings" || workspace.workspacePage === "alerts" ? "contexts: " + workspace.contexts.length : "visible: " + workspace.displayedResourceCount + "/" + workspace.totalResourceCount; Accessible.name: workspace.mapOverview || workspace.workspacePage === "settings" || workspace.workspacePage === "alerts" ? text : text + ", " + workspace.resourceCount + " matching resources" }
+                SelectableText { id: syncStatusText; objectName: "syncStatus"; Layout.fillWidth: true; Layout.minimumWidth: 0; font.pixelSize: workspace.textSizes.caption; wrapMode: TextEdit.NoWrap; clip: true; visible: workspace.authenticationInstruction === ""; text: workspace.syncSummary; textFormat: Text.PlainText; PlainToolTip { target: syncStatusText; visible: syncHover.hovered && syncStatusText.contentWidth > syncStatusText.width; delay: 700; text: syncStatusText.text } HoverHandler { id: syncHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad } }
+                FlatButton { objectName: "sourceCatalogWarning"; text: workspace.sourceCatalogWarning; visible: text !== ""; enabled: !workspace.busy; onClicked: sourcesCommand.trigger() }
+                FlatButton { objectName: "authenticationButton"; text: "Authenticate"; visible: workspace.authenticationRequired && !workspace.authenticationRunning; enabled: !workspace.busy; onClicked: authentication.open() }
+                SelectableText { objectName: "authenticationInstruction"; Layout.fillWidth: true; Layout.minimumWidth: 0; text: workspace.authenticationInstruction; textFormat: Text.PlainText; visible: text !== "" && !workspace.authenticationChallenge.id; wrapMode: TextEdit.NoWrap; clip: true }
+                IconButton { objectName: "openAuthenticationBrowser"; glyph: "External"; text: "Open sign-in page"; visible: workspace.authenticationBrowserAvailable && !workspace.authenticationChallenge.id; onClicked: workspace.openAuthenticationBrowser() }
+                FlatButton { objectName: "cancelAuthentication"; text: window.width < 600 ? "Cancel" : "Cancel login"; Accessible.name: "Cancel login"; visible: workspace.authenticationRunning; onClicked: workspace.cancelAuthentication() }
+                IconButton { objectName: "retryConnection"; glyph: "Reset"; text: "Retry connection"; visible: workspace.currentSession !== "" && workspace.syncProblem !== "" && !workspace.authenticationRequired && !workspace.authenticationRunning; enabled: !workspace.busy; onClicked: workspace.refresh() }
+                FlatButton { objectName: "reloadSavedViews"; text: "Reload saved filters and sorts"; visible: workspace.viewStateFailed; enabled: !workspace.busy; onClicked: workspace.reloadSavedViews() }
+            }
+            SelectableText { objectName: "filterErrorMessage"; Layout.fillWidth: true; text: workspace.filterError; textFormat: Text.PlainText; color: workspace.appearanceColors.danger; visible: text !== ""; wrapMode: Text.Wrap }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: workspace.error !== "" || !!workspace.uiText[workspace.music.error]
+                SelectableText {
+                    objectName: "errorMessage"; Layout.fillWidth: true
+                    text: workspace.error && workspace.error === workspace.incidentAiDiagnostic.original
+                        ? (workspace.incidentAiDiagnostic.summary || workspace.uiText["error.kubeconfigExecEnv"])
+                        : (workspace.error || workspace.uiText[workspace.music.error] || "")
+                    textFormat: Text.PlainText; color: workspace.appearanceColors.danger; wrapMode: Text.Wrap
+                }
+                IconButton {
+                    objectName: "errorAiInfo"; glyph: "Info"
+                    visible: workspace.error !== "" && workspace.error === workspace.incidentAiDiagnostic.original
+                        && !!workspace.incidentAiDiagnostic.cause
+                    text: workspace.incidentAiDiagnostic.cause + "\n" + workspace.incidentAiDiagnostic.action
+                }
+            }
+            SelectableText {
+                objectName: "syncProblemMessage"; Layout.fillWidth: true; Layout.minimumWidth: 0
+                text: workspace.syncProblem; textFormat: Text.PlainText
+                visible: text !== ""; wrapMode: Text.Wrap
+                color: workspace.appearanceColors.danger
+            }
+            SelectableText { objectName: "alertError"; Layout.fillWidth: true; text: workspace.alerts.error; visible: text !== ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.danger }
+            SelectableText { objectName: "alertEvaluationError"; Layout.fillWidth: true; text: workspace.alerts.evaluationError; visible: text !== ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.danger }
         }
     }
     ResourceSidebar {

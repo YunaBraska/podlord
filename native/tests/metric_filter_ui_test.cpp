@@ -241,30 +241,43 @@ bool execute(const QString& scenario) {
     if (!test) return false;
     QTemporaryDir temporary;
     MetricsBoundary server(scenario);
-    if (!temporary.isValid() || !server.listen(QHostAddress::LocalHost, 0)) return false;
+    if (!temporary.isValid() || !server.listen(QHostAddress::LocalHost, 0)) {
+        std::fprintf(stderr, "Metric filter setup failed: temporary=%d listen=%s\n", temporary.isValid(), qPrintable(server.errorString()));
+        return false;
+    }
     QFile source(temporary.filePath("source.config"));
     const auto yaml = "apiVersion: v1\nkind: Config\nclusters:\n- name: local\n  cluster:\n    server: http://127.0.0.1:" + QByteArray::number(server.serverPort()) +
         "\nusers:\n- name: local\n  user: {token: local-test-token}\ncontexts:\n- name: local\n  context: {cluster: local, user: local}\n";
-    if (!source.open(QIODevice::WriteOnly) || source.write(yaml) != yaml.size()) return false;
+    if (!source.open(QIODevice::WriteOnly) || source.write(yaml) != yaml.size()) {
+        std::fprintf(stderr, "Metric filter source write failed: %s\n", qPrintable(source.errorString()));
+        return false;
+    }
     source.close();
     podlord::Workspace workspace(temporary.filePath("profile"));
+    const auto fail = [&](const char* stage) {
+        std::fprintf(stderr, "Metric filter stage failed: %s; contexts=%lld total=%d visible=%d rows=%d busy=%d loading=%d requests=%d error=%s\n",
+            stage, static_cast<long long>(workspace.contexts().size()), workspace.totalResourceCount(), workspace.resourceCount(),
+            workspace.table()->rowCount(), workspace.busy(), workspace.loading(), server.requests, qPrintable(workspace.error()));
+        return false;
+    };
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("workspace", &workspace);
     engine.load(QUrl("qrc:/podlord/Main.qml"));
-    if (engine.rootObjects().isEmpty()) return false;
+    if (engine.rootObjects().isEmpty()) return fail("qml load");
     auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
     if (!window || !waitFor([&] { return window->isVisible() && window->isExposed() && !workspace.busy(); })
-         ) return false;
-    if (!workspace.quickImportFile(source.fileName()) || !waitFor([&] { return !workspace.busy() && workspace.contexts().size() == 1; })
-        || !workspace.openContext(workspace.contexts().first().toMap()["id"].toString())) return false;
+         ) return fail("window ready");
+    if (!workspace.quickImportFile(source.fileName())) return fail("quick import");
+    if (!waitFor([&] { return !workspace.busy() && workspace.contexts().size() == 1; })) return fail("import catalog");
+    if (!workspace.openContext(workspace.contexts().first().toMap()["id"].toString())) return fail("open context");
     if (!waitFor([&] {
         if (workspace.loading() || workspace.totalResourceCount() != 5) return false;
         auto* model = workspace.table();
         for (int row = 0; row < model->rowCount(); ++row)
             if (model->data(model->index(row, 0)).toString() == "half") return model->data(model->index(row, 7), Qt::UserRole + 6).isValid();
         return false;
-    })) return false;
-    if (!workspace.setWorkspacePage("resources")) return false;
+    })) return fail("initial resources and metrics");
+    if (!workspace.setWorkspacePage("resources")) return fail("resource page");
     const auto calls = server.requests;
     if (scenario == "cpu_milli" || scenario == "stale" || scenario == "incomplete") {
         auto* model = workspace.table();
@@ -303,16 +316,18 @@ bool execute(const QString& scenario) {
     }
     if (scenario == "narrow_inline") { window->resize(QSize(680, 480)); QTest::qWait(10); }
     auto* fieldsButton = item(window, "sidebarField_name");
-    if (!click(window, fieldsButton)) return false;
+    if (!click(window, fieldsButton)) return fail("open field picker");
     const auto choose = [&](const QString& field) {
         auto* target = item(window, "sidebarField_" + field);
         if (workspace.filterPickerField() != field || !item(window,"fieldFilterExpression")) {
+            if (target && !target->isVisible() && !click(window, item(window, "showMoreFilters"))) return false;
             if (!target || !podlord::test::scrollIntoView(window,target) || !click(window,target)) return false;
         }
         return waitFor([&] { return workspace.filterPickerField() == field && item(window,"fieldFilterExpression"); });
     };
     const auto expressionControl = [&] { return item(window, "fieldFilterExpression"); };
-    if (!choose(test->field) || !type(window, expressionControl(), test->expression)) return false;
+    if (!choose(test->field)) return fail("choose metric field");
+    if (!type(window, expressionControl(), test->expression)) return fail("type metric filter");
     if (scenario == "inline" || scenario == "narrow_inline") {
         const auto* editor = item(window,"fieldFiltersInline");
         const auto* field = item(window,"sidebarField_" + test->field);
@@ -389,7 +404,7 @@ bool realCluster(const QString& source) {
     if (!waitFor([&] { return !workspace.loading() && workspace.totalResourceCount() > 1000 &&
         !measuredIdentities("cpu").isEmpty() && !measuredIdentities("memory").isEmpty(); }, 120000)) return fail("real resource and metric cache");
     if (!workspace.setWorkspacePage("resources")) return fail("resource tab");
-    if (!workspace.setResourceLimit("5000") || !waitFor([&] {
+    if (!waitFor([&] {
         return workspace.resourceCount() == workspace.totalResourceCount();
     })) return fail("complete fixture inventory within the display limit");
     QStringList expectedConfigMaps, expectedClusterScoped;

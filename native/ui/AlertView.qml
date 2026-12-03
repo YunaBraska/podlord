@@ -208,8 +208,6 @@ Pane {
         width: pageScroll.availableWidth
         height: Math.max(pageScroll.availableHeight, implicitHeight)
         spacing: 8
-        SelectableText { id: error; objectName: "alertError"; Layout.fillWidth: true; text: workspace.alerts.error; visible: text !== ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.danger; Accessible.name: text }
-        SelectableText { objectName: "alertEvaluationError"; Layout.fillWidth: true; text: workspace.alerts.evaluationError; visible: text !== ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.danger; Accessible.name: text }
         ResourceGrid {
             id: ruleGrid
             objectName: "alertRulesTable"
@@ -319,7 +317,10 @@ Pane {
                                 model: [{id: "none", label: workspace.uiText["alert.color.none"]}, {id: "status", label: workspace.uiText["alert.color.status"]}, {id: "fresh", label: workspace.uiText["alert.color.fresh"]}, {id: "custom", label: workspace.uiText["alert.color.custom"]}]
                                 currentIndex: ["none", "status", "fresh"].includes(alertColorInput.text) ? ["none", "status", "fresh"].indexOf(alertColorInput.text) : 3
                                 Accessible.name: workspace.uiText["alert.color"]
-                                onActivated: alertColorInput.text = currentValue === "custom" ? (alertColorInput.text.startsWith("#") ? alertColorInput.text : "#e3aa46") : currentValue
+                                onActivated: {
+                                    alertColorInput.text = currentValue === "custom" || (currentValue === "none" && animation.currentValue !== "none")
+                                        ? (alertColorInput.text.startsWith("#") ? alertColorInput.text : "#e3aa46") : currentValue
+                                }
                             }
                             ActionButton {
                                 id: chooseColor
@@ -345,7 +346,7 @@ Pane {
                     GridLayout {
                         Layout.fillWidth: true
                         columns: width < 520 ? 1 : 2
-                        ComboBox { id: animation; objectName: "alertAnimation"; Layout.fillWidth: true; Layout.minimumWidth: 0; model: view.animationOptions; textRole: "label"; valueRole: "id"; Accessible.name: "Radar animation" }
+                        ComboBox { id: animation; objectName: "alertAnimation"; Layout.fillWidth: true; Layout.minimumWidth: 0; model: view.animationOptions; textRole: "label"; valueRole: "id"; Accessible.name: "Radar animation"; onActivated: if (currentValue !== "none" && alertColorInput.text === "none") alertColorInput.text = "#e3aa46" }
                         RowLayout {
                             Layout.fillWidth: true
                             HoldMode { id: animationMode; objectName: "alertAnimationMode"; Accessible.name: "Animation hold mode" }
@@ -363,7 +364,7 @@ Pane {
                     }
                     ActionButton { objectName: "previewAlertZoom"; text: "Preview"; Accessible.name: workspace.uiText["alert.autoFocus"] + ": " + text; enabled: !workspace.alerts.busy && !workspace.alerts.zoomPreviewBusy; onClicked: workspace.previewAlertZoom(view.ruleDraft()) }
                 }
-                SelectableText { objectName: "alertZoomPreviewError"; Layout.fillWidth: true; visible: text !== ""; text: workspace.alerts.zoomPreviewError; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.danger; Accessible.name: text }
+                SelectableText { objectName: "alertZoomPreviewError"; Layout.fillWidth: true; visible: text !== ""; text: workspace.alerts.zoomPreviewError; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.danger }
                 FormRow {
                     label: workspace.uiText["alert.sound"]
                     WrappingCheckBox {
@@ -390,10 +391,6 @@ Pane {
         }
         Item { Layout.fillHeight: true; visible: !editor.visible }
         SelectableText { objectName: "alertEmptyState"; text: workspace.uiText[workspace.currentSession === "" ? "alert.emptyContext" : "alert.emptyMatches"]; visible: workspace.alerts.matches.length === 0; color: workspace.appearanceColors.muted }
-        Flow {
-            Layout.fillWidth: true; Layout.maximumWidth: pageScroll.availableWidth; Layout.preferredHeight: childrenRect.height; spacing: 6
-            Repeater { model: workspace.alerts.matches; FlatButton { required property var modelData; required property int index; objectName: "alertMatch_" + index; text: modelData.name + ": " + modelData.count; Accessible.name: text; onClicked: workspace.inspectPath(modelData.path) } }
-        }
         }
     }
 }

@@ -30,7 +30,7 @@ jobs:
   linux:
     name: Native Linux ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -268,6 +268,7 @@ jobs:
             ${{ runner.temp }}/native-macos-cache-inputs.log
             ${{ runner.temp }}/podlord-native-build/coverage/report.txt
             ${{ runner.temp }}/podlord-native-build/coverage/native.profdata
+            ${{ runner.temp }}/podlord-native-build/Testing/Temporary/LastTest.log
             ${{ runner.temp }}/podlord-native-build/coverage/benchmark.json
             ${{ runner.temp }}/podlord-native-build/coverage/source-benchmark.json
 

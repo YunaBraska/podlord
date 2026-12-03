@@ -14,6 +14,11 @@ Dialog {
     }
     modal: true
     focus: true
+    background: Rectangle {
+        radius: 8
+        color: workspace.appearanceColors.panel
+        border.color: workspace.appearanceColors.border
+    }
     header: DialogHeader { dialog: modalRoot; closeEnabled: modalRoot.closePolicy !== Popup.NoAutoClose }
     Overlay.modal: Rectangle { color: "#99000000" }
 }

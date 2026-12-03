@@ -83,6 +83,24 @@ bool exercise(const QStringList& arguments) {
     require(workspace.property("themeName").toString() == "Sirocco Command"
         && workspace.property("themeVariant").toString() == "dark"
        , "Legacy appearance defaults were not retained");
+    if (scenario == "control_shapes") {
+        const auto surfaces = workspace.property("appearanceColors").toMap();
+        require(surfaces.value("controlRadius").toInt() == 4, "The shared control radius is missing");
+        auto* icon = window->findChild<QQuickItem*>("workspaceActionsButton");
+        auto* iconBackground = icon ? icon->property("background").value<QQuickItem*>() : nullptr;
+        require(iconBackground && iconBackground->property("radius").toInt() == 4,
+            "The visible toolbar button has square corners");
+        for (const auto& componentName : {"FlatButton.qml", "ModalDialog.qml"}) {
+            QQmlComponent component(&engine, QUrl("qrc:/podlord/" + QString(componentName)));
+            auto* control = component.create(engine.rootContext());
+            require(control, "Cannot create a shared control");
+            auto* background = control->property("background").value<QQuickItem*>();
+            require(background && background->property("radius").toInt() == (QString(componentName) == "ModalDialog.qml" ? 8 : 4),
+                "A shared control has square corners");
+            delete control;
+        }
+        return true;
+    }
     if (scenario.startsWith("value_")) {
         const auto appearance = podlord::makeAppearance(workspace.themeName(), workspace.themeVariant());
         const auto* current = std::get_if<podlord::Appearance>(&appearance);
