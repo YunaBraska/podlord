@@ -2309,9 +2309,10 @@ if(WIN32)
   </PropertyGroup>
 </Project>
 ]=])
-    # Keep one pinned native SDK dependency for the workspace and every executable that links it.
+    # C++/WinRT generates the Windows App SDK headers from the package's WinMD references.
     set(podlord_windows_app_sdk Microsoft.WindowsAppSDK.Foundation_2.7.0)
-    set_property(TARGET podlord_workspace PROPERTY VS_PACKAGE_REFERENCES "${podlord_windows_app_sdk}")
+    set(podlord_cppwinrt Microsoft.Windows.CppWinRT_3.0.260818.1)
+    set_property(TARGET podlord_workspace PROPERTY VS_PACKAGE_REFERENCES "${podlord_windows_app_sdk};${podlord_cppwinrt}")
     get_property(podlord_native_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
     foreach(target IN LISTS podlord_native_targets)
         get_target_property(kind ${target} TYPE)

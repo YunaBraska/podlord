@@ -7,7 +7,9 @@ Accepted on 2026-12-03. Windows package and activation verification remain requi
 ## Decision
 
 Use the Windows App SDK AppNotificationManager for local Windows error notifications.
-Pin the Foundation package to version 2.7.0 in the native Visual Studio build.
+Pin the Foundation package to version 2.7.0 and the C++/WinRT build tools to
+version 3.0.260818.1 in the native Visual Studio build. The latter generates
+the C++ headers from the Foundation package's WinMD references.
 Build the application with a self-contained Windows App SDK runtime and include
 its files and supplier licenses in the extracted package. Do not require a
 separate Windows App SDK installation.
@@ -26,7 +28,8 @@ unpackaged desktop applications.
 
 ## Consequences
 
-The Windows package grows by the app-local runtime and gains one pinned NuGet
-dependency. Windows CI must compile the adapter, verify the extracted runtime,
-and exercise launch and notification activation. A compiler-only check does not
-prove operating-system permission, delivery, or activation behavior.
+The Windows package grows by the app-local runtime and gains two pinned NuGet
+dependencies, one of which is build-only. Windows CI must compile the adapter,
+verify the extracted runtime, and exercise launch and notification activation.
+A compiler-only check does not prove operating-system permission, delivery, or
+activation behavior.
