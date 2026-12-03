@@ -389,15 +389,23 @@ process.on('uncaughtException',error=>{
  console.error(error);process.exitCode=1;
 });
 waitNode('mapImportSource',n=>n.enabled==='true'&&n.bounds!=='[0,0][0,0]');
+if(startupOnly){
+ // Qt may restart its process when an Activity is recreated during native startup.
+ // Let the new window settle before checking that the public journey still works.
+ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1500);
+ waitNode('mapImportSource',n=>n.enabled==='true'&&n.bounds!=='[0,0][0,0]');
+}
 if(!recordProductPid())throw Error('Product process unavailable after its native window became ready');
 if(startupOnly||startupMode==='2'){
  const pid=fs.readFileSync(path.join(out,'product-pid.txt'),'utf8').trim();
- const lifecycle=run('logcat','-d','--pid='+pid,'-s','PodlordStartupRegression:I','*:S');
+ const lifecycle=run('logcat','-d','-s','PodlordStartupRegression:I','*:S');
  fs.writeFileSync(path.join(out,'startup-lifecycle.txt'),lifecycle);
  const created=[...lifecycle.matchAll(/created nativeStarted=(true|false) pid=(\d+)/g)];
  const requested=[...lifecycle.matchAll(/recreate-before-start pid=(\d+)/g)];
- if(startupOnly&&(created.length!==2||created[0][1]!=='false'||created.some(m=>m[2]!==pid)||requested.length!==1||requested[0][1]!==pid))
-  throw Error('Startup fixture did not prove one early Activity recreation in the same product process');
+ if(startupOnly&&(!created.length||created[0][1]!=='false'||requested.length!==1||requested[0][1]!==created[0][2]
+     ||(created[0][2]===pid&&created.length!==2)))
+  throw Error('Startup fixture did not prove one early Activity recreation before the usable product window');
+ const processRestarted=startupOnly&&created[0][2]!==pid;
  capture(startupOnly?'startup-recreated':'startup-ready');
  click('settingsWorkspaceButton');click('settingsSectionPicker');
  const sources=nodes.find(n=>(n.text||n['content-desc'])==='Sources'&&n.enabled==='true'&&n.bounds!=='[0,0][0,0]');
@@ -447,8 +455,8 @@ if(startupOnly||startupMode==='2'){
   capture('music-paused');
   musicSteps.push({step:'Single public Play/Pause action, complete background track with automatic shuffle and system Pause in the same product process. Emulator audio output is disabled.'});
  }
- fs.writeFileSync(path.join(out,'journey.json'),JSON.stringify({status:'passed',mode:musicSteps.length?'music-background':'startup',steps:[{step:startupOnly?'Real Android Activity recreation before native startup reaches the actual Podlord window in the same process':'Normal packaged application startup'},{step:'Visible system keyboard and real text input remain in the same product process'},...musicSteps],failures:[]},null,2)+'\n');
- console.log(JSON.stringify({androidStartupRegression:'passed',pid,recreations:startupOnly?1:0,music:musicSteps.length>0}));
+ fs.writeFileSync(path.join(out,'journey.json'),JSON.stringify({status:'passed',mode:musicSteps.length?'music-background':'startup',processRestarted,steps:[{step:startupOnly?'Real Android Activity recreation before native startup reaches a usable Podlord window':'Normal packaged application startup'},{step:'Visible system keyboard and real text input remain in the final product process'},...musicSteps],failures:[]},null,2)+'\n');
+ console.log(JSON.stringify({androidStartupRegression:'passed',pid,recreations:startupOnly?1:0,processRestarted,music:musicSteps.length>0}));
  process.exit(0);
 }
 if(nodes.some(n=>n['resource-id']?.endsWith('.resourcesWorkspaceButton')&&n.bounds!=='[0,0][0,0]'))throw Error('Resources navigation is visible before a context is opened');
