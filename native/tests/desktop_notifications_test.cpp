@@ -3,6 +3,7 @@
 #include <QJsonObject>
 #include <QSignalSpy>
 #include <QTest>
+#include <QThreadPool>
 
 using namespace podlord;
 
@@ -47,6 +48,11 @@ static QJsonObject resource(QString name, QString uid, QString issue, QString ow
         {"owner", "Deployment/" + owner}};
 }
 
+static void finishObservation() {
+    QVERIFY(QThreadPool::globalInstance()->waitForDone(10000));
+    QCoreApplication::processEvents();
+}
+
 void DesktopNotificationsTest::newErrorUsesStableWorkload() {
     QDateTime now = QDateTime::fromString("2026-12-03T10:00:00Z", Qt::ISODate);
     QList<DesktopNotification> sent;
@@ -59,11 +65,11 @@ void DesktopNotificationsTest::newErrorUsesStableWorkload() {
     QTRY_VERIFY(notifications.enabled());
     const auto first = resource("app-a", "uid-a", "CrashLoopBackOff");
     notifications.observe("session", "cluster", QJsonArray{first}, true);
-    QTest::qWait(50);
+    finishObservation();
     QCOMPARE(sent.size(), 0);
     auto replacement = resource("app-b", "uid-b", "CrashLoopBackOff");
     notifications.observe("session", "cluster", QJsonArray{replacement}, true);
-    QTest::qWait(50);
+    finishObservation();
     QCOMPARE(sent.size(), 0);
     auto different = resource("app-c", "uid-c", "ImagePullBackOff");
     notifications.observe("session", "cluster", QJsonArray{replacement, different}, true);
@@ -71,10 +77,11 @@ void DesktopNotificationsTest::newErrorUsesStableWorkload() {
     QCOMPARE(sent.first().title, QString("ImagePullBackOff"));
     QVERIFY(sent.first().body.contains("app-c"));
     notifications.observe("session", "cluster", QJsonArray{replacement, different}, true);
-    QTest::qWait(50);
+    finishObservation();
     QCOMPARE(sent.size(), 1);
     now = now.addSecs(25 * 60 * 60);
     notifications.observe("session", "cluster", QJsonArray{}, true);
+    finishObservation();
     notifications.observe("session", "cluster", QJsonArray{different}, true);
     QTRY_COMPARE(sent.size(), 2);
 }
@@ -101,7 +108,7 @@ void DesktopNotificationsTest::coalescesAffectedResources() {
     notifications.setDesiredEnabled(true);
     QTRY_VERIFY(notifications.enabled());
     notifications.observe("session", "cluster", QJsonArray{}, true);
-    QTest::qWait(50);
+    finishObservation();
     auto older = resource("app-a", "uid-a", "CrashLoopBackOff");
     auto newer = resource("app-b", "uid-b", "CrashLoopBackOff");
     newer["createdAt"] = "2026-12-03T10:01:00Z";
@@ -118,7 +125,7 @@ void DesktopNotificationsTest::coalescesAffectedResources() {
     QCOMPARE(sent.last().path, otherWorkload.value("path").toString());
     notifications.closeSession("session");
     notifications.observe("session", "cluster", QJsonArray{older, newer}, true);
-    QTest::qWait(50);
+    finishObservation();
     QCOMPARE(sent.size(), 2);
 }
 
