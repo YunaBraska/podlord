@@ -2299,6 +2299,15 @@ if(BUILD_TESTING AND TARGET container-terminal-ui-test AND NOT IOS AND NOT ANDRO
 endif()
 
 if(WIN32)
+    # CMake and Qt emit several vcxproj files in one directory. NuGet must not
+    # let their assets files overwrite one another during solution restore.
+    file(WRITE "${CMAKE_BINARY_DIR}/Directory.Build.props" [=[
+<Project>
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>
+]=])
     # Keep one pinned native SDK dependency for the workspace and every executable that links it.
     set(podlord_windows_app_sdk Microsoft.WindowsAppSDK.Foundation_2.7.0)
     set_property(TARGET podlord_workspace PROPERTY VS_PACKAGE_REFERENCES "${podlord_windows_app_sdk}")
