@@ -26,7 +26,7 @@ public final class PodlordActivity extends QtActivity {
     private static final AtomicReference<String[]> pendingNotificationTarget = new AtomicReference<>();
 
     private static native void notifyNotificationPermission(int status);
-    private static native void notifyNotificationActivated(String session, String contextId, String path);
+    private static native boolean notifyNotificationActivated(String session, String contextId, String path);
 
     @Override
     public void onCreate(final Bundle state) {
@@ -52,8 +52,7 @@ public final class PodlordActivity extends QtActivity {
         intent.removeExtra("notificationContextId");
         intent.removeExtra("notificationPath");
         try {
-            notifyNotificationActivated(session, contextId, path);
-            pendingNotificationTarget.set(null);
+            if (notifyNotificationActivated(session, contextId, path)) pendingNotificationTarget.set(null);
         } catch (final UnsatisfiedLinkError notStarted) {
             // The native callback consumes this target after Qt starts.
         }

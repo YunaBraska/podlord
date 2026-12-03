@@ -24,13 +24,15 @@ void permissionReceived(JNIEnv*, jclass, jint value) {
     }, Qt::QueuedConnection);
 }
 
-void notificationActivated(JNIEnv*, jclass, jstring session, jstring contextId, jstring path) {
+jboolean notificationActivated(JNIEnv*, jclass, jstring session, jstring contextId, jstring path) {
+    auto* app = QCoreApplication::instance();
+    if (!app) return JNI_FALSE;
     const QStringList target{QJniObject::fromLocalRef(session).toString(),
         QJniObject::fromLocalRef(contextId).toString(), QJniObject::fromLocalRef(path).toString()};
-    QMetaObject::invokeMethod(QCoreApplication::instance(), [target] {
+    return QMetaObject::invokeMethod(app, [target] {
         if (activated) activated(target[0], target[1], target[2]);
         else pendingActivations.append(target);
-    }, Qt::QueuedConnection);
+    }, Qt::QueuedConnection) ? JNI_TRUE : JNI_FALSE;
 }
 
 bool registered() {
@@ -38,7 +40,7 @@ bool registered() {
         QJniEnvironment env;
         const JNINativeMethod methods[] = {
             {const_cast<char*>("notifyNotificationPermission"), const_cast<char*>("(I)V"), reinterpret_cast<void*>(permissionReceived)},
-            {const_cast<char*>("notifyNotificationActivated"), const_cast<char*>("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"), reinterpret_cast<void*>(notificationActivated)}
+            {const_cast<char*>("notifyNotificationActivated"), const_cast<char*>("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z"), reinterpret_cast<void*>(notificationActivated)}
         };
         return env.registerNativeMethods("berlin/yuna/podlord/PodlordActivity", methods, 2);
     }();
