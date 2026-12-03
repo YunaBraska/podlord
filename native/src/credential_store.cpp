@@ -8,12 +8,15 @@
 #include <QLockFile>
 #include <QMutex>
 
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_IOS)
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
 #elif defined(Q_OS_WIN)
 #include <windows.h>
 #include <wincred.h>
+#elif defined(Q_OS_ANDROID)
+#include <QJniObject>
+#include <QCoreApplication>
 #elif defined(Q_OS_LINUX)
 #undef signals
 #include <libsecret/secret.h>
@@ -49,7 +52,7 @@ QString accountName(const QString& profile, const QString& name) {
     const auto path = QDir::cleanPath(QDir(profile).absolutePath()).toUtf8();
     return name + "." + QString::fromLatin1(QCryptographicHash::hash(path, QCryptographicHash::Sha256).toHex());
 }
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_IOS)
 CFStringRef string(const QString& value) {
     const auto bytes = value.toUtf8();
     return CFStringCreateWithBytes(kCFAllocatorDefault, reinterpret_cast<const UInt8*>(bytes.constData()),
@@ -67,7 +70,7 @@ CFMutableDictionaryRef query(const QString& service, const QString& account) {
     CFRelease(accountValue);
     return result;
 }
-#elif defined(Q_OS_LINUX)
+#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
 SecretSchema schemaFor(const char* name) {
     SecretSchema value{};
     value.name = name;
@@ -85,7 +88,7 @@ SystemCredentialStore::SystemCredentialStore(Service service) : service_(service
 CredentialStore::ReadResult SystemCredentialStore::read(const QString& profile, const QString& name) {
     const auto account = accountName(profile, name);
     const auto service = service_ == Service::Profile ? QStringLiteral("dev.podlord") : QStringLiteral("dev.podlord.ai");
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_IOS)
     auto* attributes = query(service, account);
     CFDictionarySetValue(attributes, kSecReturnData, kCFBooleanTrue);
     CFDictionarySetValue(attributes, kSecMatchLimit, kSecMatchLimitOne);
@@ -109,6 +112,18 @@ CredentialStore::ReadResult SystemCredentialStore::read(const QString& profile, 
     const auto data = QByteArray(reinterpret_cast<const char*>(credential->CredentialBlob), credential->CredentialBlobSize);
     CredFree(credential);
     return {true, true, data, {}};
+#elif defined(Q_OS_ANDROID)
+    const auto context = QNativeInterface::QAndroidApplication::context();
+    const auto key = QJniObject::fromString(service + "." + account);
+    const auto result = QJniObject::callStaticObjectMethod("berlin/yuna/podlord/CredentialVault", "read",
+        "(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;", context.object(), key.object<jstring>());
+    if (!result.isValid()) return {false, false, {}, "System password store is unavailable or locked."};
+    const auto value = result.toString();
+    if (value == "missing") return {true, false, {}, {}};
+    if (!value.startsWith("found:")) return {false, false, {}, "System password store is unavailable or locked."};
+    const auto decoded = QByteArray::fromBase64Encoding(value.mid(6).toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+    if (!decoded) return {false, false, {}, "System password store is unavailable or locked."};
+    return {true, true, *decoded, {}};
 #elif defined(Q_OS_LINUX)
     GError* failure = nullptr;
     const auto& schema = service_ == Service::Profile ? profileSchema : legacySchema;
@@ -129,7 +144,7 @@ CredentialStore::ReadResult SystemCredentialStore::read(const QString& profile, 
 bool SystemCredentialStore::write(const QString& profile, const QString& name, const QByteArray& data, QString& error) {
     const auto account = accountName(profile, name);
     const auto service = service_ == Service::Profile ? QStringLiteral("dev.podlord") : QStringLiteral("dev.podlord.ai");
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_IOS)
     auto* attributes = query(service, account);
     auto* value = CFDataCreate(kCFAllocatorDefault, reinterpret_cast<const UInt8*>(data.constData()), data.size());
     auto* update = CFDictionaryCreateMutable(kCFAllocatorDefault, 1, &kCFTypeDictionaryKeyCallBacks,
@@ -159,6 +174,15 @@ bool SystemCredentialStore::write(const QString& profile, const QString& name, c
     if (CredWriteW(&credential, 0)) return true;
     error = "System password store is unavailable or locked.";
     return false;
+#elif defined(Q_OS_ANDROID)
+    const auto context = QNativeInterface::QAndroidApplication::context();
+    const auto key = QJniObject::fromString(service + "." + account);
+    const auto value = QJniObject::fromString(QString::fromLatin1(data.toBase64()));
+    if (QJniObject::callStaticMethod<jboolean>("berlin/yuna/podlord/CredentialVault", "write",
+        "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Z",
+        context.object(), key.object<jstring>(), value.object<jstring>())) return true;
+    error = "System password store is unavailable or locked.";
+    return false;
 #elif defined(Q_OS_LINUX)
     GError* failure = nullptr;
     const auto utf8 = data.toStdString();
@@ -180,7 +204,7 @@ bool SystemCredentialStore::write(const QString& profile, const QString& name, c
 bool SystemCredentialStore::remove(const QString& profile, const QString& name, QString& error) {
     const auto account = accountName(profile, name);
     const auto service = service_ == Service::Profile ? QStringLiteral("dev.podlord") : QStringLiteral("dev.podlord.ai");
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_IOS)
     auto* attributes = query(service, account);
     const auto status = SecItemDelete(attributes);
     CFRelease(attributes);
@@ -190,6 +214,13 @@ bool SystemCredentialStore::remove(const QString& profile, const QString& name, 
 #elif defined(Q_OS_WIN)
     const auto target = (service + "." + account).toStdWString();
     if (CredDeleteW(target.c_str(), CRED_TYPE_GENERIC, 0) || GetLastError() == ERROR_NOT_FOUND) return true;
+    error = "System password store is unavailable or locked.";
+    return false;
+#elif defined(Q_OS_ANDROID)
+    const auto context = QNativeInterface::QAndroidApplication::context();
+    const auto key = QJniObject::fromString(service + "." + account);
+    if (QJniObject::callStaticMethod<jboolean>("berlin/yuna/podlord/CredentialVault", "remove",
+        "(Landroid/content/Context;Ljava/lang/String;)Z", context.object(), key.object<jstring>())) return true;
     error = "System password store is unavailable or locked.";
     return false;
 #elif defined(Q_OS_LINUX)
@@ -211,7 +242,7 @@ ProfileCredentialStore::ProfileCredentialStore(CredentialStore* vaultBackend, Cr
     : vaultBackend_(vaultBackend ? vaultBackend : &system_),
       legacyBackend_(legacyBackend ? legacyBackend : (vaultBackend ? vaultBackend : &legacy_)) {}
 
-#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+#if defined(Q_OS_MACOS) || defined(Q_OS_IOS) || defined(Q_OS_LINUX)
 namespace {
 const QString vaultName = QStringLiteral("podlord-profile-vault-v1");
 QMutex vaultMutex;
@@ -250,7 +281,7 @@ bool validName(const QString& name) { return !name.isEmpty() && name != vaultNam
 #endif
 
 CredentialStore::ReadResult ProfileCredentialStore::read(const QString& profile, const QString& name) {
-#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+#if defined(Q_OS_MACOS) || defined(Q_OS_IOS) || defined(Q_OS_LINUX)
     if (!validName(name)) return {false, false, {}, "Invalid credential name."};
     auto vault = loadVault(*vaultBackend_, profile);
     if (!vault.ok) return {false, false, {}, vault.error};
@@ -279,7 +310,7 @@ CredentialStore::ReadResult ProfileCredentialStore::read(const QString& profile,
 }
 
 bool ProfileCredentialStore::write(const QString& profile, const QString& name, const QByteArray& data, QString& error) {
-#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+#if defined(Q_OS_MACOS) || defined(Q_OS_IOS) || defined(Q_OS_LINUX)
     if (!validName(name)) { error = "Invalid credential name."; return false; }
     QMutexLocker guard(&vaultMutex);
     QLockFile lock(QDir(profile).filePath(".credential-vault.lock"));
@@ -297,7 +328,7 @@ bool ProfileCredentialStore::write(const QString& profile, const QString& name, 
 }
 
 bool ProfileCredentialStore::remove(const QString& profile, const QString& name, QString& error) {
-#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+#if defined(Q_OS_MACOS) || defined(Q_OS_IOS) || defined(Q_OS_LINUX)
     if (!validName(name)) { error = "Invalid credential name."; return false; }
     QMutexLocker guard(&vaultMutex);
     QLockFile lock(QDir(profile).filePath(".credential-vault.lock"));

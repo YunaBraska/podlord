@@ -41,6 +41,8 @@ void DesktopNotifications::publishPermission(NotificationPermission permission) 
     if (waitingForPermission_ && permission == NotificationPermission::Allowed) {
         waitingForPermission_ = false;
         emit permissionGranted();
+    } else if (permission == NotificationPermission::Unavailable) {
+        waitingForPermission_ = false;
     }
 }
 

@@ -212,7 +212,7 @@
     "settings.about": "About",
     "settings.ai": "AI",
     "settings.alerts": "Alerts",
-    "settings.desktopNotifications": "Desktop notifications",
+    "settings.desktopNotifications": "Notifications",
     "notification.resource": "affected resource",
     "notification.resources": "affected resources",
     "settings.animationHelp": "Controls alert blinking, motion, and decorative transitions.",
@@ -3186,7 +3186,7 @@
       "code": "de",
       "name": "Deutsch",
       "text": {
-        "settings.desktopNotifications": "Desktop-Benachrichtigungen",
+        "settings.desktopNotifications": "Benachrichtigungen",
         "notification.resource": "betroffene Ressource",
         "notification.resources": "betroffene Ressourcen",
         "inspector.messages": "Meldungen",

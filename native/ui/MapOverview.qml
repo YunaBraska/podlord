@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 
 Pane {
     id: overview
+    signal importRequested()
     property var contexts: []
     readonly property var groups: {
         const result = []
@@ -214,7 +215,12 @@ Pane {
         anchors.centerIn: parent; width: Math.min(360, parent.width - 24)
         visible: overview.contexts.length === 0 && !workspace.busy
         Image { Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: 140; Layout.preferredHeight: 120; source: "qrc:/podlord/brand-logo.png"; fillMode: Image.PreserveAspectFit; asynchronous: true }
-        SelectableText { Layout.fillWidth: true; text: workspace.uiText["context.emptyTitle"]; font.pixelSize: workspace.textSizes.emptyTitle; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap }
+        FlatButton {
+            objectName: "mapImportSource"
+            Layout.alignment: Qt.AlignHCenter
+            text: workspace.uiText["context.emptyTitle"]
+            onClicked: overview.importRequested()
+        }
     }
     BusyIndicator { anchors.centerIn: parent; running: visible; visible: overview.contexts.length === 0 && workspace.busy }
 }

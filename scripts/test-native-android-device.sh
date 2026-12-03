@@ -402,10 +402,11 @@ if(startupOnly||startupMode==='2'){
  click('settingsWorkspaceButton');click('settingsSectionPicker');
  const sources=nodes.find(n=>(n.text||n['content-desc'])==='Sources'&&n.enabled==='true'&&n.bounds!=='[0,0][0,0]');
  if(!sources)throw Error('Sources is unavailable after early Activity recreation');tap(sources);
- waitNode('settingsSourcePath',n=>n.enabled==='true'&&n.bounds!=='[0,0][0,0]');click('settingsSourcePath');
- inputAboveKeyboard(['settingsSourcePath'],'startup-keyboard');
+ click('sourceActionsMenuButton');click('pasteSourceButton');
+ waitNode('pasteSourceYaml',n=>n.enabled==='true'&&n.bounds!=='[0,0][0,0]');click('pasteSourceYaml');
+ inputAboveKeyboard(['pasteSourceYaml'],'startup-keyboard');
  run('shell','input','text','startup-input-check');
- waitNode('settingsSourcePath',n=>n.text==='startup-input-check');
+ waitNode('pasteSourceYaml',n=>n.text==='startup-input-check');
  if(run('shell','pidof','berlin.yuna.podlord').trim()!==pid)throw Error('Text input restarted the recreated application');
  const musicSteps=[];
  if(startupMode==='2'){

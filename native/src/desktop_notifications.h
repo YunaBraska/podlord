@@ -30,6 +30,7 @@ public:
     explicit DesktopNotifications(DesktopNotificationBackend backend = systemDesktopNotificationBackend(),
         std::function<QDateTime()> now = QDateTime::currentDateTimeUtc, QObject* parent = nullptr);
     bool available() const { return backend_.available; }
+    NotificationPermission permission() const { return permission_; }
     bool permitted() const { return permission_ == NotificationPermission::Allowed; }
     bool enabled() const { return desiredEnabled_ && permission_ == NotificationPermission::Allowed; }
     void setResourceLabels(QString singular, QString plural);

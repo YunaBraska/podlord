@@ -1,5 +1,10 @@
 #include "desktop_notifications.h"
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#import <UIKit/UIKit.h>
+#else
 #import <AppKit/AppKit.h>
+#endif
 #import <UserNotifications/UserNotifications.h>
 #include <QUuid>
 #include <utility>
@@ -72,9 +77,16 @@ DesktopNotificationBackend systemDesktopNotificationBackend() {
             }];
     };
     backend.openSettings = [] {
+#if TARGET_OS_IPHONE
+        dispatch_async(dispatch_get_main_queue(), ^{
+            auto* url = [NSURL URLWithString:UIApplicationOpenSettingsURLString];
+            [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+        });
+#else
         auto* url = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.notifications"];
         if (![[NSWorkspace sharedWorkspace] openURL:url])
             [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:"]];
+#endif
     };
     backend.send = [](const DesktopNotification& notification) {
         auto* content = [UNMutableNotificationContent new];

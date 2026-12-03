@@ -11,6 +11,7 @@ class DesktopNotificationsTest final : public QObject {
     Q_OBJECT
 private slots:
     void permissionMustPrecedeEnable();
+    void unavailablePermissionCanBeRetried();
     void newErrorUsesStableWorkload();
     void coalescesAffectedResources();
     void notificationCarriesResourceTarget();
@@ -39,6 +40,23 @@ void DesktopNotificationsTest::permissionMustPrecedeEnable() {
     QVERIFY(!notifications.enabled());
     notifications.setDesiredEnabled(true);
     QVERIFY(notifications.enabled());
+}
+
+void DesktopNotificationsTest::unavailablePermissionCanBeRetried() {
+    NotificationPermission permission = NotificationPermission::Unavailable;
+    int requests = 0;
+    DesktopNotificationBackend backend;
+    backend.request = [&](auto done) { ++requests; done(permission); };
+    DesktopNotifications notifications(std::move(backend));
+    QSignalSpy granted(&notifications, &DesktopNotifications::permissionGranted);
+    notifications.requestEnable();
+    QTRY_COMPARE(notifications.permission(), NotificationPermission::Unavailable);
+    QCOMPARE(requests, 1);
+    QCOMPARE(granted.count(), 0);
+    permission = NotificationPermission::Allowed;
+    notifications.requestEnable();
+    QTRY_COMPARE(requests, 2);
+    QTRY_COMPARE(granted.count(), 1);
 }
 
 static QJsonObject resource(QString name, QString uid, QString issue, QString owner = "app") {
