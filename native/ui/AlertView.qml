@@ -208,6 +208,16 @@ Pane {
         width: pageScroll.availableWidth
         height: Math.max(pageScroll.availableHeight, implicitHeight)
         spacing: 8
+        WrappingCheckBox {
+            objectName: "desktopNotificationsToggle"
+            Layout.fillWidth: true
+            visible: workspace.desktopNotificationsAvailable
+            enabled: !workspace.busy
+            text: workspace.uiText["settings.desktopNotifications"]
+            Accessible.name: text
+            checked: workspace.desktopNotificationsEnabled
+            onClicked: workspace.setDesktopNotificationsEnabled(checked)
+        }
         ResourceGrid {
             id: ruleGrid
             objectName: "alertRulesTable"

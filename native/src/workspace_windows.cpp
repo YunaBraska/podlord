@@ -8,9 +8,33 @@
 
 namespace podlord {
 Music* Workspace::music() { return &runtime_->music; }
-WorkspaceRuntime::WorkspaceRuntime(QString selectedProfile, std::function<QDateTime()> clock, QUrl releaseEndpoint)
+WorkspaceRuntime::WorkspaceRuntime(QString selectedProfile, std::function<QDateTime()> clock, QUrl releaseEndpoint,
+    DesktopNotificationBackend notificationBackend)
     : profile(std::move(selectedProfile)), now(std::move(clock)), client(nullptr, now),
-      releases(profile, nullptr, now, std::move(releaseEndpoint)) {
+      releases(profile, nullptr, now, std::move(releaseEndpoint)), notifications(std::move(notificationBackend), now) {
+    notifications.refreshPermission();
+    QObject::connect(&notifications, &DesktopNotifications::activated, &notifications,
+        [this](const QString& session, const QString& path) {
+            notificationSession = session;
+            notificationPath = path;
+            notificationDeadline = now().addSecs(60);
+            if (!openNotification(session, path)) {
+                const auto* owner = owners.value(session);
+                if (!owner || !owner->pendingLeave_) notificationNavigation.start(250);
+            }
+        });
+    notificationNavigation.setInterval(250);
+    QObject::connect(&notificationNavigation, &QTimer::timeout, &notifications, [this] {
+        const auto* owner = owners.value(notificationSession);
+        if (now() > notificationDeadline || (owner && owner->pendingLeave_)
+            || openNotification(notificationSession, notificationPath)) {
+            notificationNavigation.stop(); notificationSession.clear(); notificationPath.clear();
+        }
+    });
+    if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance()))
+        QObject::connect(app, &QGuiApplication::applicationStateChanged, &notifications, [this](Qt::ApplicationState state) {
+            if (state == Qt::ApplicationActive) notifications.refreshPermission();
+        });
     QObject::connect(&client, &ResourceClient::authenticationRejected, &credentials, &CredentialProcess::invalidate);
     QObject::connect(&client, &ResourceClient::authenticationExpired, &credentials, [this](const QString& credential) {
         if (automaticOidcAttempts.contains(credential)) return;
@@ -44,6 +68,16 @@ WorkspaceRuntime::WorkspaceRuntime(QString selectedProfile, std::function<QDateT
     });
 }
 
+bool WorkspaceRuntime::openNotification(const QString& session, const QString& path) {
+    auto* owner = owners.value(session);
+    if (!owner || owner->windowClosed_) return false;
+    if (host) host->focus(*owner);
+    if (!owner->activate(session) || !client.containsResource(session, path)) return false;
+    if (!owner->inspectResource(path)) return false;
+    return owner->setWorkspacePage("map") && owner->setInspectorPage("overview")
+        && owner->inspectorPath() == path;
+}
+
 bool WorkspaceRuntime::publishCatalog(const SessionCatalog& catalog, Workspace* source) {
     QSet<QString> open;
     QSet<QString> openContexts;
@@ -55,6 +89,7 @@ bool WorkspaceRuntime::publishCatalog(const SessionCatalog& catalog, Workspace* 
     for (auto it = owners.begin(); it != owners.end();) {
         if (open.contains(it.key())) { ++it; continue; }
         it.value()->alerts_.closeSession(it.key());
+        notifications.closeSession(it.key());
         it.value()->preparedSnapshots_.remove(it.key());
         it.value()->initialPresentationComplete_.remove(it.key());
         it.value()->navigation_.remove(it.key());

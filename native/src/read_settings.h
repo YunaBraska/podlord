@@ -16,6 +16,7 @@ struct ReadSettings final {
     int collectionCacheHours = 24;
     int musicVolumePercent = 35;
     int alertVolumePercent = 100;
+    bool desktopNotificationsEnabled = false;
     bool operator==(const ReadSettings&) const = default;
     bool valid() const;
 };

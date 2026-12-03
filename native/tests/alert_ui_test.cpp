@@ -323,8 +323,19 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
     if (scenario == "reference_zoom_preview_many") server.metricScenario = "metric_many";
     const auto profile = temporary.filePath("profile");
     const auto previewClock=QDateTime::currentDateTimeUtc();
+    QList<podlord::DesktopNotification> deliveredNotifications;
+    std::function<void(QString, QString)> openNotification;
+    auto notificationBackend = podlord::systemDesktopNotificationBackend();
+    if (scenario == "desktop_notification_navigation") {
+        notificationBackend.available = true;
+        notificationBackend.status = [](auto done) { done(podlord::NotificationPermission::Allowed); };
+        notificationBackend.request = [](auto done) { done(podlord::NotificationPermission::Allowed); };
+        notificationBackend.send = [&](const auto& notification) { deliveredNotifications.append(notification); };
+        notificationBackend.onActivated = [&](auto callback) { openNotification = std::move(callback); };
+    }
     podlord::Workspace workspace(profile,nullptr,scenario=="reference_zoom_preview_many"
-        ? std::function<QDateTime()>{[previewClock] { return previewClock; }} : std::function<QDateTime()>{QDateTime::currentDateTimeUtc});
+        ? std::function<QDateTime()>{[previewClock] { return previewClock; }} : std::function<QDateTime()>{QDateTime::currentDateTimeUtc},
+        podlord::ReleaseUpdates::officialEndpoint(), std::move(notificationBackend));
     if (!realConfig.isEmpty() && !podlord::test::muteAlerts(workspace.alerts())) return setupFailure("mute-real-alerts");
     QQmlApplicationEngine engine; engine.rootContext()->setContextProperty("workspace", &workspace);
     engine.load(QUrl("qrc:/podlord/Main.qml")); if (engine.rootObjects().isEmpty()) return setupFailure("load-qml");
@@ -345,6 +356,20 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
                     : scenario.startsWith("radar_focus_") || scenario=="reference_zoom_preview_unsaved" ? 2 : 1) && !workspace.loading()
                 : workspace.totalResourceCount()>=1051; }, realConfig.isEmpty() ? 9000 : 180000);
     };
+    if (scenario == "desktop_notification_navigation") {
+        if (!workspace.setDesktopNotificationsEnabled(true)
+            || !waitFor([&] { return !workspace.busy() && workspace.desktopNotificationsEnabled(); })
+            || !loadSession() || !openNotification) return setupFailure("notification-ready");
+        server.phase = "Failed";
+        if (!workspace.refresh() || !waitFor([&] { return !deliveredNotifications.isEmpty(); }))
+            return setupFailure("new-error-notification");
+        const auto notification = deliveredNotifications.first();
+        if (notification.title.isEmpty() || !notification.body.contains("alpha")
+            || notification.session != workspace.currentSession() || notification.path.isEmpty())
+            return setupFailure("notification-content");
+        openNotification(notification.session, notification.path);
+        return waitFor([&] { return workspace.workspacePage() == "map" && workspace.inspectorPath() == notification.path; });
+    }
     if (scenario.startsWith("reference_")) {
         const auto rules = [&] { return workspace.alerts()->rules(); };
         const auto settle = [&] { return waitFor([&] { return !workspace.alerts()->busy(); }); };

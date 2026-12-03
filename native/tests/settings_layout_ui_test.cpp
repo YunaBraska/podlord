@@ -16,13 +16,44 @@ int main(int argc, char** argv) {
     QGuiApplication application(argc, argv);
     QTemporaryDir directory;
     if (!directory.isValid()) return 1;
-    podlord::Workspace workspace(directory.filePath("profile"));
+    const auto scenario = argc == 2 ? QString::fromLocal8Bit(argv[1]) : QString{};
+    int notificationRequests = 0;
+    std::function<void(podlord::NotificationPermission)> finishNotificationRequest;
+    auto notificationBackend = podlord::systemDesktopNotificationBackend();
+    if (scenario == "desktop_notifications_control") {
+        notificationBackend.available = true;
+        notificationBackend.status = [](auto done) { done(podlord::NotificationPermission::Unknown); };
+        notificationBackend.request = [&](auto done) { ++notificationRequests; finishNotificationRequest = std::move(done); };
+    }
+    podlord::Workspace workspace(directory.filePath("profile"), nullptr, QDateTime::currentDateTimeUtc,
+        podlord::ReleaseUpdates::officialEndpoint(), std::move(notificationBackend));
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("workspace", &workspace);
     engine.load(QUrl("qrc:/podlord/Main.qml"));
     auto* window = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QQuickWindow*>(engine.rootObjects().first());
     if (!window || !QTest::qWaitFor([&] { return !workspace.busy(); }, 5000)) return 1;
-    const auto scenario = argc == 2 ? QString::fromLocal8Bit(argv[1]) : QString{};
+    if (scenario == "desktop_notifications_control") {
+        window->resize(1200, 800);
+        if (!podlord::test::clickVisible(window, "settingsWorkspaceButton")
+            || !podlord::test::selectSettingsSection(window, "alerts")) return 1;
+        auto* control = podlord::test::visibleItem(window->contentItem(), "desktopNotificationsToggle");
+        if (!control || !control->isEnabled() || control->property("checked").toBool()
+            || control->width() < 100 || control->height() < 20) return 1;
+        const auto frame = qEnvironmentVariable("PODLORD_NOTIFICATION_FRAME");
+        if (!frame.isEmpty()) window->grabWindow().save(frame);
+        if (!podlord::test::clickVisible(window, "desktopNotificationsToggle")
+            || !QTest::qWaitFor([&] { return notificationRequests == 1; }, 2000)
+            || workspace.desktopNotificationsEnabled() || control->property("checked").toBool()
+            || !finishNotificationRequest) return 1;
+        finishNotificationRequest(podlord::NotificationPermission::Allowed);
+        if (!QTest::qWaitFor([&] { return !workspace.busy() && workspace.desktopNotificationsEnabled(); }, 5000)
+            || !control->property("checked").toBool()) return 1;
+        if (!podlord::test::clickVisible(window, "desktopNotificationsToggle")
+            || !QTest::qWaitFor([&] { return !workspace.busy() && !workspace.desktopNotificationsEnabled(); }, 5000)) return 1;
+        const auto persisted = podlord::ReadSettingsStore(directory.filePath("profile")).load();
+        const auto* settings = std::get_if<podlord::ReadSettings>(&persisted);
+        return settings && !settings->desktopNotificationsEnabled ? 0 : 1;
+    }
     if (scenario == "kubeconfig_default_folder") {
         const auto home = QDir::home();
         const auto kube = home.filePath(".kube");
