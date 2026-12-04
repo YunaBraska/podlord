@@ -605,7 +605,7 @@ foreach(file IN LISTS dependency_notice_files)
 endforeach()
 set(workspace_qml_files
     ui/${distribution_channel}/AboutQuotes.js
-    ui/Main.qml ui/IconButton.qml ui/FlatButton.qml ui/DialogHeader.qml ui/ModalDialog.qml ui/WorkspaceTab.qml ui/WrappingCheckBox.qml ui/ResourceSidebar.qml ui/PulseStrip.qml
+    ui/Main.qml ui/IconButton.qml ui/FlatButton.qml ui/DialogHeader.qml ui/ModalDialog.qml ui/WorkspaceTab.qml ui/WrappingCheckBox.qml ui/ResourceSidebar.qml ui/HealthStrip.qml ui/PulseStrip.qml
     ui/ConnectionsView.qml ui/SettingsView.qml ui/AboutView.qml
     ui/PasteSourceDialog.qml ui/AwsProfileDialog.qml ui/FieldFilterEditor.qml
     ui/PodLogsView.qml ui/ContainerFilesView.qml ui/ResourceInspector.qml ui/ResourceValuesView.qml
@@ -720,7 +720,7 @@ if(BUILD_TESTING OR (IOS AND PODLORD_BUILD_MOBILE_UI_TEST))
     target_link_libraries(workspace_ui_test PRIVATE podlord_workspace Qt6::Test)
     if(BUILD_TESTING)
         foreach(style Basic Fusion)
-            foreach(scenario technology_radar technology_empty technology_context_switch technology_many technology_map_focus technology_refresh technology_hidden_table_refresh)
+            foreach(scenario technology_radar technology_empty technology_context_switch technology_many technology_map_focus technology_refresh technology_change_pulse technology_hidden_table_refresh)
                 add_test(NAME native.ui.${scenario}_${style} COMMAND workspace_ui_test ${scenario})
                 set_tests_properties(native.ui.${scenario}_${style} PROPERTIES TIMEOUT 45
                     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=${style};PODLORD_DISABLE_AUDIO=1")

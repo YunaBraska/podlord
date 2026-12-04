@@ -8,8 +8,14 @@ Pane {
     objectName: "technologyRadar"
     property string category: "images"
     property string searchText: ""
+    property bool searchOpen: false
     property string selectedKey: ""
     property string selectedCategory: "images"
+    property string observedSignature: ""
+    property string observedSession: ""
+    property bool hasObservedInventory: false
+    property double lastPulseAt: 0
+    signal searchClosed()
     readonly property var items: category === "images" ? workspace.technologyImages : workspace.technologyApis
     readonly property var matches: searchText === "" ? items : items.filter(item => (item.name + " " + item.source + " "
         + item.versions.map(version => version.version + " " + version.image).join(" ")).toLocaleLowerCase().includes(searchText.toLocaleLowerCase()))
@@ -25,56 +31,60 @@ Pane {
         const version = shown + (versions.length > 2 ? " +" + (versions.length - 2) : "")
         return item.name + (version ? " " + version : "") + " (" + item.count + ")"
     }
-    onCategoryChanged: { search.text = ""; selectedKey = "" }
-    function openItem(item, group) { selectedCategory = group || category; selectedKey = item.key; detail.open() }
-    padding: 12
-    background: Rectangle { color: workspace.appearanceColors.panel }
-    contentItem: ColumnLayout {
-        spacing: 10
-        RowLayout {
-            Layout.fillWidth: true
-            Label { text: workspace.uiText["tech.title"]; font.bold: true; color: workspace.appearanceColors.text }
-            Item { Layout.fillWidth: true }
-            SelectableText {
-                objectName: "technologyCount"
-                text: radar.items.length + " " + (radar.category === "images" ? workspace.uiText["tech.images"]
-                    : radar.category === "apis" ? workspace.uiText["tech.apiKinds"] : workspace.uiText["tech.kubeletVersions"])
-                color: workspace.appearanceColors.muted
-                wrapMode: TextEdit.NoWrap
+    onCategoryChanged: {
+        search.text = ""
+        selectedKey = ""
+        hasObservedInventory = false
+        changePulse.stop()
+        changeWave.opacity = 0
+        Qt.callLater(recordInventory)
+    }
+    onSearchOpenChanged: if (!searchOpen) search.text = ""
+    function focusSearch() { if (searchOpen) search.forceActiveFocus() }
+    function recordInventory() {
+        if (observedSession !== workspace.currentSession) {
+            observedSession = workspace.currentSession
+            hasObservedInventory = false
+        }
+        if (!workspace.technologyReady || (!hasObservedInventory && workspace.syncLoading)) return
+        const signature = JSON.stringify(items.map(item => [item.key,
+            item.versions.map(version => [version.version, version.image])]))
+        if (hasObservedInventory && signature !== observedSignature && radar.visible) {
+            const now = Date.now()
+            if (now - lastPulseAt >= 5000) {
+                lastPulseAt = now
+                if (!workspace.alerts.reducedMotion) changePulse.restart()
+                workspace.alerts.previewSound("new-activity")
             }
         }
-        GridLayout {
-            Layout.fillWidth: true
-            columns: radar.width >= 720 ? 4 : 3
-            rowSpacing: 6
-            columnSpacing: 6
-            FlatButton {
-                objectName: "technologyImages"
-                text: workspace.uiText["tech.images"]
-                checkable: true; checked: radar.category === "images"
-                onClicked: radar.category = "images"
-            }
-            FlatButton {
-                objectName: "technologyApis"
-                text: workspace.uiText["tech.apiKinds"]
-                checkable: true; checked: radar.category === "apis"
-                onClicked: radar.category = "apis"
-            }
-            Item { Layout.fillWidth: true }
-            TextField {
-                id: search
-                objectName: "technologySearch"
-                Layout.fillWidth: true
-                Layout.columnSpan: radar.width >= 720 ? 1 : 3
-                Layout.preferredWidth: radar.width >= 720 ? 320 : radar.width - 24
-                Layout.minimumWidth: 80
-                placeholderText: workspace.uiText["tech.search"]
-                Accessible.name: placeholderText
-                onTextChanged: radar.searchText = text
+        observedSignature = signature
+        hasObservedInventory = true
+    }
+    Component.onCompleted: Qt.callLater(recordInventory)
+    Connections {
+        target: workspace
+        function onTechnologyInventoryChanged() { Qt.callLater(radar.recordInventory) }
+        function onChanged() { if (!radar.hasObservedInventory && !workspace.syncLoading) Qt.callLater(radar.recordInventory) }
+    }
+    function openItem(item, group) {
+        selectedCategory = group || category
+        selectedKey = item.key
+        if (selectedCategory === category) {
+            const index = matches.findIndex(candidate => candidate.key === item.key)
+            if (index >= 0) {
+                inventoryList.positionViewAtIndex(index, ListView.Contain)
+                chartViewport.focusMarker(index)
+                const marker = markers.itemAt(index)
+                if (marker) marker.forceActiveFocus()
             }
         }
+        detail.open()
+    }
+    padding: 0
+    background: Rectangle { color: workspace.appearanceColors.radarGlass }
+    contentItem: Item {
         SplitView {
-            Layout.fillWidth: true; Layout.fillHeight: true
+            anchors.fill: parent
             orientation: radar.width >= 720 ? Qt.Horizontal : Qt.Vertical
             Item {
                 id: chart
@@ -87,14 +97,26 @@ Pane {
                 Row {
                     id: zoomControls
                     anchors.right: parent.right; anchors.top: parent.top
+                    anchors.margins: 8
+                    z: 10
                     spacing: 4
                     IconButton { objectName: "technologyZoomOut"; glyph: "ZoomOut"; text: "Zoom out"; onClicked: chartViewport.zoomBy(1 / 1.18, chartViewport.width / 2, chartViewport.height / 2) }
                     IconButton { objectName: "technologyZoomIn"; glyph: "ZoomIn"; text: "Zoom in"; onClicked: chartViewport.zoomBy(1.18, chartViewport.width / 2, chartViewport.height / 2) }
                 }
+                SelectableText {
+                    anchors.left: parent.left; anchors.top: parent.top
+                    anchors.margins: 12
+                    z: 10
+                    text: workspace.uiText["tech.title"]
+                    font.bold: true
+                    color: workspace.appearanceColors.text
+                    wrapMode: TextEdit.NoWrap
+                }
                 Row {
                     id: kubeletVersions
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: zoomControls.height + 4
+                    y: zoomControls.height + 12
+                    z: 10
                     spacing: 4
                     visible: radar.category === "images"
                     Repeater {
@@ -110,7 +132,7 @@ Pane {
                     }
                 }
                 RadarWater {
-                    anchors.fill: chartViewport
+                    anchors.fill: parent
                     z: -1
                     color: "#061621"
                     viewPose: ({x: -chartViewport.contentX / chartViewport.zoom,
@@ -122,12 +144,17 @@ Pane {
                     id: chartViewport
                     objectName: "technologyViewport"
                     anchors.fill: parent
-                    anchors.topMargin: zoomControls.height + 8 + (kubeletVersions.visible ? kubeletVersions.height + 4 : 0)
                     clip: true
                     contentWidth: plot.width
                     contentHeight: plot.height
                     boundsBehavior: Flickable.StopAtBounds
                     property real zoom: 1
+                    function focusMarker(index) {
+                        const marker = markers.itemAt(index)
+                        if (!marker) return
+                        contentX = Math.max(0, Math.min(contentWidth - width, marker.x + marker.width / 2 - width / 2))
+                        contentY = Math.max(0, Math.min(contentHeight - height, marker.y + marker.height / 2 - height / 2))
+                    }
                     function zoomBy(factor, x, y) {
                         const next = Math.max(0.65, Math.min(3, zoom * factor))
                         if (next === zoom) return
@@ -176,7 +203,28 @@ Pane {
                             border.color: ringColor
                         }
                     }
+                    Rectangle {
+                        id: changeWave
+                        objectName: "technologyChangeWave"
+                        anchors.centerIn: parent
+                        width: plot.diameter * 0.86
+                        height: width
+                        radius: width / 2
+                        color: "transparent"
+                        border.width: Math.max(1, chartViewport.zoom)
+                        border.color: workspace.appearanceColors.accent
+                        opacity: 0
+                        scale: 0.1
+                        SequentialAnimation {
+                            id: changePulse
+                            ParallelAnimation {
+                                NumberAnimation { target: changeWave; property: "scale"; from: 0.1; to: 1; duration: 1400; easing.type: Easing.OutQuad }
+                                NumberAnimation { target: changeWave; property: "opacity"; from: 0.5; to: 0; duration: 1400 }
+                            }
+                        }
+                    }
                     Repeater {
+                        id: markers
                         model: radar.matches
                         delegate: Button {
                             id: marker
@@ -189,6 +237,7 @@ Pane {
                             readonly property real frequency: radar.matches.length === 1 ? 1 : plot.most === plot.least ? 0
                                 : (Math.log(modelData.count) - Math.log(plot.least)) / (Math.log(plot.most) - Math.log(plot.least))
                             readonly property real distance: plot.diameter * (0.43 - 0.25 * frequency)
+                            readonly property bool selected: radar.selectedCategory === radar.category && radar.selectedKey === modelData.key
                             objectName: "technologyMarker_" + index
                             width: 30 * chartViewport.zoom; height: width
                             x: plot.width / 2 + Math.cos(angle) * distance - width / 2
@@ -198,7 +247,7 @@ Pane {
                             onClicked: radar.openItem(modelData)
                             background: Rectangle {
                                 radius: 4 * chartViewport.zoom
-                                color: marker.down || radar.selectedKey === marker.modelData.key
+                                color: marker.down || marker.selected
                                     ? workspace.appearanceColors.selection : workspace.appearanceColors.raised
                                 border.width: marker.activeFocus ? 2 : 1
                                 border.color: marker.resourceColor
@@ -212,11 +261,18 @@ Pane {
                             SelectableText {
                                 objectName: "technologyMarkerLabel_" + marker.index
                                 anchors.verticalCenter: parent.verticalCenter
-                                x: Math.cos(marker.angle) >= 0 ? parent.width + 5 * chartViewport.zoom
-                                    : -width - 5 * chartViewport.zoom
+                                readonly property bool onRight: {
+                                    const gap = 5 * chartViewport.zoom
+                                    const right = marker.x + marker.width + gap + width
+                                    const left = marker.x - gap - width
+                                    if (right > chartViewport.contentX + chartViewport.width) return false
+                                    if (left < chartViewport.contentX) return true
+                                    return Math.cos(marker.angle) >= 0
+                                }
+                                x: onRight ? parent.width + 5 * chartViewport.zoom : -width - 5 * chartViewport.zoom
                                 width: 150 * chartViewport.zoom
                                 height: 40 * chartViewport.zoom
-                                horizontalAlignment: Math.cos(marker.angle) >= 0 ? Text.AlignLeft : Text.AlignRight
+                                horizontalAlignment: onRight ? Text.AlignLeft : Text.AlignRight
                                 wrapMode: TextEdit.Wrap
                                 text: radar.titleFor(marker.modelData)
                                 color: marker.resourceColor
@@ -226,29 +282,81 @@ Pane {
                     }
                 }
                 }
+                Row {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.topMargin: zoomControls.height + 16
+                    anchors.leftMargin: 8
+                    spacing: 4
+                    z: 11
+                    visible: radar.searchOpen
+                    TextField {
+                        id: search
+                        objectName: "technologySearch"
+                        width: Math.min(300, chart.width - 64)
+                        placeholderText: workspace.uiText["tech.search"]
+                        Accessible.name: placeholderText
+                        onTextChanged: radar.searchText = text
+                        Keys.onEscapePressed: radar.searchClosed()
+                    }
+                    IconButton { glyph: "Close"; text: workspace.uiText["action.close"]; onClicked: radar.searchClosed() }
+                }
             }
-            ListView {
-                id: inventoryList
-                objectName: "technologyList"
+            Item {
                 SplitView.fillWidth: radar.width < 720
                 SplitView.fillHeight: true
                 SplitView.preferredWidth: radar.width >= 720 ? Math.min(400, radar.width * 0.4) : radar.width
                 SplitView.minimumWidth: 220
                 SplitView.minimumHeight: 130
-                clip: true
-                model: radar.matches
-                reuseItems: true
-                ScrollBar.vertical: ScrollBar {}
-                delegate: FlatButton {
+                HealthStrip {
+                    objectName: "technologyHealthStrip"
+                    anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                }
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    spacing: 4
+                    RowLayout {
+                        Layout.fillWidth: true
+                        SelectableText {
+                            objectName: "technologyCount"
+                            Layout.fillWidth: true
+                            text: radar.items.length + " " + (radar.category === "images" ? workspace.uiText["tech.images"] : workspace.uiText["tech.apiKinds"])
+                            color: workspace.appearanceColors.muted
+                            wrapMode: TextEdit.NoWrap
+                        }
+                        FlatButton {
+                            objectName: "technologyImages"
+                            text: workspace.uiText["tech.images"]
+                            checkable: true; checked: radar.category === "images"
+                            onClicked: radar.category = "images"
+                        }
+                        FlatButton {
+                            objectName: "technologyApis"
+                            text: workspace.uiText["tech.apiKinds"]
+                            checkable: true; checked: radar.category === "apis"
+                            onClicked: radar.category = "apis"
+                        }
+                    }
+                    ListView {
+                    id: inventoryList
+                    objectName: "technologyList"
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    clip: true
+                    model: radar.matches
+                    reuseItems: true
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: FlatButton {
                     required property int index
                     required property var modelData
+                    readonly property bool selected: radar.selectedCategory === radar.category && radar.selectedKey === modelData.key
                     objectName: "technologyRow_" + index
                     width: inventoryList.width
                     text: radar.titleFor(modelData)
                     Accessible.name: (index + 1) + ". " + text + ", " + modelData.source
                     onClicked: radar.openItem(modelData)
                     background: Rectangle {
-                        color: parent.down ? workspace.appearanceColors.selection
+                        color: parent.down || parent.selected ? workspace.appearanceColors.selection
                             : parent.hovered ? workspace.appearanceColors.raised : "transparent"
                         border.width: parent.activeFocus ? 1 : 0
                         border.color: workspace.appearanceColors.accent
@@ -272,6 +380,7 @@ Pane {
                                 horizontalAlignment: Text.AlignLeft
                                 clip: true
                                 color: workspace.resourceIdentityColor(radar.category === "images" ? modelData.key : modelData.name)
+                                TapHandler { onTapped: radar.openItem(modelData) }
                             }
                             SelectableText {
                                 Layout.fillWidth: true
@@ -282,6 +391,7 @@ Pane {
                                 clip: true
                                 color: workspace.appearanceColors.muted
                                 font.pixelSize: workspace.textSizes.caption
+                                TapHandler { onTapped: radar.openItem(modelData) }
                             }
                         }
                     }
@@ -297,8 +407,10 @@ Pane {
                         : radar.searchText !== "" ? workspace.uiText["tech.noMatch"] : workspace.uiText["tech.empty"]
                     color: workspace.appearanceColors.muted
                 }
+                }
             }
         }
+    }
     }
     Dialog {
         id: detail

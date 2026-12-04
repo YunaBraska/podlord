@@ -43,6 +43,7 @@ ApplicationWindow {
         if (!window.searchOpen || !searchToggle.enabled) return
         if (workspace.workspacePage === "ports") portsView.item.focusSearch()
         else if (workspace.workspacePage === "events") eventFilterInput.forceActiveFocus()
+        else if (workspace.workspacePage === "technology" && technologyView.item) technologyView.item.focusSearch()
         else resourceFilterInput.forceActiveFocus()
     }
     readonly property bool hasResources: workspace.currentSession !== "" && (workspace.totalResourceCount > 0 || ["resources", "dashboard"].includes(workspace.workspacePage))
@@ -113,7 +114,7 @@ ApplicationWindow {
         id: searchCommand
         text: workspace.uiText["nav.search"]
         checkable: true; checked: window.searchOpen
-        enabled: workspace.currentSession !== "" && (["resources", "events", "ports", "dashboard"].indexOf(workspace.workspacePage) >= 0 || (workspace.workspacePage === "map" && !workspace.mapOverview))
+        enabled: workspace.currentSession !== "" && (["resources", "events", "ports", "dashboard", "technology"].indexOf(workspace.workspacePage) >= 0 || (workspace.workspacePage === "map" && !workspace.mapOverview))
         onTriggered: {
             window.searchOpen = !window.searchOpen
             if (window.searchOpen) Qt.callLater(window.focusSearchIfOpen)
@@ -129,7 +130,7 @@ ApplicationWindow {
     Action { id: problemsCommand; text: "Toggle Problems"; enabled: workspace.currentSession !== ""; onTriggered: workspace.setFilterMode(workspace.problemsOnly ? "" : "problems") }
     CommandPalette { id: commands; actions: [mapCommand, resourcesCommand, technologyCommand, eventsCommand, sourcesCommand, portCommand, settingsCommand, problemsCommand] }
     Shortcut { sequences: ["Ctrl+K", "Meta+K"]; onActivated: commands.open() }
-    Shortcut { sequences: [StandardKey.Find]; enabled: workspace.workspacePage === "map" && !workspace.mapOverview; onActivated: { window.searchOpen = true; Qt.callLater(window.focusSearchIfOpen) } }
+    Shortcut { sequences: [StandardKey.Find]; enabled: workspace.workspacePage === "technology" || (workspace.workspacePage === "map" && !workspace.mapOverview); onActivated: { window.searchOpen = true; Qt.callLater(window.focusSearchIfOpen) } }
     Shortcut { sequences: [StandardKey.Back]; enabled: workspace.workspacePage !== "map" && workspace.canInspectBack; onActivated: workspace.navigateInspector(-1) }
     Shortcut { sequences: [StandardKey.Forward]; enabled: workspace.workspacePage !== "map" && workspace.canInspectForward; onActivated: workspace.navigateInspector(1) }
     onVisibilityChanged: function(visibility) { workspace.setWindowVisible(visibility !== Window.Hidden && visibility !== Window.Minimized) }
@@ -687,7 +688,8 @@ ApplicationWindow {
                         objectName: "workspaceSearchButton"; glyph: "Search"; text: workspace.uiText["nav.search"]
                         action: searchCommand; visible: available && navigationRow.fits(this)
                         activeIndicator: workspace.workspacePage === "events" ? workspace.eventFilterText !== ""
-                            : workspace.workspacePage === "ports" ? workspace.portFilterText !== "" : workspace.filterText !== ""
+                            : workspace.workspacePage === "ports" ? workspace.portFilterText !== ""
+                            : workspace.workspacePage === "technology" ? technologyView.item && technologyView.item.searchText !== "" : workspace.filterText !== ""
                         Accessible.name: "Show or hide current search"
                         Accessible.description: "Search this view. Hiding search clears the filter."
                     }
@@ -1165,7 +1167,10 @@ ApplicationWindow {
                     anchors.fill: parent
                     visible: workspace.workspacePage === "technology"
                     active: visible
-                    sourceComponent: TechnologyRadar {}
+                    sourceComponent: TechnologyRadar {
+                        searchOpen: window.searchOpen
+                        onSearchClosed: { window.searchOpen = false; searchToggle.forceActiveFocus() }
+                    }
                 }
                 Loader {
                     anchors.fill: parent
