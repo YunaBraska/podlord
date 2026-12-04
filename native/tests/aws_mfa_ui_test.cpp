@@ -56,9 +56,8 @@ void run(const QString& scenario) {
     require(workspace.openContext(contexts.first().id)
         && QTest::qWaitFor([&] { return !workspace.busy() && workspace.authenticationRequired(); }, 5000), "Opening context did not await explicit login.");
     require(!test::visibleItem(window->contentItem(), "resourcesWorkspaceButton"), "An unauthenticated empty context must not expose empty resource navigation.");
-    require(test::revealWorkspaceAction(window, "authenticationButton") && test::clickVisible(window, "authenticationButton")
-        && QTest::qWaitFor([&] { return test::visibleItem(window->contentItem(), "authenticationAccept"); }, 2000)
-        && test::clickVisible(window, "authenticationAccept"), "Cannot confirm native login through production controls.");
+    require(!workspace.authenticationNeedsReview() && test::revealWorkspaceAction(window, "authenticationButton")
+        && test::clickVisible(window, "authenticationButton"), "Cannot start native login through production controls.");
     require(QTest::qWaitFor([&] { return test::visibleItem(window->contentItem(), "authenticationMfaCode"); }, 5000), "MFA form did not appear.");
     const auto challenge = workspace.authenticationChallenge().value("id").toString();
     require(!challenge.isEmpty() && boundary.connections == 0 && browser.urls.isEmpty(), "MFA contacted an external system before code entry.");
@@ -73,8 +72,6 @@ void run(const QString& scenario) {
     if (scenario == "second_challenge") {
         require(workspace.openContext(contexts.last().id) && QTest::qWaitFor([&] { return !workspace.busy() && workspace.authenticationRequired(); }, 5000), "Cannot select second MFA context.");
         require(test::revealWorkspaceAction(window, "authenticationButton") && test::clickVisible(window, "authenticationButton")
-            && QTest::qWaitFor([&] { return test::visibleItem(window->contentItem(), "authenticationAccept"); }, 2000)
-            && test::clickVisible(window, "authenticationAccept")
             && QTest::qWaitFor([&] { return test::visibleItem(window->contentItem(), "authenticationMfaCode"); }, 2000), "Cannot start second MFA challenge.");
         const auto other = workspace.authenticationChallenge().value("id").toString();
         require(!other.isEmpty() && other != challenge, "Contexts shared an MFA challenge.");

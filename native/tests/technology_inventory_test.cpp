@@ -33,7 +33,9 @@ int main(int argc, char** argv) {
             {"path", "/deployments/worker"}, {"image", "registry.example:5000/team/worker:v3"}},
         QJsonObject{{"apiVersion", "v1"}, {"kind", "ConfigMap"}, {"name", "settings"}, {"path", "/configmaps/settings"},
             {"data", QJsonObject{{"password", "must-never-appear"}}}},
-        QJsonObject{{"apiVersion", "example.io/v1beta1"}, {"kind", "Widget"}, {"name", "alpha"}, {"path", "/widgets/alpha"}}
+        QJsonObject{{"apiVersion", "example.io/v1beta1"}, {"kind", "Widget"}, {"name", "alpha"}, {"path", "/widgets/alpha"}},
+        QJsonObject{{"apiVersion", "v1"}, {"kind", "Node"}, {"name", "worker-a"}, {"path", "/nodes/worker-a"},
+            {"kubeletVersion", "v1.32.4"}}
     };
     const auto inventory = podlord::technologyInventory(rows);
     CHECK(inventory.images.size() == 3);
@@ -43,9 +45,21 @@ int main(int argc, char** argv) {
     CHECK(worker.value("versions").toList().first().toMap().value("version") == "v2");
     CHECK(inventory.imageResources.value(worker.value("key").toString()).size() == 2);
     CHECK(inventory.images.last().toMap().value("versions").toList().first().toMap().value("version") == "sha256:abc");
-    CHECK(inventory.apiKinds.size() == 4);
+    CHECK(inventory.apiKinds.size() == 5);
     CHECK(inventory.apiKinds.first().toMap().value("count") == 2);
     CHECK(inventory.apiResources.value("core/Pod").size() == 2);
+    CHECK(inventory.kubeletVersions.size() == 1);
+    const auto nodeVersions = podlord::technologyInventory(QJsonArray{
+        QJsonObject{{"kind", "Node"}, {"path", "/nodes/old"}, {"kubeletVersion", "v1.30"}},
+        QJsonObject{{"kind", "Node"}, {"path", "/nodes/new-a"}, {"kubeletVersion", "v1.31"}},
+        QJsonObject{{"kind", "Node"}, {"path", "/nodes/new-b"}, {"kubeletVersion", "v1.31"}}});
+    CHECK(nodeVersions.kubeletVersions.first().toMap().value("key") == "v1.31");
+    CHECK(nodeVersions.kubeletVersions.first().toMap().value("count") == 2);
+    const auto taggedDigest = podlord::technologyInventory(QJsonArray{QJsonObject{
+        {"apiVersion", "v1"}, {"kind", "Pod"}, {"name", "digest"}, {"path", "/pods/digest"},
+        {"podImages", QJsonArray{"registry.example/app:v1@sha256:abc"}}}});
+    CHECK(taggedDigest.images.size() == 1);
+    CHECK(taggedDigest.images.first().toMap().value("versions").toList().first().toMap().value("version") == "v1");
     CHECK(!QJsonDocument::fromVariant(inventory.images).toJson().contains("must-never-appear"));
     CHECK(podlord::technologyInventory({}).images.isEmpty());
     return 0;

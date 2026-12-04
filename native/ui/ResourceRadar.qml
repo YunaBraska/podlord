@@ -32,8 +32,16 @@ Pane {
         if (!workspace.mapPreviewNeeded) return
         Qt.callLater(function() { if (radarPane.visible && workspace.mapPreviewNeeded) workspace.captureMapPreview(session, grid.previewImage()) })
     }
-    onVisibleChanged: if (visible) capturePreview(workspace.currentSession); else dismissInfo()
-    Connections { target: workspace; function onMapPreviewRequested(session) { radarPane.capturePreview(session) } }
+    function focusTechnology() {
+        const paths = workspace.technologyFocusPaths
+        if (visible && paths.length > 0) focusPath(paths[0], 250)
+    }
+    onVisibleChanged: if (visible) { capturePreview(workspace.currentSession); Qt.callLater(focusTechnology) } else dismissInfo()
+    onExpandedChanged: if (expanded) Qt.callLater(focusTechnology)
+    Connections {
+        target: workspace
+        function onMapPreviewRequested(session) { radarPane.capturePreview(session) }
+    }
     Connections { target: grid; function onCurrentResourceChanged() {
         if (workspace.mapPreviewNeeded) radarPane.capturePreview(workspace.currentSession)
     } }
@@ -60,6 +68,23 @@ Pane {
     }
     background: Rectangle { color: workspace.appearanceColors.radarGlass; border.width: 0 }
     contentItem: Item {
+        Row {
+            id: technologyMapFocus
+            objectName: "technologyMapFocus"
+            anchors.left: parent.left
+            anchors.leftMargin: 8
+            anchors.top: radarNavigation.bottom
+            z: 11
+            spacing: 6
+            visible: workspace.technologyFocusLabel !== ""
+            SelectableText {
+                text: workspace.technologyFocusLabel
+                color: workspace.appearanceColors.accent
+                font.bold: true
+                wrapMode: TextEdit.NoWrap
+            }
+            IconButton { glyph: "Close"; text: workspace.uiText["action.close"]; onClicked: workspace.clearTechnologyFocus() }
+        }
         RowLayout {
             id: radarNavigation
             objectName: "radarNavigation"
@@ -96,7 +121,7 @@ Pane {
                 id: grid
                 objectName: "resourceRadar"
                 anchors.fill: parent
-                labelTopInset: radarNavigation.height + 8
+                labelTopInset: radarNavigation.height + 8 + (technologyMapFocus.visible ? technologyMapFocus.height + 8 : 0)
                 source: workspace.table
                 alerts: workspace.alerts
                 glyphFill: workspace.appearanceColors.inset
@@ -107,6 +132,7 @@ Pane {
                     const item = Window.window ? Window.window.activeFocusItem : null
                     return item && item.parent === grid && item.resourcePath !== undefined ? item.resourcePath : ""
                 }
+                highlightedPaths: workspace.technologyFocusPaths
                 readonly property bool problemsMode: workspace.problemsOnly
                 onProblemsModeChanged: if (problemsMode) Qt.callLater(function() {
                     if (grid.visible && grid.problemsMode) grid.fitView()

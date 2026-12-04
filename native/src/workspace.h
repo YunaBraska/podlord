@@ -248,6 +248,10 @@ class Workspace final : public QObject {
     Q_PROPERTY(QVariantMap healthSummary READ healthSummary NOTIFY resourcePresentationChanged)
     Q_PROPERTY(QVariantList technologyImages READ technologyImages NOTIFY technologyInventoryChanged)
     Q_PROPERTY(QVariantList technologyApis READ technologyApis NOTIFY technologyInventoryChanged)
+    Q_PROPERTY(QVariantList technologyKubeletVersions READ technologyKubeletVersions NOTIFY technologyInventoryChanged)
+    Q_PROPERTY(bool authenticationNeedsReview READ authenticationNeedsReview NOTIFY changed)
+    Q_PROPERTY(QString technologyFocusLabel READ technologyFocusLabel NOTIFY technologyFocusChanged)
+    Q_PROPERTY(QStringList technologyFocusPaths READ technologyFocusPaths NOTIFY technologyFocusChanged)
     Q_PROPERTY(bool technologyReady READ technologyReady NOTIFY technologyInventoryChanged)
     Q_PROPERTY(QAbstractItemModel* dashboardTable READ dashboardTable CONSTANT)
     Q_PROPERTY(QString dashboardSummary READ dashboardSummary NOTIFY dashboardChanged)
@@ -467,6 +471,7 @@ public:
     bool authenticationRequired() const;
     bool authenticationRunning() const;
     QString authenticationPrompt() const;
+    bool authenticationNeedsReview() const;
     QString authenticationInstruction() const;
     bool authenticationBrowserAvailable() const;
     QVariantMap authenticationChallenge() const;
@@ -580,10 +585,16 @@ public:
     QVariantMap healthSummary() const { return client_.healthSummary(active_); }
     QVariantList technologyImages() const { return technologyInventory_ ? technologyInventory_->images : QVariantList{}; }
     QVariantList technologyApis() const { return technologyInventory_ ? technologyInventory_->apiKinds : QVariantList{}; }
+    QVariantList technologyKubeletVersions() const { return technologyInventory_ ? technologyInventory_->kubeletVersions : QVariantList{}; }
+    QString technologyFocusLabel() const { return technologyFocusSession_ == active_ ? technologyFocusLabel_ : QString{}; }
+    QStringList technologyFocusPaths() const;
+    Q_INVOKABLE bool showTechnologyOnMap(const QString& category, const QString& key, const QString& label);
+    Q_INVOKABLE bool clearTechnologyFocus();
     bool technologyReady() const { return technologyReady_; }
     Q_INVOKABLE QVariantList technologyResources(const QString& category, const QString& key) const {
         return !technologyInventory_ ? QVariantList{} : category == "images" ? technologyInventory_->imageResources.value(key)
-            : category == "apis" ? technologyInventory_->apiResources.value(key) : QVariantList{};
+            : category == "apis" ? technologyInventory_->apiResources.value(key)
+            : category == "kubelet" ? technologyInventory_->nodeResources.value(key) : QVariantList{};
     }
     QVariantMap radarView() const { return currentNavigation().radarView; }
     bool mapOverview() const;
@@ -833,6 +844,7 @@ signals:
     void mapContextsChanged();
     void resourcePresentationChanged();
     void technologyInventoryChanged();
+    void technologyFocusChanged();
     void incidentAiChanged();
     void fieldFiltersChanged();
     void filterPresetsChanged();
@@ -996,6 +1008,7 @@ private:
     std::shared_ptr<const TechnologyInventory> technologyInventory_;
     QString technologySession_;
     bool technologyReady_ = false;
+    QString technologyFocusSession_, technologyFocusLabel_, technologyFocusCategory_, technologyFocusKey_;
     void prepareSnapshot();
     ResourceFilter table_;
     ResourceDisplayModel visibleTable_{&table_};

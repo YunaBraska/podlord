@@ -67,6 +67,7 @@ class RadarIsland : public QQuickPaintedItem {
     Q_PROPERTY(QVariantMap linkedDepths READ linkedDepths WRITE setLinkedDepths NOTIFY linkedDepthsChanged)
     Q_PROPERTY(QString hoveredPath READ hoveredPath WRITE setHoveredPath NOTIFY hoveredPathChanged)
     Q_PROPERTY(QString focusedPath READ focusedPath WRITE setFocusedPath NOTIFY focusedPathChanged)
+    Q_PROPERTY(QStringList highlightedPaths READ highlightedPaths WRITE setHighlightedPaths NOTIFY highlightedPathsChanged)
 public:
     explicit RadarIsland(QQuickItem* parent = nullptr);
     ~RadarIsland() override;
@@ -88,6 +89,7 @@ public:
     QVariantMap linkedDepths() const { return linkedDepths_; }
     QString hoveredPath() const { return hoveredPath_; }
     QString focusedPath() const { return focusedPath_; }
+    QStringList highlightedPaths() const { return highlightedPaths_; }
     static bool validPose(const QVariantMap& pose);
     int currentIndex() const;
     void setSource(QAbstractItemModel* source);
@@ -100,6 +102,7 @@ public:
     void setLinkedDepths(const QVariantMap& depths);
     void setHoveredPath(const QString& path);
     void setFocusedPath(const QString& path);
+    void setHighlightedPaths(const QStringList& paths);
     Q_INVOKABLE bool pan(double dx, double dy);
     Q_INVOKABLE bool zoomAt(double factor, double x, double y);
     Q_INVOKABLE bool focusResource(int index, double zoom = 0);
@@ -125,6 +128,7 @@ signals:
     void linkedDepthsChanged();
     void hoveredPathChanged();
     void focusedPathChanged();
+    void highlightedPathsChanged();
 private:
     struct Row final {
         QString path, kind, name, scope, cluster, owner, identity;
@@ -152,6 +156,8 @@ private:
     QTimer animationTimer_;
     QColor glyphFill_{QStringLiteral("#050806")};
     QString inspectedPath_, hoveredPath_, focusedPath_;
+    QStringList highlightedPaths_;
+    QSet<QString> highlightedSet_;
     QVariantMap linkedDepths_;
     bool effectsEnabled_ = true;
     QList<Row> signature_;

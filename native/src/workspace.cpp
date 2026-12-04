@@ -678,6 +678,11 @@ bool Workspace::authenticationRunning() const {
     const auto connection = client_.connection(active_);
     return connection && credentials_.running(connection->credentialId);
 }
+bool Workspace::authenticationNeedsReview() const {
+    const auto connection = client_.connection(active_);
+    return connection && connection->exec && !connection->exec->oidc && !connection->exec->eks
+        && !connection->exec->oci && !connection->exec->gke;
+}
 QString Workspace::authenticationPrompt() const {
     const auto connection = client_.connection(active_);
     if (!connection) return {};
@@ -1375,13 +1380,18 @@ bool Workspace::publish() {
     if (sessionChanged) visibleTable_.setPage(0);
     const auto prepared = preparedSnapshots_.constFind(active_);
     const bool matching = prepared != preparedSnapshots_.cend() && prepared->source == snapshot && prepared->cluster == cluster;
-    const bool technologyReady = matching || (snapshot.isEmpty() &&
+    const auto technology = (matching || (prepared != preparedSnapshots_.cend() && prepared->cluster == cluster))
+        ? prepared->technology : std::shared_ptr<const TechnologyInventory>{};
+    const bool technologyReady = technology || (snapshot.isEmpty() &&
         (active_.isEmpty() || client_.initialSyncComplete(active_)));
-    const auto technology = matching ? prepared->technology : std::shared_ptr<const TechnologyInventory>{};
-    if (technologySession_ != active_ || technologyInventory_ != technology || technologyReady_ != technologyReady) {
+    const bool sessionChangedForTechnology = technologySession_ != active_;
+    const bool sameInventory = (!technology && !technologyInventory_)
+        || (technology && technologyInventory_ && technology->signature == technologyInventory_->signature);
+    if (sessionChangedForTechnology || !sameInventory || technologyReady_ != technologyReady) {
         technologySession_ = active_; technologyReady_ = technologyReady;
-        technologyInventory_ = technology;
+        if (!sameInventory || sessionChangedForTechnology) technologyInventory_ = technology;
         emit technologyInventoryChanged();
+        if (sessionChangedForTechnology || technologyFocusSession_ == active_) emit technologyFocusChanged();
     }
     if (!matching && snapshot.size() >= 256) {
         if (sessionChanged) {
@@ -2248,6 +2258,37 @@ bool Workspace::setWorkspacePage(const QString& page) {
     if (((page=="map" && !mapOverview()) || page=="resources" || page=="events" || page=="ports" || page=="dashboard" || page=="technology")
         && !active_.isEmpty() && !client_.connection(active_)) return resolve(active_);
     return true;
+}
+bool Workspace::showTechnologyOnMap(const QString& category, const QString& key, const QString& label) {
+    if (active_.isEmpty() || label.isEmpty()) return false;
+    const auto references = technologyResources(category, key);
+    if (references.isEmpty()) return false;
+    QStringList paths;
+    for (const auto& reference : references) {
+        const auto path = reference.toMap().value("path").toString();
+        if (!path.isEmpty()) paths.append(path);
+    }
+    if (paths.isEmpty()) return false;
+    technologyFocusSession_ = active_;
+    technologyFocusLabel_ = label;
+    technologyFocusCategory_ = category;
+    technologyFocusKey_ = key;
+    emit technologyFocusChanged();
+    return setWorkspacePage("map");
+}
+QStringList Workspace::technologyFocusPaths() const {
+    if (technologyFocusSession_ != active_) return {};
+    QStringList paths;
+    for (const auto& reference : technologyResources(technologyFocusCategory_, technologyFocusKey_)) {
+        const auto path = reference.toMap().value("path").toString();
+        if (!path.isEmpty()) paths.append(path);
+    }
+    return paths;
+}
+bool Workspace::clearTechnologyFocus() {
+    if (technologyFocusSession_ != active_) return false;
+    technologyFocusSession_.clear(); technologyFocusLabel_.clear(); technologyFocusCategory_.clear(); technologyFocusKey_.clear();
+    emit technologyFocusChanged(); return true;
 }
 bool Workspace::rememberRadarView(const QVariantMap& view) {
     if (active_.isEmpty() || !RadarIsland::validPose(view)) return false;
