@@ -2050,16 +2050,37 @@ bool execute(const QString& requestedScenario) {
             || !click(window, item(window, "technologyResourceMap_0"))) return false;
         auto* map = item(window, "resourceRadar");
         if (!waitFor([&] { return workspace.workspacePage() == "map" && map && map->isVisible()
-                && !workspace.mapFocusPath().isEmpty() && item(window, "mapSelectionLabel")->isVisible(); })) return false;
+                && !workspace.mapFocusPath().isEmpty() && item(window, "mapSelectionLabel")->isVisible(); })) {
+            qWarning() << "Map focus not shown" << workspace.workspacePage() << workspace.mapFocusPath(); return false;
+        }
         if (!waitFor([&] { return map->property("viewPose").toMap().value("zoom").toDouble() >= 2.5; })
             || map->property("currentIndex").toInt() < 0
             || workspace.inspectorPath() != workspace.mapFocusPath()
             || workspace.resourceCount() != workspace.totalResourceCount()
             || workspace.connectedResourceDepths().size() < 2
             || !workspace.mapFocusLabel().contains("Pod default/")
-            || !saveShellFrame(window, "technology-map-focus")) return false;
+            || !saveShellFrame(window, "technology-map-focus")) {
+            qWarning() << "Map focus setup failed" << workspace.mapFocusPath() << map->property("currentIndex"); return false;
+        }
+        const auto focusedPath = workspace.mapFocusPath();
         if (!click(window, item(window, "clearMapFocus"))) return false;
-        return workspace.mapFocusPath().isEmpty() && map->property("currentIndex").toInt() == -1;
+        if (!workspace.mapFocusPath().isEmpty() || map->property("currentIndex").toInt() != -1
+            || !workspace.showResourceOnMap(focusedPath)) {
+            qWarning() << "Map focus reopen failed" << workspace.mapFocusPath() << map->property("currentIndex"); return false;
+        }
+        QString otherPath;
+        const auto connected = workspace.connectedResourceDepths();
+        for (auto it = connected.cbegin(); it != connected.cend(); ++it)
+            if (it.key() != focusedPath && workspace.alertResourceIndex(it.key()) >= 0) {
+                otherPath = it.key(); break;
+            }
+        if (otherPath.isEmpty()) { qWarning() << "No linked path" << connected; return false; }
+        const auto nextIndex = workspace.alertResourceIndex(otherPath);
+        const bool selected = qobject_cast<podlord::RadarIsland*>(map)->selectResource(nextIndex);
+        const bool cleared = waitFor([&] { return workspace.mapFocusLabel().isEmpty(); });
+        if (!selected || !cleared) qWarning() << "Stale map focus" << selected << cleared << otherPath
+            << workspace.mapFocusLabel() << map->property("currentIndex");
+        return selected && cleared && map->property("currentIndex").toInt() == nextIndex;
     }
     if (scenario == "technology_radar") {
         if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 5; }, 15000)

@@ -10,7 +10,6 @@ Pane {
     property string searchText: ""
     property bool searchOpen: false
     property string selectedKey: ""
-    property string selectedCategory: "software"
     property string observedSignature: ""
     property string observedSession: ""
     property bool hasObservedInventory: false
@@ -19,7 +18,7 @@ Pane {
     readonly property var items: category === "software" ? workspace.technologySoftware : workspace.technologyApis
     readonly property var matches: searchText === "" ? items : items.filter(item => (item.name + " " + item.source + " "
         + item.versions.map(version => version.version + " " + version.image).join(" ")).toLocaleLowerCase().includes(searchText.toLocaleLowerCase()))
-    readonly property var selected: (selectedCategory === "software" ? workspace.technologySoftware : workspace.technologyApis)
+    readonly property var selected: (category === "software" ? workspace.technologySoftware : workspace.technologyApis)
         .find(item => item.key === selectedKey) || ({})
     function identityColor(item) {
         return workspace.resourceIdentityColor(item.type === "image" ? item.key
@@ -79,17 +78,14 @@ Pane {
         function onTechnologyInventoryChanged() { Qt.callLater(radar.recordInventory) }
         function onChanged() { if (!radar.hasObservedInventory && !workspace.syncLoading) Qt.callLater(radar.recordInventory) }
     }
-    function openItem(item, group) {
-        selectedCategory = group || category
+    function openItem(item) {
         selectedKey = item.key
-        if (selectedCategory === category) {
-            const index = matches.findIndex(candidate => candidate.key === item.key)
-            if (index >= 0) {
-                inventoryList.positionViewAtIndex(index, ListView.Contain)
-                chartViewport.focusMarker(index)
-                const marker = markers.itemAt(index)
-                if (marker) marker.forceActiveFocus()
-            }
+        const index = matches.findIndex(candidate => candidate.key === item.key)
+        if (index >= 0) {
+            inventoryList.positionViewAtIndex(index, ListView.Contain)
+            chartViewport.focusMarker(index)
+            const marker = markers.itemAt(index)
+            if (marker) marker.forceActiveFocus()
         }
         detail.open()
     }
@@ -232,7 +228,7 @@ Pane {
                             readonly property real frequency: radar.matches.length === 1 ? 1 : plot.most === plot.least ? 0
                                 : (Math.log(modelData.count) - Math.log(plot.least)) / (Math.log(plot.most) - Math.log(plot.least))
                             readonly property real distance: plot.diameter * (0.43 - 0.25 * frequency)
-                            readonly property bool selected: radar.selectedCategory === radar.category && radar.selectedKey === modelData.key
+                            readonly property bool selected: radar.selectedKey === modelData.key
                             objectName: "technologyMarker_" + index
                             width: 30 * chartViewport.zoom; height: width
                             x: plot.width / 2 + Math.cos(angle) * distance - width / 2
@@ -344,7 +340,7 @@ Pane {
                     delegate: FlatButton {
                     required property int index
                     required property var modelData
-                    readonly property bool selected: radar.selectedCategory === radar.category && radar.selectedKey === modelData.key
+                    readonly property bool selected: radar.selectedKey === modelData.key
                     objectName: "technologyRow_" + index
                     width: inventoryList.width
                     text: radar.titleFor(modelData)
@@ -462,7 +458,7 @@ Pane {
                 objectName: "technologyResources"
                 Layout.fillWidth: true; Layout.fillHeight: true
                 clip: true
-                model: detail.visible && radar.selected.key ? workspace.technologyResources(radar.selectedCategory, radar.selectedKey) : []
+                model: detail.visible && radar.selected.key ? workspace.technologyResources(radar.category, radar.selectedKey) : []
                 reuseItems: true
                 ScrollBar.vertical: ScrollBar {}
                 delegate: FlatButton {

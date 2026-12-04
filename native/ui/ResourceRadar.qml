@@ -190,6 +190,9 @@ Pane {
                 onWidthChanged: Qt.callLater(fitInitialView)
                 onHeightChanged: Qt.callLater(fitInitialView)
                 onCurrentResourceChanged: {
+                    if (workspace.mapFocusPath !== "" && currentIndex >= 0 && shownSession === workspace.currentSession
+                        && !radarPane.pendingFocus && currentIndex !== workspace.alertResourceIndex(workspace.mapFocusPath))
+                        workspace.clearMapFocus()
                     radarPane.applyPendingFocus()
                     Qt.callLater(fitInitialView)
                 }

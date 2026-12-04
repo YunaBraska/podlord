@@ -13,7 +13,7 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
         QMap<QString, QSet<QString>> versions;
         QMap<QString, QVariantMap> resources;
     };
-    QMap<QString, Group> images, apis, kubelets;
+    QMap<QString, Group> software, apis;
     for (const auto& value : rows) {
         const auto row = value.toObject();
         const auto path = row.value("path").toString();
@@ -35,7 +35,7 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
         if (kind == "Node") {
             const auto kubelet = row.value("kubeletVersion").toString();
             if (!kubelet.isEmpty()) {
-                auto& group = kubelets[kubelet];
+                auto& group = software[QStringLiteral("kubelet@") + kubelet];
                 group.name = QStringLiteral("Kubelet");
                 group.source = QStringLiteral("Node");
                 group.type = QStringLiteral("kubelet");
@@ -56,7 +56,7 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
             const auto slash = withoutDigest.lastIndexOf('/');
             const auto repository = tag > slash ? withoutDigest.left(tag) : withoutDigest;
             if (repository.isEmpty()) continue;
-            auto& group = images[repository];
+            auto& group = software[repository];
             group.name = repository.section('/', -1); group.source = repository; group.type = QStringLiteral("image");
             group.severity = std::max(group.severity, severity);
             group.versions[image].insert(path);
@@ -70,23 +70,23 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
             ? a.value("count").toInt() > b.value("count").toInt()
             : a.value("key").toString() < b.value("key").toString();
     };
-    const auto publish = [&result, &byFrequency](const QMap<QString, Group>& groups, bool imageGroup) {
-        auto& items = imageGroup ? result.software : result.apiKinds;
-        auto& references = imageGroup ? result.softwareResources : result.apiResources;
+    const auto publish = [&result, &byFrequency](const QMap<QString, Group>& groups, bool softwareGroup) {
+        auto& items = softwareGroup ? result.software : result.apiKinds;
+        auto& references = softwareGroup ? result.softwareResources : result.apiResources;
         for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
             const auto& group = it.value();
             QVariantList versions, resources;
             for (auto version = group.versions.cbegin(); version != group.versions.cend(); ++version) {
                 const auto exact = version.key();
                 QString label = exact;
-                if (imageGroup) {
+                if (group.type == QStringLiteral("image")) {
                     const auto digest = exact.indexOf('@');
                     const auto withoutDigest = digest >= 0 ? exact.left(digest) : exact;
                     const auto tag = withoutDigest.lastIndexOf(':');
                     label = tag > withoutDigest.lastIndexOf('/')
                         ? withoutDigest.mid(tag + 1) : digest >= 0 ? exact.mid(digest + 1) : QString{};
                 }
-                versions.append(QVariantMap{{"version", label}, {"image", imageGroup ? exact : QString{}},
+                versions.append(QVariantMap{{"version", label}, {"image", group.type == QStringLiteral("image") ? exact : QString{}},
                     {"count", version.value().size()}});
             }
             for (auto resource = group.resources.cbegin(); resource != group.resources.cend(); ++resource)
@@ -98,20 +98,8 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
         }
         std::sort(items.begin(), items.end(), byFrequency);
     };
-    publish(images, true);
+    publish(software, true);
     publish(apis, false);
-    for (auto it = kubelets.cbegin(); it != kubelets.cend(); ++it) {
-        const auto& group = it.value();
-        QVariantList resources;
-        for (auto resource = group.resources.cbegin(); resource != group.resources.cend(); ++resource)
-            resources.append(resource.value());
-        const auto key = QStringLiteral("kubelet@") + it.key();
-        result.software.append(QVariantMap{{"key", key}, {"name", group.name},
-            {"source", group.source}, {"type", group.type}, {"severity", group.severity}, {"count", resources.size()},
-            {"versions", QVariantList{QVariantMap{{"version", it.key()}, {"count", resources.size()}}}}});
-        result.softwareResources.insert(key, resources);
-    }
-    std::sort(result.software.begin(), result.software.end(), byFrequency);
     QJsonObject references;
     const auto addReferences = [&references](const QString& name, const QMap<QString, QVariantList>& values) {
         QJsonObject group;
