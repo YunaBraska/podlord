@@ -191,7 +191,8 @@ public:
                             QJsonObject{{"name", "pods"}, {"kind", "Pod"}, {"namespaced", true}, {"verbs", QJsonArray{"get", "list"}}},
                             QJsonObject{{"name", "events"}, {"kind", "Event"}, {"namespaced", true}, {"verbs", QJsonArray{"list"}}},
                             QJsonObject{{"name", "pods/log"}, {"kind", "Pod"}, {"namespaced", true}, {"verbs", QJsonArray{"get"}}}};
-                        if (scenario == "priority" || scenario == "technology_radar" || scenario == "technology_map_focus")
+                        if (scenario == "priority" || scenario == "technology_radar" || scenario == "technology_map_focus"
+                            || scenario == "technology_initial_indexing")
                             resources.append(QJsonObject{{"name", "nodes"}, {"kind", "Node"}, {"namespaced", false}, {"verbs", QJsonArray{"list"}}});
                         document = {{"resources", resources}};
                     } else if (path == "/apis/example.test/v1") {
@@ -232,7 +233,7 @@ public:
                         }
                     } else if (path == "/api/v1/nodes") {
                         document = {{"metadata", QJsonObject{}}, {"items", QJsonArray{}}};
-                        if (scenario == "technology_radar" || scenario == "technology_map_focus")
+                        if (scenario == "technology_radar" || scenario == "technology_map_focus" || scenario == "technology_initial_indexing")
                             document["items"] = QJsonArray{QJsonObject{{"apiVersion", "v1"}, {"kind", "Node"},
                                 {"metadata", QJsonObject{{"name", "worker-a"}, {"uid", "node-worker-a"}, {"resourceVersion", "1"}}},
                                 {"status", QJsonObject{{"nodeInfo", QJsonObject{{"kubeletVersion", "v1.32.4"}}}}}}};
@@ -670,6 +671,7 @@ public:
                         || ((scenario == "hidden_followup" || scenario == "shutdown_pending") && path == "/api") ? 400 : 0;
                     if (scenario=="map_preview_deferred" && path=="/api/v1/pods" && url.query().contains("continue=") && authorization=="Bearer inactive-token") delay=1800;
                     if (scenario=="shell_health_initial" && path=="/api/v1/pods") delay=1800;
+                    if (scenario=="technology_initial_indexing" && path=="/api/v1/pods") delay=1800;
                     if (holdPriorityReads && (path=="/api/v1/pods"
                         || path=="/api/v1/nodes" || path=="/api/v1/events" || path=="/apis/example.test/v1/widgets")) delay=6000;
                     if (scenario=="shell_health_tab_switch_inflight_large" && path=="/api/v1/pods" && authorization=="Bearer local-test-token") delay=1800;
@@ -1891,6 +1893,16 @@ bool execute(const QString& requestedScenario) {
     }
     if (!waitFor([&] { auto* action=item(window,openAction); return action && action->isVisible(); }) || !click(window,item(window,openAction))) { std::fputs("Open context action unavailable.\n",stderr); return false; }
     if (!waitFor([&] { return !workspace.busy() && !workspace.currentSession().isEmpty(); },10000)) return false;
+    if (scenario == "technology_initial_indexing") {
+        if (!workspace.setWorkspacePage("technology")
+            || !waitFor([&] { return workspace.technologyReady() && workspace.syncLoading()
+                && !workspace.initialSyncComplete() && workspace.technologyImages().isEmpty(); }, 8000)) return false;
+        auto* empty = item(window, "technologyEmpty");
+        const auto indexing = workspace.uiText().value("tech.indexing").toString();
+        return empty && empty->property("text").toString() == indexing
+            && waitFor([&] { return !workspace.syncLoading() && workspace.initialSyncComplete(); }, 15000)
+            && empty->property("text").toString() != indexing;
+    }
     if (scenario == "shell_health_initial") {
         if (!workspace.setWorkspacePage("resources")) return false;
         auto* health = item(window, "sessionHealthSegments");

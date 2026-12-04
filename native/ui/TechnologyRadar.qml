@@ -403,7 +403,8 @@ Pane {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     visible: inventoryList.count === 0
-                    text: !workspace.technologyReady ? workspace.uiText["tech.indexing"]
+                    text: !workspace.technologyReady || (!workspace.initialSyncComplete && workspace.syncLoading)
+                        ? workspace.uiText["tech.indexing"]
                         : radar.searchText !== "" ? workspace.uiText["tech.noMatch"] : workspace.uiText["tech.empty"]
                     color: workspace.appearanceColors.muted
                 }
