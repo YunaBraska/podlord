@@ -5536,8 +5536,12 @@ bool execute(const QString& requestedScenario) {
                 if (!point) return failed("geometry/focused resource point missing");
                 QTest::mouseMove(window,radar->mapToScene(point->bounds.center()).toPoint());
                 if (!renderedFrame()) return failed("renderer/hover frame missing");
-                if (!geometryValid(true) || scene(radar)!=initialMap)
+                // Hover details are resolved on the next Qt event turn. A rendered
+                // frame can arrive before that update, especially under CI load.
+                if (!waitFor([&] { return geometryValid(true); }) || scene(radar)!=initialMap)
                     return failed("geometry/focus or hover resized map or misplaced overlay");
+                if (!renderedFrame() || !geometryValid(true))
+                    return failed("geometry/resource details disappeared after hover");
                 if (!painted(index)) return false;
             }
             if (server.requests.size()!=calls || workspace.resourceCount()!=expectedRows || !workspace.inspectorPath().isEmpty())
