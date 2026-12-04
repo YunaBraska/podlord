@@ -32,12 +32,11 @@ Pane {
         if (!workspace.mapPreviewNeeded) return
         Qt.callLater(function() { if (radarPane.visible && workspace.mapPreviewNeeded) workspace.captureMapPreview(session, grid.previewImage()) })
     }
-    function focusTechnology() {
-        const paths = workspace.technologyFocusPaths
-        if (visible && paths.length > 0) focusPath(paths[0], 250)
+    function focusSelectedResource() {
+        if (visible && workspace.mapFocusPath !== "") focusPath(workspace.mapFocusPath, 250)
     }
-    onVisibleChanged: if (visible) { capturePreview(workspace.currentSession); Qt.callLater(focusTechnology) } else dismissInfo()
-    onExpandedChanged: if (expanded) Qt.callLater(focusTechnology)
+    onVisibleChanged: if (visible) { capturePreview(workspace.currentSession); Qt.callLater(focusSelectedResource) } else dismissInfo()
+    onExpandedChanged: if (expanded) Qt.callLater(focusSelectedResource)
     Connections {
         target: workspace
         function onMapPreviewRequested(session) { radarPane.capturePreview(session) }
@@ -69,21 +68,21 @@ Pane {
     background: Rectangle { color: workspace.appearanceColors.radarGlass; border.width: 0 }
     contentItem: Item {
         Row {
-            id: technologyMapFocus
-            objectName: "technologyMapFocus"
+            id: mapSelectionLabel
+            objectName: "mapSelectionLabel"
             anchors.left: parent.left
             anchors.leftMargin: 8
             anchors.top: radarNavigation.bottom
             z: 11
             spacing: 6
-            visible: workspace.technologyFocusLabel !== ""
+            visible: workspace.mapFocusLabel !== ""
             SelectableText {
-                text: workspace.technologyFocusLabel
+                text: workspace.mapFocusLabel
                 color: workspace.appearanceColors.accent
                 font.bold: true
                 wrapMode: TextEdit.NoWrap
             }
-            IconButton { glyph: "Close"; text: workspace.uiText["action.close"]; onClicked: workspace.clearTechnologyFocus() }
+            IconButton { objectName: "clearMapFocus"; glyph: "Close"; text: workspace.uiText["action.close"]; onClicked: { workspace.clearMapFocus(); grid.selectResource(-1) } }
         }
         RowLayout {
             id: radarNavigation
@@ -121,7 +120,7 @@ Pane {
                 id: grid
                 objectName: "resourceRadar"
                 anchors.fill: parent
-                labelTopInset: radarNavigation.height + 8 + (technologyMapFocus.visible ? technologyMapFocus.height + 8 : 0)
+                labelTopInset: radarNavigation.height + 8 + (mapSelectionLabel.visible ? mapSelectionLabel.height + 8 : 0)
                 source: workspace.table
                 alerts: workspace.alerts
                 glyphFill: workspace.appearanceColors.inset
@@ -132,7 +131,6 @@ Pane {
                     const item = Window.window ? Window.window.activeFocusItem : null
                     return item && item.parent === grid && item.resourcePath !== undefined ? item.resourcePath : ""
                 }
-                highlightedPaths: workspace.technologyFocusPaths
                 readonly property bool problemsMode: workspace.problemsOnly
                 onProblemsModeChanged: if (problemsMode) Qt.callLater(function() {
                     if (grid.visible && grid.problemsMode) grid.fitView()

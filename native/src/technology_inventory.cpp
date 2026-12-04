@@ -8,7 +8,8 @@
 namespace podlord {
 TechnologyInventory technologyInventory(const QJsonArray& rows) {
     struct Group final {
-        QString name, source;
+        QString name, source, type;
+        int severity = 0;
         QMap<QString, QSet<QString>> versions;
         QMap<QString, QVariantMap> resources;
     };
@@ -19,13 +20,15 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
         const auto kind = row.value("kind").toString();
         const auto version = row.value("apiVersion").toString();
         if (path.isEmpty() || kind.isEmpty()) continue;
+        const int severity = row.value("problemSeverity").toInt();
         const QVariantMap reference{{"path", path}, {"kind", kind}, {"name", row.value("name").toString()},
-            {"namespace", row.value("namespace").toString()}};
+            {"namespace", row.value("namespace").toString()}, {"severity", severity}};
         if (!version.isEmpty()) {
             const auto groupName = version.contains('/') ? version.section('/', 0, 0) : QStringLiteral("core");
             const auto key = groupName + '/' + kind;
             auto& group = apis[key];
-            group.name = kind; group.source = groupName;
+            group.name = kind; group.source = groupName; group.type = QStringLiteral("api");
+            group.severity = std::max(group.severity, severity);
             group.versions[version].insert(path);
             group.resources.insert(path, reference);
         }
@@ -34,7 +37,9 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
             if (!kubelet.isEmpty()) {
                 auto& group = kubelets[kubelet];
                 group.name = QStringLiteral("Kubelet");
-                group.source = QStringLiteral("Node status.nodeInfo.kubeletVersion");
+                group.source = QStringLiteral("Node");
+                group.type = QStringLiteral("kubelet");
+                group.severity = std::max(group.severity, severity);
                 group.versions[kubelet].insert(path);
                 group.resources.insert(path, reference);
             }
@@ -52,7 +57,8 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
             const auto repository = tag > slash ? withoutDigest.left(tag) : withoutDigest;
             if (repository.isEmpty()) continue;
             auto& group = images[repository];
-            group.name = repository.section('/', -1); group.source = repository;
+            group.name = repository.section('/', -1); group.source = repository; group.type = QStringLiteral("image");
+            group.severity = std::max(group.severity, severity);
             group.versions[image].insert(path);
             group.resources.insert(path, reference);
         }
@@ -65,8 +71,8 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
             : a.value("key").toString() < b.value("key").toString();
     };
     const auto publish = [&result, &byFrequency](const QMap<QString, Group>& groups, bool imageGroup) {
-        auto& items = imageGroup ? result.images : result.apiKinds;
-        auto& references = imageGroup ? result.imageResources : result.apiResources;
+        auto& items = imageGroup ? result.software : result.apiKinds;
+        auto& references = imageGroup ? result.softwareResources : result.apiResources;
         for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
             const auto& group = it.value();
             QVariantList versions, resources;
@@ -86,6 +92,7 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
             for (auto resource = group.resources.cbegin(); resource != group.resources.cend(); ++resource)
                 resources.append(resource.value());
             items.append(QVariantMap{{"key", it.key()}, {"name", group.name}, {"source", group.source},
+                {"type", group.type}, {"severity", group.severity},
                 {"count", group.resources.size()}, {"versions", versions}});
             references.insert(it.key(), resources);
         }
@@ -98,12 +105,13 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
         QVariantList resources;
         for (auto resource = group.resources.cbegin(); resource != group.resources.cend(); ++resource)
             resources.append(resource.value());
-        result.kubeletVersions.append(QVariantMap{{"key", it.key()}, {"name", group.name},
-            {"source", group.source}, {"count", resources.size()},
+        const auto key = QStringLiteral("kubelet@") + it.key();
+        result.software.append(QVariantMap{{"key", key}, {"name", group.name},
+            {"source", group.source}, {"type", group.type}, {"severity", group.severity}, {"count", resources.size()},
             {"versions", QVariantList{QVariantMap{{"version", it.key()}, {"count", resources.size()}}}}});
-        result.nodeResources.insert(it.key(), resources);
+        result.softwareResources.insert(key, resources);
     }
-    std::sort(result.kubeletVersions.begin(), result.kubeletVersions.end(), byFrequency);
+    std::sort(result.software.begin(), result.software.end(), byFrequency);
     QJsonObject references;
     const auto addReferences = [&references](const QString& name, const QMap<QString, QVariantList>& values) {
         QJsonObject group;
@@ -111,12 +119,11 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
             group.insert(it.key(), QJsonArray::fromVariantList(it.value()));
         references.insert(name, group);
     };
-    addReferences(QStringLiteral("images"), result.imageResources);
+    addReferences(QStringLiteral("software"), result.softwareResources);
     addReferences(QStringLiteral("apis"), result.apiResources);
-    addReferences(QStringLiteral("nodes"), result.nodeResources);
-    const QJsonObject content{{"images", QJsonArray::fromVariantList(result.images)},
+    const QJsonObject content{{"software", QJsonArray::fromVariantList(result.software)},
         {"apis", QJsonArray::fromVariantList(result.apiKinds)},
-        {"kubelets", QJsonArray::fromVariantList(result.kubeletVersions)}, {"references", references}};
+        {"references", references}};
     result.signature = QCryptographicHash::hash(QJsonDocument(content).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256);
     return result;
 }

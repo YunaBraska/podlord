@@ -250,12 +250,6 @@ void RadarIsland::setFocusedPath(const QString& path) {
     if (focusedPath_==path) return;
     focusedPath_=path; update(); emit focusedPathChanged();
 }
-void RadarIsland::setHighlightedPaths(const QStringList& paths) {
-    if (highlightedPaths_ == paths) return;
-    highlightedPaths_ = paths;
-    highlightedSet_ = QSet<QString>(paths.cbegin(), paths.cend());
-    update(); emit highlightedPathsChanged();
-}
 void RadarIsland::setSource(QAbstractItemModel* source) {
     if (source_==source) return;
     source_=source;
@@ -771,25 +765,17 @@ void RadarIsland::paint(QPainter* painter) {
     const auto now=tiles_.frameTime();
     const double side=5.5*zoom_;
     const QRectF box(-side/2,-side/2,side,side);
-    QVector<QRectF> technologyOutlines;
+    QVector<QRectF> selectionOutlines;
     painter->save();
     painter->setOpacity(1);
     for (const auto& entry:tiles_.entries()) {
         if (!entry.source.isValid()) continue;
-        const bool highlighted=entry.path==hoveredPath_ || entry.path==focusedPath_ || entry.path==inspectedPath_
-            || (hasActiveFocus() && entry.path==currentPath_);
+        const bool selected=entry.path==currentPath_;
+        const bool highlighted=entry.path==hoveredPath_ || entry.path==focusedPath_ || entry.path==inspectedPath_;
         const int linkedDepth = linkedDepths_.value(entry.path).toInt();
-        const bool technologyHighlight = highlightedSet_.contains(entry.path);
-        if (entry.animation==RadarTiles::Animation::None && !entry.glow && !highlighted && !technologyHighlight && linkedDepth == 0 && side<9) {
+        if (entry.animation==RadarTiles::Animation::None && !entry.glow && !selected && !highlighted && linkedDepth == 0 && side<9) {
             // Ordinary pixels need no per-resource painter state or transform.
             tile(entry.world,entry.color);
-            continue;
-        }
-        if (technologyHighlight && entry.animation==RadarTiles::Animation::None && !entry.glow && !highlighted
-            && linkedDepth == 0 && side < 9) {
-            tile(entry.world, entry.color);
-            const auto point = screen(entry.world);
-            technologyOutlines.append(QRectF(point-QPointF(side/2+3,side/2+3), QSizeF(side+6,side+6)));
             continue;
         }
         const auto elapsed=now-entry.started;
@@ -806,14 +792,15 @@ void RadarIsland::paint(QPainter* painter) {
         painter->translate(screen(entry.world)); painter->scale(scale,scale);
         if (entry.glow) { painter->setOpacity(opacity*.35); outline(box.adjusted(-1.5,-1.5,1.5,1.5),entry.color,2); }
         painter->setOpacity(opacity); painter->fillRect(box,entry.color);
-        if (highlighted) {
+        if (selected) {
+            painter->fillRect(box, QColor("#7DFFC3"));
+            selectionOutlines.append(QRectF(screen(entry.world)-QPointF(side/2+6,side/2+6), QSizeF(side+12,side+12)));
+        }
+        else if (highlighted) {
             auto color = QColor("#7DFFC3");
             color.setAlpha(205);
             painter->fillRect(box, color);
             outline(box,QColor("#7DFFC3"),1.2);
-        }
-        else if (technologyHighlight) {
-            outline(box.adjusted(-2.5,-2.5,2.5,2.5), QColor("#F4D783"), 1.5);
         }
         else if (linkedDepth > 0 && linkedDepth <= 6) {
             auto color = QColor("#72B8FF");
@@ -831,10 +818,12 @@ void RadarIsland::paint(QPainter* painter) {
         painter->restore();
     }
     painter->restore();
-    if (!technologyOutlines.isEmpty()) {
+    if (!selectionOutlines.isEmpty()) {
         painter->setBrush(Qt::NoBrush);
-        painter->setPen(QPen(QColor("#F4D783"), 1.5));
-        painter->drawRects(technologyOutlines.constData(), technologyOutlines.size());
+        painter->setPen(QPen(QColor("#7DFFC3"), 2));
+        painter->drawRects(selectionOutlines.constData(), selectionOutlines.size());
+        painter->setPen(QPen(QColor("#FFFFFF"), 1));
+        for (const auto& bounds : selectionOutlines) painter->drawRect(bounds.adjusted(-3,-3,3,3));
     }
     // Labels are a foreground annotation, never terrain or an input target.
     for (const auto& [label,index]:labels) {

@@ -246,12 +246,11 @@ class Workspace final : public QObject {
     Q_PROPERTY(int resourceCount READ resourceCount NOTIFY resourcePresentationChanged)
     Q_PROPERTY(int totalResourceCount READ totalResourceCount NOTIFY resourcePresentationChanged)
     Q_PROPERTY(QVariantMap healthSummary READ healthSummary NOTIFY resourcePresentationChanged)
-    Q_PROPERTY(QVariantList technologyImages READ technologyImages NOTIFY technologyInventoryChanged)
+    Q_PROPERTY(QVariantList technologySoftware READ technologySoftware NOTIFY technologyInventoryChanged)
     Q_PROPERTY(QVariantList technologyApis READ technologyApis NOTIFY technologyInventoryChanged)
-    Q_PROPERTY(QVariantList technologyKubeletVersions READ technologyKubeletVersions NOTIFY technologyInventoryChanged)
     Q_PROPERTY(bool authenticationNeedsReview READ authenticationNeedsReview NOTIFY changed)
-    Q_PROPERTY(QString technologyFocusLabel READ technologyFocusLabel NOTIFY technologyFocusChanged)
-    Q_PROPERTY(QStringList technologyFocusPaths READ technologyFocusPaths NOTIFY technologyFocusChanged)
+    Q_PROPERTY(QString mapFocusLabel READ mapFocusLabel NOTIFY mapFocusChanged)
+    Q_PROPERTY(QString mapFocusPath READ mapFocusPath NOTIFY mapFocusChanged)
     Q_PROPERTY(bool technologyReady READ technologyReady NOTIFY technologyInventoryChanged)
     Q_PROPERTY(QAbstractItemModel* dashboardTable READ dashboardTable CONSTANT)
     Q_PROPERTY(QString dashboardSummary READ dashboardSummary NOTIFY dashboardChanged)
@@ -584,18 +583,16 @@ public:
     QString dashboardSummary() const { return dashboardSummary_; }
     QVariantList pulseMetrics() const { return pulseMetrics_; }
     QVariantMap healthSummary() const { return client_.healthSummary(active_); }
-    QVariantList technologyImages() const { return technologyInventory_ ? technologyInventory_->images : QVariantList{}; }
+    QVariantList technologySoftware() const { return technologyInventory_ ? technologyInventory_->software : QVariantList{}; }
     QVariantList technologyApis() const { return technologyInventory_ ? technologyInventory_->apiKinds : QVariantList{}; }
-    QVariantList technologyKubeletVersions() const { return technologyInventory_ ? technologyInventory_->kubeletVersions : QVariantList{}; }
-    QString technologyFocusLabel() const { return technologyFocusSession_ == active_ ? technologyFocusLabel_ : QString{}; }
-    QStringList technologyFocusPaths() const;
-    Q_INVOKABLE bool showTechnologyOnMap(const QString& category, const QString& key, const QString& label);
-    Q_INVOKABLE bool clearTechnologyFocus();
+    QString mapFocusLabel() const { return mapFocusSession_ == active_ ? mapFocusLabel_ : QString{}; }
+    QString mapFocusPath() const { return mapFocusSession_ == active_ ? mapFocusPath_ : QString{}; }
+    Q_INVOKABLE bool showResourceOnMap(const QString& path);
+    Q_INVOKABLE bool clearMapFocus();
     bool technologyReady() const { return technologyReady_; }
     Q_INVOKABLE QVariantList technologyResources(const QString& category, const QString& key) const {
-        return !technologyInventory_ ? QVariantList{} : category == "images" ? technologyInventory_->imageResources.value(key)
-            : category == "apis" ? technologyInventory_->apiResources.value(key)
-            : category == "kubelet" ? technologyInventory_->nodeResources.value(key) : QVariantList{};
+        return !technologyInventory_ ? QVariantList{} : category == "software" ? technologyInventory_->softwareResources.value(key)
+            : category == "apis" ? technologyInventory_->apiResources.value(key) : QVariantList{};
     }
     QVariantMap radarView() const { return currentNavigation().radarView; }
     bool mapOverview() const;
@@ -845,7 +842,7 @@ signals:
     void mapContextsChanged();
     void resourcePresentationChanged();
     void technologyInventoryChanged();
-    void technologyFocusChanged();
+    void mapFocusChanged();
     void incidentAiChanged();
     void fieldFiltersChanged();
     void filterPresetsChanged();
@@ -1009,7 +1006,7 @@ private:
     std::shared_ptr<const TechnologyInventory> technologyInventory_;
     QString technologySession_;
     bool technologyReady_ = false;
-    QString technologyFocusSession_, technologyFocusLabel_, technologyFocusCategory_, technologyFocusKey_;
+    QString mapFocusSession_, mapFocusLabel_, mapFocusPath_;
     void prepareSnapshot();
     ResourceFilter table_;
     ResourceDisplayModel visibleTable_{&table_};

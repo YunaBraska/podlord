@@ -5,10 +5,10 @@
 #include <QVariantList>
 
 namespace podlord {
-/** Observed image and Kubernetes API usage for one completed resource snapshot. */
+/** Observed software and Kubernetes API usage for one completed resource snapshot. */
 struct TechnologyInventory final {
-    QVariantList images, apiKinds, kubeletVersions;
-    QMap<QString, QVariantList> imageResources, apiResources, nodeResources;
+    QVariantList software, apiKinds;
+    QMap<QString, QVariantList> softwareResources, apiResources;
     QByteArray signature;
 };
 

@@ -6,22 +6,35 @@ import Podlord.Graphics 1.0
 Pane {
     id: radar
     objectName: "technologyRadar"
-    property string category: "images"
+    property string category: "software"
     property string searchText: ""
     property bool searchOpen: false
     property string selectedKey: ""
-    property string selectedCategory: "images"
+    property string selectedCategory: "software"
     property string observedSignature: ""
     property string observedSession: ""
     property bool hasObservedInventory: false
     property double lastPulseAt: 0
     signal searchClosed()
-    readonly property var items: category === "images" ? workspace.technologyImages : workspace.technologyApis
+    readonly property var items: category === "software" ? workspace.technologySoftware : workspace.technologyApis
     readonly property var matches: searchText === "" ? items : items.filter(item => (item.name + " " + item.source + " "
         + item.versions.map(version => version.version + " " + version.image).join(" ")).toLocaleLowerCase().includes(searchText.toLocaleLowerCase()))
-    readonly property var selected: (selectedCategory === "kubelet" ? workspace.technologyKubeletVersions
-        : selectedCategory === "images" ? workspace.technologyImages : workspace.technologyApis)
+    readonly property var selected: (selectedCategory === "software" ? workspace.technologySoftware : workspace.technologyApis)
         .find(item => item.key === selectedKey) || ({})
+    function identityColor(item) {
+        return workspace.resourceIdentityColor(item.type === "image" ? item.key
+            : item.type === "kubelet" ? "Node" : item.name)
+    }
+    function itemBorderColor(item) {
+        return item.severity > 1 ? workspace.appearanceColors.danger
+            : item.severity > 0 ? workspace.appearanceColors.warning
+            : identityColor(item)
+    }
+    function referenceColor(reference) {
+        return reference.severity > 1 ? workspace.appearanceColors.danger
+            : reference.severity > 0 ? workspace.appearanceColors.warning
+            : workspace.resourceIdentityColor(reference.kind)
+    }
     function titleFor(item) {
         const variants = item.versions || []
         const tagged = variants.filter(value => value.version && !value.version.startsWith("sha256:"))
@@ -112,25 +125,6 @@ Pane {
                     color: workspace.appearanceColors.text
                     wrapMode: TextEdit.NoWrap
                 }
-                Row {
-                    id: kubeletVersions
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: zoomControls.height + 12
-                    z: 10
-                    spacing: 4
-                    visible: radar.category === "images"
-                    Repeater {
-                        model: workspace.technologyKubeletVersions
-                        delegate: FlatButton {
-                            required property int index
-                            required property var modelData
-                            objectName: index === 0 ? "technologyKubelet" : "technologyKubelet_" + index
-                            text: radar.titleFor(modelData)
-                            Accessible.name: text + ", " + workspace.uiText["tech.nodes"]
-                            onClicked: radar.openItem(modelData, "kubelet")
-                        }
-                    }
-                }
                 RadarWater {
                     anchors.fill: parent
                     z: -1
@@ -192,7 +186,7 @@ Pane {
                                 ? radar.matches[index === 0 ? radar.matches.length - 1
                                     : index === 1 ? Math.floor((radar.matches.length - 1) / 2) : 0] : ({})
                             readonly property color ringColor: item.key
-                                ? workspace.resourceIdentityColor(radar.category === "images" ? item.key : item.name)
+                                ? radar.identityColor(item)
                                 : workspace.appearanceColors.border
                             width: plot.diameter * [0.86, 0.62, 0.36][index]
                             height: width
@@ -230,9 +224,10 @@ Pane {
                             id: marker
                             required property int index
                             required property var modelData
-                            readonly property string resourceKind: radar.category === "images" ? "Pod" : modelData.name
-                            readonly property color resourceColor: workspace.resourceIdentityColor(
-                                radar.category === "images" ? modelData.key : resourceKind)
+                            readonly property string resourceKind: modelData.type === "image" ? "Pod"
+                                : modelData.type === "kubelet" ? "Node" : modelData.name
+                            readonly property color resourceColor: radar.identityColor(modelData)
+                            readonly property color severityColor: radar.itemBorderColor(modelData)
                             readonly property real angle: -Math.PI / 2 + index * 2.399963229728653
                             readonly property real frequency: radar.matches.length === 1 ? 1 : plot.most === plot.least ? 0
                                 : (Math.log(modelData.count) - Math.log(plot.least)) / (Math.log(plot.most) - Math.log(plot.least))
@@ -249,8 +244,8 @@ Pane {
                                 radius: 4 * chartViewport.zoom
                                 color: marker.down || marker.selected
                                     ? workspace.appearanceColors.selection : workspace.appearanceColors.raised
-                                border.width: marker.activeFocus ? 2 : 1
-                                border.color: marker.resourceColor
+                                border.width: marker.activeFocus || marker.modelData.severity > 0 ? 2 : 1
+                                border.color: marker.severityColor
                             }
                             contentItem: KindGlyph {
                                 kind: marker.resourceKind
@@ -321,15 +316,15 @@ Pane {
                         SelectableText {
                             objectName: "technologyCount"
                             Layout.fillWidth: true
-                            text: radar.items.length + " " + (radar.category === "images" ? workspace.uiText["tech.images"] : workspace.uiText["tech.apiKinds"])
+                            text: radar.items.length + " " + (radar.category === "software" ? workspace.uiText["tech.software"] : workspace.uiText["tech.apiKinds"])
                             color: workspace.appearanceColors.muted
                             wrapMode: TextEdit.NoWrap
                         }
                         FlatButton {
-                            objectName: "technologyImages"
-                            text: workspace.uiText["tech.images"]
-                            checkable: true; checked: radar.category === "images"
-                            onClicked: radar.category = "images"
+                            objectName: "technologySoftware"
+                            text: workspace.uiText["tech.software"]
+                            checkable: true; checked: radar.category === "software"
+                            onClicked: radar.category = "software"
                         }
                         FlatButton {
                             objectName: "technologyApis"
@@ -365,9 +360,9 @@ Pane {
                         spacing: 8
                         KindGlyph {
                             Layout.preferredWidth: 20; Layout.preferredHeight: 20
-                            kind: radar.category === "images" ? "Pod" : modelData.name
+                            kind: modelData.type === "image" ? "Pod" : modelData.type === "kubelet" ? "Node" : modelData.name
                             fill: workspace.appearanceColors.inset
-                            stroke: workspace.resourceIdentityColor(radar.category === "images" ? modelData.key : kind)
+                            stroke: radar.identityColor(modelData)
                             Accessible.ignored: true
                         }
                         ColumnLayout {
@@ -379,7 +374,7 @@ Pane {
                                 wrapMode: TextEdit.NoWrap
                                 horizontalAlignment: Text.AlignLeft
                                 clip: true
-                                color: workspace.resourceIdentityColor(radar.category === "images" ? modelData.key : modelData.name)
+                                color: radar.identityColor(modelData)
                                 TapHandler { onTapped: radar.openItem(modelData) }
                             }
                             SelectableText {
@@ -420,7 +415,9 @@ Pane {
         modal: true
         anchors.centerIn: parent
         width: Math.min(parent.width - 24, 720)
-        height: Math.min(parent.height - 24, 620)
+        height: Math.min(parent.height - 24, Math.max(270, 180
+            + Math.min(130, (radar.selected.versions || []).length * 22)
+            + Math.min(350, (radar.selected.count || 0) * 44)))
         padding: 14
         title: radar.selected.key ? radar.titleFor(radar.selected) : workspace.uiText["tech.title"]
         background: Rectangle {
@@ -436,12 +433,12 @@ Pane {
             spacing: 8
             SelectableText { Layout.fillWidth: true; text: radar.selected.source || ""; color: workspace.appearanceColors.muted; wrapMode: TextEdit.NoWrap; clip: true }
             SelectableText {
-                text: (radar.selected.count || 0) + " " + (radar.selectedCategory === "images" ? workspace.uiText["tech.pods"]
-                    : radar.selectedCategory === "apis" ? workspace.uiText["tech.resources"] : workspace.uiText["tech.nodes"])
+                text: (radar.selected.count || 0) + " " + (radar.selected.type === "image" ? workspace.uiText["tech.pods"]
+                    : radar.selected.type === "kubelet" ? workspace.uiText["tech.nodes"] : workspace.uiText["tech.resources"])
                 color: workspace.appearanceColors.accent
                 wrapMode: TextEdit.NoWrap
             }
-            Label { text: radar.selectedCategory === "images" ? workspace.uiText["tech.tags"] : radar.selectedCategory === "apis" ? workspace.uiText["tech.apiVersions"] : workspace.uiText["tech.kubeletVersions"]; font.bold: true; color: workspace.appearanceColors.text }
+            Label { text: radar.selected.type === "image" ? workspace.uiText["tech.tags"] : radar.selected.type === "kubelet" ? workspace.uiText["tech.kubeletVersions"] : workspace.uiText["tech.apiVersions"]; font.bold: true; color: workspace.appearanceColors.text }
             ListView {
                 objectName: "technologyVersions"
                 Layout.fillWidth: true; Layout.preferredHeight: Math.min(130, Math.max(36, contentHeight))
@@ -465,7 +462,7 @@ Pane {
                 objectName: "technologyResources"
                 Layout.fillWidth: true; Layout.fillHeight: true
                 clip: true
-                model: detail.visible ? workspace.technologyResources(radar.selectedCategory, radar.selectedKey) : []
+                model: detail.visible && radar.selected.key ? workspace.technologyResources(radar.selectedCategory, radar.selectedKey) : []
                 reuseItems: true
                 ScrollBar.vertical: ScrollBar {}
                 delegate: FlatButton {
@@ -477,33 +474,38 @@ Pane {
                     text: modelData.kind + "  " + (modelData.namespace ? modelData.namespace + "/" : "") + modelData.name
                     function inspect() { workspace.inspectPath(modelData.path); detail.close() }
                     onClicked: inspect()
+                    background: Rectangle {
+                        color: referenceButton.down || referenceButton.hovered ? workspace.appearanceColors.raised : "transparent"
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: workspace.appearanceColors.border }
+                    }
                     contentItem: RowLayout {
                         spacing: 8
                         KindGlyph {
                             Layout.preferredWidth: 18; Layout.preferredHeight: 18
                             kind: modelData.kind
                             fill: workspace.appearanceColors.inset
-                            stroke: workspace.resourceIdentityColor(kind)
+                            stroke: radar.referenceColor(modelData)
                             Accessible.ignored: true
                         }
                         SelectableText {
                             objectName: "technologyResourceText_" + index
                             Layout.fillWidth: true
                             text: modelData.kind + "  " + (modelData.namespace ? modelData.namespace + "/" : "") + modelData.name
-                            color: workspace.resourceIdentityColor(modelData.kind)
+                            color: radar.referenceColor(modelData)
                             wrapMode: TextEdit.NoWrap
                             clip: true
                             TapHandler { onTapped: referenceButton.inspect() }
                         }
+                        IconButton {
+                            objectName: "technologyResourceMap_" + index
+                            Layout.alignment: Qt.AlignRight
+                            glyph: "Cluster"
+                            glyphColor: radar.referenceColor(modelData)
+                            text: workspace.uiText["tech.showOnMap"]
+                            onClicked: if (workspace.showResourceOnMap(modelData.path)) detail.close()
+                        }
                     }
                 }
-            }
-            FlatButton {
-                objectName: "technologyShowMap"
-                Layout.alignment: Qt.AlignRight
-                text: workspace.uiText["tech.showOnMap"]
-                enabled: !!radar.selected.key
-                onClicked: if (workspace.showTechnologyOnMap(radar.selectedCategory, radar.selectedKey, radar.titleFor(radar.selected))) detail.close()
             }
         }
     }

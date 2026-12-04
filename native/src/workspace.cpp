@@ -1391,7 +1391,7 @@ bool Workspace::publish() {
         technologySession_ = active_; technologyReady_ = technologyReady;
         if (!sameInventory || sessionChangedForTechnology) technologyInventory_ = technology;
         emit technologyInventoryChanged();
-        if (sessionChangedForTechnology || technologyFocusSession_ == active_) emit technologyFocusChanged();
+        if (sessionChangedForTechnology) emit mapFocusChanged();
     }
     if (!matching && snapshot.size() >= 256) {
         if (sessionChanged) {
@@ -2259,36 +2259,23 @@ bool Workspace::setWorkspacePage(const QString& page) {
         && !active_.isEmpty() && !client_.connection(active_)) return resolve(active_);
     return true;
 }
-bool Workspace::showTechnologyOnMap(const QString& category, const QString& key, const QString& label) {
-    if (active_.isEmpty() || label.isEmpty()) return false;
-    const auto references = technologyResources(category, key);
-    if (references.isEmpty()) return false;
-    QStringList paths;
-    for (const auto& reference : references) {
-        const auto path = reference.toMap().value("path").toString();
-        if (!path.isEmpty()) paths.append(path);
-    }
-    if (paths.isEmpty()) return false;
-    technologyFocusSession_ = active_;
-    technologyFocusLabel_ = label;
-    technologyFocusCategory_ = category;
-    technologyFocusKey_ = key;
-    emit technologyFocusChanged();
+bool Workspace::showResourceOnMap(const QString& path) {
+    if (active_.isEmpty() || !client_.containsResource(active_, path)) return false;
+    const auto row = client_.resource(active_, path);
+    if (alertResourceIndex(path) < 0 && (!resetResourceFilters() || alertResourceIndex(path) < 0)) return false;
+    if (!inspectResource(path)) return false;
+    mapFocusSession_ = active_;
+    mapFocusPath_ = path;
+    mapFocusLabel_ = row["kind"].toString() + " "
+        + (row["namespace"].toString().isEmpty() ? QString{} : row["namespace"].toString() + '/')
+        + row["name"].toString();
+    emit mapFocusChanged();
     return setWorkspacePage("map");
 }
-QStringList Workspace::technologyFocusPaths() const {
-    if (technologyFocusSession_ != active_) return {};
-    QStringList paths;
-    for (const auto& reference : technologyResources(technologyFocusCategory_, technologyFocusKey_)) {
-        const auto path = reference.toMap().value("path").toString();
-        if (!path.isEmpty()) paths.append(path);
-    }
-    return paths;
-}
-bool Workspace::clearTechnologyFocus() {
-    if (technologyFocusSession_ != active_) return false;
-    technologyFocusSession_.clear(); technologyFocusLabel_.clear(); technologyFocusCategory_.clear(); technologyFocusKey_.clear();
-    emit technologyFocusChanged(); return true;
+bool Workspace::clearMapFocus() {
+    if (mapFocusSession_ != active_) return false;
+    mapFocusSession_.clear(); mapFocusLabel_.clear(); mapFocusPath_.clear();
+    emit mapFocusChanged(); return true;
 }
 bool Workspace::rememberRadarView(const QVariantMap& view) {
     if (active_.isEmpty() || !RadarIsland::validPose(view)) return false;
