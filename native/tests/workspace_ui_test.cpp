@@ -254,7 +254,12 @@ public:
                                 : (second ? "registry.example:5000/team/worker:v3" : "registry.example:5000/team/worker:v2");
                             QJsonArray containers{QJsonObject{{"name", "worker"}, {"image", image}}};
                             if (!second && scenario == "technology_radar") containers.append(QJsonObject{{"name", "sidecar"}, {"image", "redis@sha256:abc"}});
-                            observed["spec"] = QJsonObject{{"containers", containers}};
+                            auto spec = QJsonObject{{"containers", containers}};
+                            if (!second && scenario == "technology_radar") {
+                                spec["initContainers"] = QJsonArray{QJsonObject{{"name", "init"}, {"image", "busybox:1.36"}}};
+                                spec["ephemeralContainers"] = QJsonArray{QJsonObject{{"name", "debugger"}, {"image", "registry.example/tools/debug:v1"}}};
+                            }
+                            observed["spec"] = spec;
                             document["items"] = QJsonArray{observed};
                         }
                         if (scenario.startsWith("shell_source_rebind") && authorization == "Bearer replacement-token")
@@ -1963,12 +1968,16 @@ bool execute(const QString& requestedScenario) {
         if (workspace.totalResourceCount() > 0 && !click(window,item(window,"resourcesWorkspaceButton"))) return false;
     }
     if (scenario == "technology_radar") {
-        if (!waitFor([&] { return workspace.technologyReady() && workspace.technologyImages().size() == 2; }, 15000)
+        if (!waitFor([&] { return workspace.technologyReady() && workspace.technologyImages().size() == 4; }, 15000)
             || !click(window, item(window, "technologyWorkspaceButton"))
             || !waitFor([&] { auto* chart = item(window, "technologyChart");
                 return workspace.workspacePage() == "technology" && chart && chart->isVisible() && item(window, "technologyMarker_0"); })) return false;
         const auto first = workspace.technologyImages().first().toMap();
-        if (first.value("name") != "worker" || first.value("count") != 2
+        const auto images = workspace.technologyImages();
+        const auto hasOne = [&images](const QString& name) { return std::any_of(images.cbegin(), images.cend(), [&name](const QVariant& value) {
+            const auto image = value.toMap(); return image.value("name") == name && image.value("count") == 1;
+        }); };
+        if (first.value("name") != "worker" || first.value("count") != 2 || !hasOne("busybox") || !hasOne("debug")
             || first.value("versions").toList().size() != 2 || !saveShellFrame(window, scenario)) return false;
         if (!click(window, item(window, "technologyMarker_0"))
             || !waitFor([&] { auto* dialog = window->findChild<QObject*>("technologyDetail");

@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
         for (int index = 0; index < 20000; ++index)
             rows.append(QJsonObject{{"apiVersion", "v1"}, {"kind", "Pod"},
                 {"path", QString("/pods/%1").arg(index)}, {"name", QString("pod-%1").arg(index)},
-                {"namespace", "team"}, {"image", index % 2 ? "registry.example/worker:v2" : "registry.example/worker:v1"}});
+                {"namespace", "team"}, {"podImages", QJsonArray{index % 2 ? "registry.example/worker:v2" : "registry.example/worker:v1"}}});
         QElapsedTimer clock; clock.start();
         const auto inventory = podlord::technologyInventory(rows);
         std::fprintf(stdout, "Technology projection for 20,000 Pods: %lld ms\n", static_cast<long long>(clock.elapsed()));
@@ -24,9 +24,11 @@ int main(int argc, char** argv) {
     }
     const QJsonArray rows{
         QJsonObject{{"apiVersion", "v1"}, {"kind", "Pod"}, {"name", "one"}, {"namespace", "team"}, {"path", "/pods/one"},
-            {"image", "registry.example:5000/team/worker:v2, registry.example:5000/team/worker:v2, redis@sha256:abc"}},
+            {"image", "registry.example:5000/team/worker:v2, redis@sha256:abc"},
+            {"podImages", QJsonArray{"registry.example:5000/team/worker:v2", "registry.example:5000/team/worker:v2",
+                "redis@sha256:abc", "busybox:1.36"}}},
         QJsonObject{{"apiVersion", "v1"}, {"kind", "Pod"}, {"name", "two"}, {"namespace", "team"}, {"path", "/pods/two"},
-            {"image", "registry.example:5000/team/worker:v3"}},
+            {"podImages", QJsonArray{"registry.example:5000/team/worker:v3"}}},
         QJsonObject{{"apiVersion", "apps/v1"}, {"kind", "Deployment"}, {"name", "worker"}, {"namespace", "team"},
             {"path", "/deployments/worker"}, {"image", "registry.example:5000/team/worker:v3"}},
         QJsonObject{{"apiVersion", "v1"}, {"kind", "ConfigMap"}, {"name", "settings"}, {"path", "/configmaps/settings"},
@@ -34,7 +36,7 @@ int main(int argc, char** argv) {
         QJsonObject{{"apiVersion", "example.io/v1beta1"}, {"kind", "Widget"}, {"name", "alpha"}, {"path", "/widgets/alpha"}}
     };
     const auto inventory = podlord::technologyInventory(rows);
-    CHECK(inventory.images.size() == 2);
+    CHECK(inventory.images.size() == 3);
     const auto worker = inventory.images.first().toMap();
     CHECK(worker.value("name") == "worker" && worker.value("source") == "registry.example:5000/team/worker");
     CHECK(worker.value("count") == 2 && worker.value("versions").toList().size() == 2);

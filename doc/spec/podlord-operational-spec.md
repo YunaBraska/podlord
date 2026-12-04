@@ -47,8 +47,9 @@ not the full-cache terrain. Real Namespace resources stay selectable.
 ### Tech Radar from observed resources
 
 Tech Radar uses the selected context's cached resource snapshot. It adds no
-Kubernetes requests. Image frequency is the number of distinct observed Pods
-using an image repository. Multiple containers with the same image in one Pod
+Kubernetes requests. Pod image declarations include regular, init and ephemeral
+containers. Image frequency is the number of distinct observed Pods using an
+image repository. Multiple containers with the same image in one Pod
 count once. Controller templates do not add another running use. The full
 repository identifies an image, so equal short names from different registries
 stay separate. Tags and digests are shown as observed. They do not prove the

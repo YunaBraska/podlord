@@ -29,8 +29,8 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
         }
         if (kind != "Pod") continue;
         QSet<QString> podImages;
-        for (const auto& candidate : row.value("image").toString().split(',', Qt::SkipEmptyParts)) {
-            const auto image = candidate.trimmed();
+        for (const auto& candidate : row.value("podImages").toArray()) {
+            const auto image = candidate.toString().trimmed();
             if (image.isEmpty() || podImages.contains(image)) continue;
             podImages.insert(image);
             const auto digest = image.indexOf('@');
