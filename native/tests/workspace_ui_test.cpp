@@ -2088,6 +2088,11 @@ bool execute(const QString& requestedScenario) {
         if (!complete) qWarning() << "Technology chart capped" << (item(window, "technologyMarker_46") != nullptr)
             << item(window, "technologyList")->property("count");
         auto* viewport = item(window, "technologyViewport");
+        auto* crowdedLabel = item(window, "technologyMarkerLabel_46");
+        if (!crowdedLabel || crowdedLabel->isVisible()) {
+            qWarning() << "Crowded chart labels should wait for hover or focus";
+            return false;
+        }
         if (!complete || !viewport || !click(window, item(window, "technologyZoomIn"))
             || !click(window, item(window, "technologyZoomIn"))) return false;
         return viewport->property("contentWidth").toReal() > viewport->width()

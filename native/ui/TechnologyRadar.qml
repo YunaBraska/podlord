@@ -198,11 +198,14 @@ Pane {
                                 color: workspace.appearanceColors.text
                             }
                             Label {
+                                objectName: "technologyMarkerLabel_" + marker.index
                                 anchors.verticalCenter: parent.verticalCenter
                                 x: Math.cos(marker.angle) >= 0 ? parent.width + 5 : -width - 5
                                 width: 140
                                 horizontalAlignment: Math.cos(marker.angle) >= 0 ? Text.AlignLeft : Text.AlignRight
                                 elide: Text.ElideRight
+                                visible: radar.matches.length <= 8 || marker.hovered || marker.activeFocus
+                                    || radar.selectedKey === marker.modelData.key
                                 text: radar.titleFor(marker.modelData)
                                 color: workspace.appearanceColors.text
                                 font.pixelSize: workspace.textSizes.caption
