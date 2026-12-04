@@ -234,8 +234,8 @@ ColumnLayout {
     }
     ResourceFindFilter { id: findMatches; sourceModel: grid.findOpen && grid.visible ? grid.tableModel : null }
     Connections {
-        target: grid.visible ? grid.tableModel : null
-        // Moving a column initializes Qt's row map. Clear it before row membership changes are rendered.
+        target: grid.tableModel
+        // Clear Qt's row map even while this view is hidden. Cached rows can change before it reopens.
         function onRowsInserted() { table.clearRowReordering() }
         function onRowsRemoved() { table.clearRowReordering() }
         function onModelReset() { table.clearRowReordering() }

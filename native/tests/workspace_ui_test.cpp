@@ -844,7 +844,7 @@ bool execute(const QString& requestedScenario) {
     const bool twoContexts = scenario == "session_tabs_controls" || scenario == "context_alias_tab_menu" || scenario == "context_chooser_tabs" || (scenario.startsWith("map_") && scenario!="map_source_enter") || scenario == "shell_map_session" || scenario == "view_restore_scope" || scenario == "quick_open_open_context" || scenario == "table_cluster_switch" || scenario == "technology_context_switch" || scenario == "initial_load_navigation" || scenario.startsWith("shell_health_tab_switch") || scenario == "radar_session" || scenario == "radar_island_session" || scenario == "inactive_sync" || scenario == "inspector_secret_session" || scenario.startsWith("inspector_edit_session_") || scenario.startsWith("inspector_edit_open_context_") || scenario.startsWith("inspector_edit_map_history_");
     QTemporaryDir temporary;
     if (!temporary.isValid()) return false;
-    KubernetesBoundary server(scenario == "shell_metric_zero" ? "radar_quick_info" : scenario == "radar_context_identity" ? "radar_initial_population" : scenario == "shell_search_events" || scenario=="columns_isolation" || scenario=="shell_sidebar" || scenario.startsWith("view_restore_event_") ? "filter_event_message" : scenario == "query_event" ? "find_event" : scenario);
+    KubernetesBoundary server(scenario == "shell_metric_zero" ? "radar_quick_info" : scenario == "radar_context_identity" ? "radar_initial_population" : scenario == "technology_hidden_table_refresh" ? "radar_loading_incremental" : scenario == "shell_search_events" || scenario=="columns_isolation" || scenario=="shell_sidebar" || scenario.startsWith("view_restore_event_") ? "filter_event_message" : scenario == "query_event" ? "find_event" : scenario);
     if (!server.listen(QHostAddress::LocalHost, 0)) return false;
     const auto source = temporary.filePath("source.config");
     QFile file(source);
@@ -2022,7 +2022,7 @@ bool execute(const QString& requestedScenario) {
                 && workspace.technologyFocusPaths().size() == 2 && item(window, "technologyMapFocus")->isVisible(); })) return false;
         if (map->property("highlightedPaths").toStringList().size() != 2
             || !waitFor([&] { return map->property("viewPose").toMap().value("zoom").toDouble() >= 2.5; })
-            || !workspace.technologyFocusLabel().contains("worker (2)")
+            || !workspace.technologyFocusLabel().contains("worker v2, v3 (2)")
             || !saveShellFrame(window, "technology-map-focus")) return false;
         return workspace.clearTechnologyFocus() && workspace.technologyFocusPaths().isEmpty();
     }
@@ -2030,7 +2030,9 @@ bool execute(const QString& requestedScenario) {
         if (!waitFor([&] { return workspace.technologyReady() && workspace.technologyImages().size() == 4; }, 15000)
             || !click(window, item(window, "technologyWorkspaceButton"))
             || !waitFor([&] { auto* chart = item(window, "technologyChart");
-                return workspace.workspacePage() == "technology" && chart && chart->isVisible() && item(window, "technologyMarker_0"); })) return false;
+                return workspace.workspacePage() == "technology" && chart && chart->isVisible()
+                    && item(window, "technologyRing_0") && item(window, "technologyRing_1")
+                    && item(window, "technologyRing_2") && item(window, "technologyMarker_0"); })) return false;
         const auto first = workspace.technologyImages().first().toMap();
         const auto images = workspace.technologyImages();
         const auto hasOne = [&images](const QString& name) { return std::any_of(images.cbegin(), images.cend(), [&name](const QVariant& value) {
@@ -2038,7 +2040,7 @@ bool execute(const QString& requestedScenario) {
         }); };
         if (first.value("name") != "worker" || first.value("count") != 2 || !hasOne("busybox") || !hasOne("debug")
             || first.value("versions").toList().size() != 2 || !saveShellFrame(window, scenario)) return false;
-        if (!item(window, "technologyRow_0")->property("text").toString().contains("(2)")) return false;
+        if (!item(window, "technologyRow_0")->property("text").toString().contains("worker v2, v3 (2)")) return false;
         if (!click(window, item(window, "technologyMarker_0"))
             || !waitFor([&] { auto* dialog = window->findChild<QObject*>("technologyDetail");
                 return dialog && dialog->property("visible").toBool() && item(window, "technologyResources"); })) return false;
@@ -2052,11 +2054,15 @@ bool execute(const QString& requestedScenario) {
                     && marker && marker->property("modelData").toMap().value("name") == "redis"; })) return false;
         if (!click(window, item(window, "technologyApis"))
             || !waitFor([&] { return !workspace.technologyApis().isEmpty() && item(window, "technologyCount")->property("text").toString().contains("API"); })) return false;
-        if (!click(window, item(window, "technologyKubelet"))
-            || !waitFor([&] { return workspace.technologyKubeletVersions().size() == 1
-                && item(window, "technologyRow_0")->property("text").toString().contains("Kubelet v1.32.4 (1)"); })) {
+        if (!click(window, item(window, "technologyImages"))
+            || !click(window, item(window, "technologyKubelet"))
+            || !waitFor([&] { auto* dialog = window->findChild<QObject*>("technologyDetail");
+                return workspace.technologyKubeletVersions().size() == 1 && dialog
+                    && dialog->property("visible").toBool()
+                    && dialog->property("title").toString().contains("Kubelet v1.32.4 (1)"); })
+            || !click(window, item(window, "technologyDetailClose"))) {
             qWarning() << "Kubelet technology unavailable" << workspace.technologyKubeletVersions()
-                << (item(window, "technologyRow_0") ? item(window, "technologyRow_0")->property("text") : QVariant{});
+                << (item(window, "technologyDetail") ? item(window, "technologyDetail")->property("title") : QVariant{});
             return false;
         }
         window->resize(480, 720);
@@ -2089,8 +2095,10 @@ bool execute(const QString& requestedScenario) {
             << item(window, "technologyList")->property("count");
         auto* viewport = item(window, "technologyViewport");
         auto* crowdedLabel = item(window, "technologyMarkerLabel_46");
-        if (!crowdedLabel || crowdedLabel->isVisible()) {
-            qWarning() << "Crowded chart labels should wait for hover or focus";
+        if (!crowdedLabel || !crowdedLabel->isVisible()
+            || !crowdedLabel->property("text").toString().contains(" v1 (1)")) {
+            qWarning() << "All technology titles and versions must stay visible" << crowdedLabel
+                << (crowdedLabel ? crowdedLabel->property("text") : QVariant{});
             return false;
         }
         if (!complete || !viewport || !click(window, item(window, "technologyZoomIn"))
@@ -2102,7 +2110,8 @@ bool execute(const QString& requestedScenario) {
         if (!waitFor([&] { return workspace.technologyReady(); }, 15000)
             || !click(window, item(window, "technologyWorkspaceButton"))
             || !waitFor([&] { auto* empty = item(window, "technologyEmpty"); return empty && empty->isVisible(); })) return false;
-        return workspace.technologyImages().isEmpty() && !workspace.technologyApis().isEmpty()
+        return workspace.technologyImages().isEmpty() && !item(window, "technologyRing_0")
+            && !workspace.technologyApis().isEmpty()
             && click(window, item(window, "technologyApis")) && item(window, "technologyList")->property("count").toInt() > 0;
     }
     if (scenario == "technology_context_switch") {
@@ -3592,7 +3601,14 @@ bool execute(const QString& requestedScenario) {
         }
         return true;
     }
-    const int expectedRows = scenario == "radar_loading_20k" ? 20000 : scenario == "radar_loading_large" ? 5001 : scenario == "radar_loading_incremental" ? 5000 : scenario == "radar_loading_responsive" ? 1905 : scenario.startsWith("radar_water_") ? 4 : scenario.startsWith("workload_") ? 1 : scenario == "radar_many" || (scenario == "radar_navigation_repeat" || scenario == "radar_navigation_water") || scenario == "radar_initial_population" || scenario == "radar_context_identity" || scenario == "radar_reopen_position" || scenario.startsWith("radar_pooled_") || scenario.startsWith("radar_accessibility_") || scenario == "columns_pin_all" ? 1001 : scenario == "inspector_related_workspace" || scenario.startsWith("inspector_related_event_") || scenario.startsWith("inspector_related_table_events_") || scenario == "inspector_related_table_links_messages" || scenario.startsWith("filter_event_") || scenario.startsWith("view_restore_event_") || scenario=="columns_isolation" || scenario=="shell_sidebar" || scenario == "inspector_related_alias_distinct" || scenario == "inspector_related_alias_reuse" ? 5 : scenario.startsWith("table_") || scenario == "inspector_custom_secret" || scenario.startsWith("inspector_related_") ? 4 : 3;
+    const int expectedRows = scenario == "radar_loading_20k" ? 20000 : scenario == "radar_loading_large" ? 5001 : scenario == "radar_loading_incremental" || scenario == "technology_hidden_table_refresh" ? 5000 : scenario == "radar_loading_responsive" ? 1905 : scenario.startsWith("radar_water_") ? 4 : scenario.startsWith("workload_") ? 1 : scenario == "radar_many" || (scenario == "radar_navigation_repeat" || scenario == "radar_navigation_water") || scenario == "radar_initial_population" || scenario == "radar_context_identity" || scenario == "radar_reopen_position" || scenario.startsWith("radar_pooled_") || scenario.startsWith("radar_accessibility_") || scenario == "columns_pin_all" ? 1001 : scenario == "inspector_related_workspace" || scenario.startsWith("inspector_related_event_") || scenario.startsWith("inspector_related_table_events_") || scenario == "inspector_related_table_links_messages" || scenario.startsWith("filter_event_") || scenario.startsWith("view_restore_event_") || scenario=="columns_isolation" || scenario=="shell_sidebar" || scenario == "inspector_related_alias_distinct" || scenario == "inspector_related_alias_reuse" ? 5 : scenario.startsWith("table_") || scenario == "inspector_custom_secret" || scenario.startsWith("inspector_related_") ? 4 : 3;
+    if (scenario == "technology_hidden_table_refresh") {
+        if (!workspace.setWorkspacePage("resources") || !waitFor([&] {
+                auto* table = item(window, "resourceTable");
+                return table && table->property("rows").toInt() > 0;
+            })) return false;
+        if (!workspace.setWorkspacePage("technology")) return false;
+    }
     if (scenario.startsWith("workload_") && !workspace.setWorkspacePage("resources")) return false;
     if (!waitFor([&] { return workspace.table()->rowCount() == expectedRows
         && (workspace.workspacePage() != "resources" || item(window, "resourceTable")->property("rows").toInt() == std::min(expectedRows, podlord::ResourceDisplayModel::PageSize))
@@ -3603,6 +3619,15 @@ bool execute(const QString& requestedScenario) {
             qPrintable(text(window, "errorMessage")), qPrintable(text(window, "syncProblemMessage")), qPrintable(workspace.workspacePage()), workspace.totalResourceCount(),
             workspace.resourceCount(), workspace.table()->rowCount(), item(window, "resourceTable")->property("rows").toInt(), workspace.loading(),
             static_cast<long long>(server.requests.size())); return false;
+    }
+    if (scenario == "technology_hidden_table_refresh") {
+        for (int repeat = 0; repeat < 8; ++repeat) {
+            if (!workspace.setWorkspacePage("resources") || !waitFor([&] {
+                    auto* table = item(window, "resourceTable");
+                    return table && table->property("rows").toInt() == podlord::ResourceDisplayModel::PageSize;
+                }) || !workspace.setWorkspacePage("technology")) return false;
+        }
+        return saveShellFrame(window, scenario);
     }
     if (scenario.startsWith("radar_loading_")) {
         auto* radar = window->findChild<podlord::RadarIsland*>("resourceRadar");
@@ -5095,7 +5120,7 @@ bool execute(const QString& requestedScenario) {
             const auto first=workspace.currentSession();
             const auto selection=item(window,"resourceTable")->property("selectionModel").value<QItemSelectionModel*>();
             if (!selection) return false;
-            selection->setCurrentIndex(model->index(0,0),QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+            selection->setCurrentIndex(selection->model()->index(0,0),QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
             const auto firstCluster=value(0,"cluster");
             const auto nextCluster=firstCluster=="local" ? "other" : "local";
             if (!workspace.openContext(workspace.contexts().last().toMap()["id"].toString()) || !waitFor([&] { return !workspace.busy(); })
@@ -5104,7 +5129,7 @@ bool execute(const QString& requestedScenario) {
             if (selection->currentIndex().isValid() || selection->hasSelection()) return false;
             if (!type(window,item(window,"resourceFilter"),nextCluster) || !waitFor([&] { return model->rowCount()==4; })) return false;
             const auto calls=server.requests.size();
-            selection->setCurrentIndex(model->index(0,0),QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+            selection->setCurrentIndex(selection->model()->index(0,0),QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
             if (!click(window,item(window,"activateSession_"+first))) return false;
             return waitFor([&] { return workspace.currentSession()==first && model->rowCount()==4 && value(0,"cluster")==firstCluster; }) && !selection->currentIndex().isValid() && !selection->hasSelection() && server.requests.size()==calls;
         }

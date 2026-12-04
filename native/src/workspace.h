@@ -538,6 +538,7 @@ public:
     Q_INVOKABLE bool filterInspectorField(const QString& field);
     /** Reuse the active theme's identity/status colors for cached inspector metadata. */
     Q_INVOKABLE QColor inspectorFieldColor(const QString& field) const;
+    Q_INVOKABLE QColor resourceIdentityColor(const QString& value) const { return appearanceIdentity(appearance_, value); }
     Q_INVOKABLE bool resetResourceFilters();
     Q_INVOKABLE bool prepareFilterPicker(const QString& field);
     Q_INVOKABLE bool filterValueSelected(const QString& value) const;
