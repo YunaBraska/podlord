@@ -34,18 +34,24 @@ int main(int argc, char* argv[]) {
         QStringLiteral("Open Pod ns/notification-smoke"), QStringLiteral("smoke-session"),
         QStringLiteral("/api/v1/namespaces/ns/pods/notification-smoke-") + QUuid::createUuid().toString(QUuid::WithoutBraces),
         QStringLiteral("smoke-context")};
+    QTimer timeout;
+    timeout.setSingleShot(true);
     backend.onActivated([&](QString session, QString context, QString path) {
         if (session == target.session && context == target.contextId && path == target.path) {
+            timeout.stop();
             record(QStringLiteral("activated"));
-            [[UNUserNotificationCenter currentNotificationCenter] removeAllDeliveredNotifications];
-            app.exit(0);
+            QTimer::singleShot(10000, &app, [&] {
+                [[UNUserNotificationCenter currentNotificationCenter] removeAllDeliveredNotifications];
+                app.exit(0);
+            });
         }
     });
-    QTimer::singleShot(60000, &app, [&] {
+    QObject::connect(&timeout, &QTimer::timeout, &app, [&] {
         [[UNUserNotificationCenter currentNotificationCenter] removeAllDeliveredNotifications];
         record(QStringLiteral("timeout"));
         app.exit(5);
     });
+    timeout.start(requireClick ? 300000 : 60000);
     const auto handle = [&](NotificationPermission permission) {
         QMetaObject::invokeMethod(&app, [&, permission] {
             if (permission != NotificationPermission::Allowed) {
