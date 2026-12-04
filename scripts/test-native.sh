@@ -24,6 +24,9 @@ PREFIX=${CMAKE_PREFIX_PATH:-/opt/homebrew}
 "$CMAKE" -S "$ROOT/native" -B "$BUILD" -G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA" \
     -DCMAKE_PREFIX_PATH="$PREFIX" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DPODLORD_COVERAGE=ON
 "$CMAKE" --build "$BUILD" --parallel "${PODLORD_BUILD_JOBS:-4}"
+if [ "$(uname -s)" = Darwin ]; then
+    "$CMAKE" --build "$BUILD" --target mac-notifications-smoke --parallel "${PODLORD_BUILD_JOBS:-4}"
+fi
 # macOS strips inherited DYLD variables when starting /bin/sh. Restore the
 # configured development SDK for test processes, never for distributed packages.
 if [ "$(uname -s)" = Darwin ] && [ -n "${OPENSSL_ROOT_DIR:-}" ]; then
