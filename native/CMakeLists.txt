@@ -468,6 +468,21 @@ if(BUILD_TESTING)
         add_test(NAME native.notifications.linux_dbus_delivery_and_activation
             COMMAND "${DBUS_RUN_SESSION}" -- "$<TARGET_FILE:linux-notifications-test>")
         set_tests_properties(native.notifications.linux_dbus_delivery_and_activation PROPERTIES TIMEOUT 30)
+        find_program(XVFB_RUN xvfb-run)
+        find_program(DUNST dunst)
+        find_program(XDOTOOL xdotool)
+        find_program(XWININFO xwininfo)
+        if(XVFB_RUN AND DUNST AND XDOTOOL AND XWININFO)
+            add_test(NAME native.notifications.linux_desktop_display_and_click
+                COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/linux_notification_smoke.sh" "$<TARGET_FILE:linux-notifications-test>")
+            set_tests_properties(native.notifications.linux_desktop_display_and_click PROPERTIES TIMEOUT 30)
+        endif()
+    elseif(APPLE AND NOT IOS)
+        add_executable(mac-notifications-smoke MACOSX_BUNDLE EXCLUDE_FROM_ALL tests/mac_notifications_smoke.mm)
+        target_link_libraries(mac-notifications-smoke PRIVATE podlord_workspace Qt6::Gui)
+        set_target_properties(mac-notifications-smoke PROPERTIES
+            MACOSX_BUNDLE_GUI_IDENTIFIER "dev.podlord.notifications-smoke"
+            MACOSX_BUNDLE_BUNDLE_NAME "Podlord Notification Smoke")
     endif()
     add_executable(resource-graph-test tests/resource_graph_test.cpp)
     target_link_libraries(resource-graph-test PRIVATE podlord_workspace)

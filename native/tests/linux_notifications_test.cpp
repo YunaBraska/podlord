@@ -30,6 +30,7 @@ class LinuxNotificationsTest final : public QObject {
     Q_OBJECT
 private slots:
     void permissionDeliveryAndActivation();
+    void realDaemonDeliveryAndActivation();
 };
 
 void LinuxNotificationsTest::permissionDeliveryAndActivation() {
@@ -74,6 +75,25 @@ void LinuxNotificationsTest::permissionDeliveryAndActivation() {
     permission = NotificationPermission::Unknown;
     backend.status([&](NotificationPermission value) { permission = value; });
     QTRY_COMPARE(permission, NotificationPermission::Unavailable);
+}
+
+void LinuxNotificationsTest::realDaemonDeliveryAndActivation() {
+    if (!qEnvironmentVariableIsSet("PODLORD_REAL_NOTIFICATION_SMOKE")) QSKIP("Requires a desktop notification daemon");
+    auto backend = systemDesktopNotificationBackend();
+    QVERIFY(backend.available);
+    NotificationPermission permission = NotificationPermission::Unknown;
+    backend.status([&](NotificationPermission value) { permission = value; });
+    QTRY_COMPARE(permission, NotificationPermission::Allowed);
+
+    QStringList opened;
+    backend.onActivated([&](QString session, QString context, QString path) {
+        opened = {session, context, path};
+    });
+    const DesktopNotification target{"PodLord notification smoke", "Open Pod ns/notification-smoke",
+        "smoke-session", "/api/v1/namespaces/ns/pods/notification-smoke", "smoke-context"};
+    backend.send(target);
+    qInfo("Notification sent. Click the desktop notification to continue.");
+    QTRY_COMPARE_WITH_TIMEOUT(opened, (QStringList{"smoke-session", "smoke-context", target.path}), 15000);
 }
 
 QTEST_GUILESS_MAIN(LinuxNotificationsTest)

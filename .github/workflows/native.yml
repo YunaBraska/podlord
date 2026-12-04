@@ -45,8 +45,10 @@ jobs:
       - name: Execute native tests and coverage report without host Qt
         run: |
           mkdir -p "$RUNNER_TEMP/native-linux"
+          # D-Bus needs the host runner's UID in the container password database.
           docker run --rm --init --name "podlord-native-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
             --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=/etc/passwd,dst=/etc/passwd,readonly" \
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly" \
             --mount "type=bind,src=$RUNNER_TEMP/native-linux,dst=/output" \
             -e PODLORD_VERSION \
