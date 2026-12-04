@@ -2,6 +2,7 @@
 #include "resource_graph.h"
 #include "kubeconfig_store.h"
 #include "session_store.h"
+#include "problem_codes.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFutureWatcher>
@@ -20,9 +21,6 @@
 namespace podlord {
 constexpr qint64 cacheLifetimeSeconds = 90LL * 24 * 60 * 60;
 constexpr qsizetype maxAiSettingsBytes = 2 * 1024 * 1024;
-const QStringList resourceProblemCodes{"CrashLoopBackOff", "ImagePullBackOff", "ErrImagePull", "InvalidImageName",
-    "CreateContainerConfigError", "CreateContainerError", "OOMKilled", "Evicted", "Unschedulable",
-    "ProgressDeadlineExceeded", "NotReady"};
 const QStringList warningProblemCodes{"FailedScheduling", "FailedMount", "FailedAttachVolume",
     "FailedCreatePodSandBox", "FailedToRetrieveImagePullSecret"};
 const QStringList referencedKeyCodes{"CreateContainerConfigError", "CreateContainerError", "FailedMount", "FailedAttachVolume"};

@@ -8,9 +8,34 @@
 
 namespace podlord {
 Music* Workspace::music() { return &runtime_->music; }
-WorkspaceRuntime::WorkspaceRuntime(QString selectedProfile, std::function<QDateTime()> clock, QUrl releaseEndpoint)
+WorkspaceRuntime::WorkspaceRuntime(QString selectedProfile, std::function<QDateTime()> clock, QUrl releaseEndpoint,
+    DesktopNotificationBackend notificationBackend)
     : profile(std::move(selectedProfile)), now(std::move(clock)), client(nullptr, now),
-      releases(profile, nullptr, now, std::move(releaseEndpoint)) {
+      releases(profile, nullptr, now, std::move(releaseEndpoint)), notifications(std::move(notificationBackend), now) {
+    notifications.refreshPermission();
+    QObject::connect(&notifications, &DesktopNotifications::activated, &notifications,
+        [this](const QString& session, const QString& contextId, const QString& path) {
+            notificationSession = session;
+            notificationContextId = contextId;
+            notificationPath = path;
+            notificationDeadline = now().addSecs(300);
+            if (!openNotification(session, contextId, path)) {
+                const auto* owner = owners.value(session);
+                if (!owner || !owner->pendingLeave_) notificationNavigation.start(250);
+            }
+        });
+    notificationNavigation.setInterval(250);
+    QObject::connect(&notificationNavigation, &QTimer::timeout, &notifications, [this] {
+        const auto* owner = owners.value(notificationSession);
+        if (now() > notificationDeadline || (owner && owner->pendingLeave_)
+            || openNotification(notificationSession, notificationContextId, notificationPath)) {
+            notificationNavigation.stop(); notificationSession.clear(); notificationContextId.clear(); notificationPath.clear();
+        }
+    });
+    if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance()))
+        QObject::connect(app, &QGuiApplication::applicationStateChanged, &notifications, [this](Qt::ApplicationState state) {
+            if (state == Qt::ApplicationActive) notifications.refreshPermission();
+        });
     QObject::connect(&client, &ResourceClient::authenticationRejected, &credentials, &CredentialProcess::invalidate);
     QObject::connect(&client, &ResourceClient::authenticationExpired, &credentials, [this](const QString& credential) {
         if (automaticOidcAttempts.contains(credential)) return;
@@ -44,6 +69,32 @@ WorkspaceRuntime::WorkspaceRuntime(QString selectedProfile, std::function<QDateT
     });
 }
 
+bool WorkspaceRuntime::openNotification(const QString& session, const QString& contextId, const QString& path) {
+    auto* owner = owners.value(session);
+    QString targetSession = session;
+    if (!owner || owner->windowClosed_) {
+        for (auto* window : windows) {
+            if (window->windowClosed_) continue;
+            const auto found = std::find_if(window->catalog_.sessions.cbegin(), window->catalog_.sessions.cend(),
+                [&](const auto& candidate) { return candidate.config.contextId == contextId && candidate.open; });
+            if (found == window->catalog_.sessions.cend()) continue;
+            targetSession = found->id.toString(QUuid::WithoutBraces);
+            owner = owners.value(targetSession, window);
+            break;
+        }
+    }
+    if (!owner || owner->windowClosed_) {
+        if (!windows.isEmpty() && windows.first()->viewsLoaded_ && windows.first()->contextUsable(contextId))
+            windows.first()->openContext(contextId);
+        return false;
+    }
+    if (host) host->focus(*owner);
+    if (!owner->activate(targetSession) || !client.containsResource(targetSession, path)) return false;
+    if (!owner->inspectResource(path)) return false;
+    return owner->setWorkspacePage("map") && owner->setInspectorPage("overview")
+        && owner->inspectorPath() == path;
+}
+
 bool WorkspaceRuntime::publishCatalog(const SessionCatalog& catalog, Workspace* source) {
     QSet<QString> open;
     QSet<QString> openContexts;
@@ -55,6 +106,7 @@ bool WorkspaceRuntime::publishCatalog(const SessionCatalog& catalog, Workspace* 
     for (auto it = owners.begin(); it != owners.end();) {
         if (open.contains(it.key())) { ++it; continue; }
         it.value()->alerts_.closeSession(it.key());
+        notifications.closeSession(it.key());
         it.value()->preparedSnapshots_.remove(it.key());
         it.value()->initialPresentationComplete_.remove(it.key());
         it.value()->navigation_.remove(it.key());

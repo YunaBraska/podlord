@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 umask 077
-[ "$#" -eq 3 ] || { printf 'Usage: %s SIGNED_APK LOCAL_FIXTURE_KUBECONFIG_OR_--startup_OR_--music NEW_EVIDENCE_DIRECTORY\n' "$0" >&2; exit 2; }
+[ "$#" -eq 3 ] || { printf 'Usage: %s SIGNED_APK LOCAL_FIXTURE_KUBECONFIG_OR_--startup_OR_--music_OR_--notifications_OR_--notifications-denied NEW_EVIDENCE_DIRECTORY\n' "$0" >&2; exit 2; }
 sdk=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}
 system_image=${PODLORD_ANDROID_SYSTEM_IMAGE:-system-images;android-36;google_apis;arm64-v8a}
 case "$system_image" in
@@ -15,6 +15,8 @@ out=$3
 startup=0
 [ "$source" != --startup ] || startup=1
 [ "$source" != --music ] || startup=2
+[ "$source" != --notifications ] || startup=3
+[ "$source" != --notifications-denied ] || startup=4
 adbPort=5039
 # Stay outside another ADB server's default emulator scan (ending at 5585).
 consolePort=5680
@@ -388,24 +390,66 @@ process.on('uncaughtException',error=>{
  for(const [name,args] of diagnostics){try{fs.writeFileSync(path.join(out,'failure-'+name+'.txt'),run(...args))}catch(diagnosticError){fs.writeFileSync(path.join(out,'failure-'+name+'.txt'),String(diagnosticError)+'\n'+(diagnosticError.stdout||'')+(diagnosticError.stderr||''))}}
  console.error(error);process.exitCode=1;
 });
-waitNode('mapImportSource',n=>n.enabled==='true'&&n.bounds!=='[0,0][0,0]');
+waitNode('mapWorkspaceButton',n=>n.enabled==='true'&&n.bounds!=='[0,0][0,0]');
+if(startupOnly){
+ // Qt may restart its process when an Activity is recreated during native startup.
+ // Let the new window settle before checking that the public journey still works.
+ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1500);
+ waitNode('mapWorkspaceButton',n=>n.enabled==='true'&&n.bounds!=='[0,0][0,0]');
+}
 if(!recordProductPid())throw Error('Product process unavailable after its native window became ready');
+if(startupMode==='3'||startupMode==='4'){
+ click('settingsWorkspaceButton');click('settingsSectionPicker');
+ const alerts=nodes.find(n=>(n.text||n['content-desc'])==='Alerts'&&n.enabled==='true'&&n.bounds!=='[0,0][0,0]');
+ if(!alerts)throw Error('Alerts is unavailable in the public Settings picker');
+ tap(alerts);
+ waitNode('desktopNotificationsToggle',n=>n.checked==='false'&&n.enabled==='true');
+ click('desktopNotificationsToggle');
+ const denied=startupMode==='4';
+ const permissionButton=waitNode(denied?'permission_deny_button':'permission_allow_button',n=>n.enabled==='true');
+ tap(permissionButton);
+ if(denied){
+  run('shell','input','keyevent','4');
+  waitNode('desktopNotificationsToggle',n=>n.checked==='false');
+  const permission=run('shell','dumpsys','package','berlin.yuna.podlord');
+  if(!/android\.permission\.POST_NOTIFICATIONS:\s*granted=false/.test(permission))throw Error('Android did not deny notification permission');
+  fs.writeFileSync(path.join(out,'journey.json'),JSON.stringify({status:'passed',mode:'notification-denied',scope:'Installed Android app and system permission rejection. The global toggle remains disabled.',steps:['Public toggle opens Android permission prompt','System permission is denied','Global toggle remains disabled']},null,2)+'\n');
+  console.log(JSON.stringify({androidNotificationDenial:'passed'}));
+  process.exit(0);
+ }
+ waitNode('desktopNotificationsToggle',n=>n.checked==='true');
+ const permission=run('shell','dumpsys','package','berlin.yuna.podlord');
+ fs.writeFileSync(path.join(out,'notification-permission.txt'),permission.split('\n').filter(line=>line.includes('POST_NOTIFICATIONS')).join('\n')+'\n');
+ if(!/android\.permission\.POST_NOTIFICATIONS:\s*granted=true/.test(permission))throw Error('Android did not grant notification permission');
+ capture('notifications-enabled');
+ click('desktopNotificationsToggle');
+ waitNode('desktopNotificationsToggle',n=>n.checked==='false');
+ click('desktopNotificationsToggle');
+ waitNode('desktopNotificationsToggle',n=>n.checked==='true');
+ if(nodes.some(n=>n['resource-id']?.endsWith('permission_allow_button')))throw Error('Android prompted again for an already granted permission');
+ fs.writeFileSync(path.join(out,'journey.json'),JSON.stringify({status:'passed',mode:'notification-permission',scope:'Installed Android app and system permission prompt. Delivery and notification click need a separate incident fixture.',steps:['Global setting starts disabled','Public toggle opens Android permission prompt','Permission allows the toggle to become enabled','Toggle can be turned off and on without a second prompt']},null,2)+'\n');
+ console.log(JSON.stringify({androidNotificationPermission:'passed'}));
+ process.exit(0);
+}
 if(startupOnly||startupMode==='2'){
  const pid=fs.readFileSync(path.join(out,'product-pid.txt'),'utf8').trim();
- const lifecycle=run('logcat','-d','--pid='+pid,'-s','PodlordStartupRegression:I','*:S');
+ const lifecycle=run('logcat','-d','-s','PodlordStartupRegression:I','*:S');
  fs.writeFileSync(path.join(out,'startup-lifecycle.txt'),lifecycle);
  const created=[...lifecycle.matchAll(/created nativeStarted=(true|false) pid=(\d+)/g)];
  const requested=[...lifecycle.matchAll(/recreate-before-start pid=(\d+)/g)];
- if(startupOnly&&(created.length!==2||created[0][1]!=='false'||created.some(m=>m[2]!==pid)||requested.length!==1||requested[0][1]!==pid))
-  throw Error('Startup fixture did not prove one early Activity recreation in the same product process');
+ if(startupOnly&&(!created.length||created[0][1]!=='false'||requested.length!==1||requested[0][1]!==created[0][2]
+     ||(created[0][2]===pid&&created.length!==2)))
+  throw Error('Startup fixture did not prove one early Activity recreation before the usable product window');
+ const processRestarted=startupOnly&&created[0][2]!==pid;
  capture(startupOnly?'startup-recreated':'startup-ready');
  click('settingsWorkspaceButton');click('settingsSectionPicker');
  const sources=nodes.find(n=>(n.text||n['content-desc'])==='Sources'&&n.enabled==='true'&&n.bounds!=='[0,0][0,0]');
  if(!sources)throw Error('Sources is unavailable after early Activity recreation');tap(sources);
- waitNode('settingsSourcePath',n=>n.enabled==='true'&&n.bounds!=='[0,0][0,0]');click('settingsSourcePath');
- inputAboveKeyboard(['settingsSourcePath'],'startup-keyboard');
+ click('sourceActionsMenuButton');click('pasteSourceButton');
+ waitNode('pasteSourceYaml',n=>n.enabled==='true'&&n.bounds!=='[0,0][0,0]');click('pasteSourceYaml');
+ inputAboveKeyboard(['pasteSourceYaml'],'startup-keyboard');
  run('shell','input','text','startup-input-check');
- waitNode('settingsSourcePath',n=>n.text==='startup-input-check');
+ waitNode('pasteSourceYaml',n=>n.text==='startup-input-check');
  if(run('shell','pidof','berlin.yuna.podlord').trim()!==pid)throw Error('Text input restarted the recreated application');
  const musicSteps=[];
  if(startupMode==='2'){
@@ -446,8 +490,8 @@ if(startupOnly||startupMode==='2'){
   capture('music-paused');
   musicSteps.push({step:'Single public Play/Pause action, complete background track with automatic shuffle and system Pause in the same product process. Emulator audio output is disabled.'});
  }
- fs.writeFileSync(path.join(out,'journey.json'),JSON.stringify({status:'passed',mode:musicSteps.length?'music-background':'startup',steps:[{step:startupOnly?'Real Android Activity recreation before native startup reaches the actual Podlord window in the same process':'Normal packaged application startup'},{step:'Visible system keyboard and real text input remain in the same product process'},...musicSteps],failures:[]},null,2)+'\n');
- console.log(JSON.stringify({androidStartupRegression:'passed',pid,recreations:startupOnly?1:0,music:musicSteps.length>0}));
+ fs.writeFileSync(path.join(out,'journey.json'),JSON.stringify({status:'passed',mode:musicSteps.length?'music-background':'startup',processRestarted,steps:[{step:startupOnly?'Real Android Activity recreation before native startup reaches a usable Podlord window':'Normal packaged application startup'},{step:'Visible system keyboard and real text input remain in the final product process'},...musicSteps],failures:[]},null,2)+'\n');
+ console.log(JSON.stringify({androidStartupRegression:'passed',pid,recreations:startupOnly?1:0,processRestarted,music:musicSteps.length>0}));
  process.exit(0);
 }
 if(nodes.some(n=>n['resource-id']?.endsWith('.resourcesWorkspaceButton')&&n.bounds!=='[0,0][0,0]'))throw Error('Resources navigation is visible before a context is opened');
@@ -563,7 +607,7 @@ for(const id of ['eventsWorkspaceButton','settingsWorkspaceButton','resourcesWor
 
 function waitNode(id,predicate,timeout=30000){
  const until=Date.now()+timeout;
- do{state();const n=nodes.find(n=>n['resource-id']?.endsWith('.'+id));if(n&&predicate(n))return n;}while(Date.now()<until);
+ do{state();const n=nodes.find(n=>n['resource-id']?.endsWith('.'+id)||n['resource-id']?.endsWith('/'+id));if(n&&predicate(n))return n;}while(Date.now()<until);
  capture('waiting-'+id);throw Error('Public state did not arrive: '+id);
 }
 function inputAboveKeyboard(ids,name){

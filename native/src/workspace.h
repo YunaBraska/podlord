@@ -16,6 +16,7 @@
 #include <QPromise>
 #include "alerts.h"
 #include "music.h"
+#include "desktop_notifications.h"
 #include <QAbstractListModel>
 #include <QAbstractTableModel>
 #include <QSortFilterProxyModel>
@@ -170,6 +171,8 @@ class Workspace final : public QObject {
     Q_PROPERTY(bool syncLoading READ syncLoading NOTIFY changed)
     Q_PROPERTY(double loadingProgress READ loadingProgress NOTIFY changed)
     Q_PROPERTY(bool initialSyncComplete READ initialSyncComplete NOTIFY changed)
+    Q_PROPERTY(bool desktopNotificationsEnabled READ desktopNotificationsEnabled NOTIFY changed)
+    Q_PROPERTY(bool desktopNotificationsAvailable READ desktopNotificationsAvailable CONSTANT)
     Q_PROPERTY(bool problemsOnly READ problemsOnly NOTIFY fieldFiltersChanged)
     Q_PROPERTY(bool activityOnly READ activityOnly NOTIFY fieldFiltersChanged)
     Q_PROPERTY(QStringList filterPresets READ filterPresets NOTIFY filterPresetsChanged)
@@ -397,7 +400,8 @@ public:
     /** Explicitly open an active session's loopback endpoint. Never accepts an arbitrary URL. */
     Q_INVOKABLE bool openPortForwardEndpoint(const QString& token, bool secure);
     explicit Workspace(QString profile, QObject* parent = nullptr, std::function<QDateTime()> now = QDateTime::currentDateTimeUtc,
-        QUrl releaseEndpoint = ReleaseUpdates::officialEndpoint());
+        QUrl releaseEndpoint = ReleaseUpdates::officialEndpoint(),
+        DesktopNotificationBackend notificationBackend = systemDesktopNotificationBackend());
     ~Workspace() override;
     Q_INVOKABLE bool detachSession(const QString& id);
     bool sessionWindowActionsReady() const;
@@ -435,6 +439,9 @@ public:
     bool syncLoading() const;
     double loadingProgress() const;
     bool initialSyncComplete() const { return client_.initialSyncComplete(active_); }
+    bool desktopNotificationsEnabled() const;
+    bool desktopNotificationsAvailable() const;
+    Q_INVOKABLE bool setDesktopNotificationsEnabled(bool enabled);
     bool problemsOnly() const { return currentNavigation().mode == "problems"; }
     bool activityOnly() const { return currentNavigation().mode == "activity"; }
     Q_INVOKABLE bool setFilterMode(const QString& mode);
@@ -1015,6 +1022,7 @@ private:
     QMap<QString, Navigation> navigation_;
     QString active_, error_, publishedSession_, credentialImportContext_;
     QString settingsError_;
+    bool desktopNotificationEnablePending_ = false;
     ReadSettings settings_;
     bool settingsReady_ = false;
     bool busy_ = false;
@@ -1037,6 +1045,7 @@ private:
     bool clearYamlCheck();
     QString yamlCheckStatus_;
     bool savePolicy(ReadSettings desired);
+    void finishDesktopNotificationEnable();
     bool eventFilter(QObject* watched, QEvent* event) override;
 };
 } // namespace podlord

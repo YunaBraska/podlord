@@ -356,8 +356,10 @@ void ResourceTable::prepareSort(int column) {
     for (int row = 0; row < rows_.size(); ++row) sortValues_.append(data(index(row, column), Qt::UserRole + 6));
     sortValueColumn_ = column;
 }
-Workspace::Workspace(QString profile, QObject* parent, std::function<QDateTime()> now, QUrl releaseEndpoint)
-    : Workspace(std::make_shared<WorkspaceRuntime>(std::move(profile), std::move(now), std::move(releaseEndpoint)), parent, true) {}
+Workspace::Workspace(QString profile, QObject* parent, std::function<QDateTime()> now, QUrl releaseEndpoint,
+    DesktopNotificationBackend notificationBackend)
+    : Workspace(std::make_shared<WorkspaceRuntime>(std::move(profile), std::move(now),
+        std::move(releaseEndpoint), std::move(notificationBackend)), parent, true) {}
 Workspace::Workspace(std::shared_ptr<WorkspaceRuntime> runtime, QObject* parent, bool restore)
     : QObject(parent), runtime_(std::move(runtime)), viewId_(restore ? QString{} : QUuid::createUuid().toString(QUuid::WithoutBraces)),
     profile_(runtime_->profile), savedViews_(runtime_->savedViews), pendingViews_(runtime_->pendingViews),
@@ -425,6 +427,20 @@ Workspace::Workspace(std::shared_ptr<WorkspaceRuntime> runtime, QObject* parent,
     static const int yamlType = qmlRegisterType<YamlPresentation>("Podlord.Graphics", 1, 0, "YamlPresentation");
     Q_UNUSED(yamlType);
     runtime_->windows.append(this);
+    connect(&runtime_->notifications, &DesktopNotifications::stateChanged, this, &Workspace::changed);
+    runtime_->notifications.setResourceLabels(uiText().value("notification.resource").toString(),
+        uiText().value("notification.resources").toString());
+    connect(this, &Workspace::languageChanged, this, [this] {
+        const auto text = uiText();
+        runtime_->notifications.setResourceLabels(text.value("notification.resource").toString(),
+            text.value("notification.resources").toString());
+    });
+    connect(&runtime_->notifications, &DesktopNotifications::permissionGranted, this,
+        [this] { QMetaObject::invokeMethod(this, &Workspace::finishDesktopNotificationEnable, Qt::QueuedConnection); });
+    connect(this, &Workspace::changed, this, [this] {
+        if (desktopNotificationEnablePending_ && !busy_ && runtime_->notifications.permitted())
+            QMetaObject::invokeMethod(this, &Workspace::finishDesktopNotificationEnable, Qt::QueuedConnection);
+    });
     connect(this, &Workspace::changed, this, [this] {
         if (!pendingCatalogReload_ || busy_) return;
         QMetaObject::invokeMethod(this, [this] {
@@ -498,6 +514,9 @@ Workspace::Workspace(std::shared_ptr<WorkspaceRuntime> runtime, QObject* parent,
         if (runtime_->owners.value(id) == this) {
             const auto snapshot = client_.rows(id);
             observeIncidentAi(id, snapshot);
+            if (const auto connection = client_.connection(id))
+                runtime_->notifications.observe(id, connection->contextId, snapshot,
+                    client_.initialSyncComplete(id) && !client_.syncLoading(id));
             for (const auto& value : client_.managedClusterRows(id))
                 client_.requestManagedKubeconfig(id, value.toObject());
         }
@@ -1143,6 +1162,36 @@ QAbstractItemModel* Workspace::table() { return &table_; }
 int Workspace::requestLimit() const { return settings_.requestHardLimitPerMinute; }
 int Workspace::inactiveSyncMinutes() const { return settings_.inactiveSyncMinutes; }
 int Workspace::collectionCacheHours() const { return settings_.collectionCacheHours; }
+bool Workspace::desktopNotificationsEnabled() const { return runtime_->notifications.enabled(); }
+bool Workspace::desktopNotificationsAvailable() const { return runtime_->notifications.available(); }
+bool Workspace::setDesktopNotificationsEnabled(bool enabled) {
+    if (!desktopNotificationsAvailable() || busy_) return false;
+    if (!enabled) {
+        desktopNotificationEnablePending_ = false;
+        runtime_->notifications.setDesiredEnabled(false);
+        if (!settings_.desktopNotificationsEnabled) { emit changed(); return true; }
+        auto desired = settings_;
+        desired.desktopNotificationsEnabled = false;
+        return savePolicy(desired);
+    }
+    if (desktopNotificationsEnabled()) return true;
+    desktopNotificationEnablePending_ = true;
+    runtime_->notifications.requestEnable();
+    emit changed();
+    return true;
+}
+void Workspace::finishDesktopNotificationEnable() {
+    if (!desktopNotificationEnablePending_ || !runtime_->notifications.permitted() || busy_) return;
+    desktopNotificationEnablePending_ = false;
+    if (settings_.desktopNotificationsEnabled) {
+        runtime_->notifications.setDesiredEnabled(true);
+        emit changed();
+        return;
+    }
+    auto desired = settings_;
+    desired.desktopNotificationsEnabled = true;
+    savePolicy(desired);
+}
 void Workspace::refreshCacheUsage() {
     cachePayloadBytes_=client_.cacheDiagnostics().value("payloadBytes").toLongLong(); emit cacheUsageChanged();
 }
@@ -1167,6 +1216,7 @@ bool Workspace::savePolicy(ReadSettings desired) {
         if (const auto* failure = std::get_if<Failure>(&result)) settingsError_ = failure->message;
         else {
             settings_ = std::get<ReadSettings>(result); settingsError_.clear(); settingsReady_ = true;
+            runtime_->notifications.setDesiredEnabled(settings_.desktopNotificationsEnabled);
             publishAppearance(); client_.configure(settings_); client_.enableRequests(true); refreshCacheUsage();
             for (auto* other : runtime_->windows) {
                 if (other == this || other->windowClosed_) continue;
@@ -1177,6 +1227,8 @@ bool Workspace::savePolicy(ReadSettings desired) {
                 if (language != settings_.language) emit other->languageChanged();
             }
         }
+        if (std::holds_alternative<Failure>(result))
+            runtime_->notifications.setDesiredEnabled(settings_.desktopNotificationsEnabled);
         runtime_->music.setVolumePercent(settings_.musicVolumePercent);
         alerts_.setVolumePercent(settings_.alertVolumePercent);
         emit audioVolumesChanged(); emit changed(); emit appearanceChanged();
@@ -1378,6 +1430,7 @@ bool Workspace::reloadCatalogs(bool reconnect) {
         else {
             const auto previousLanguage = settings_.language;
             settings_ = std::get<ReadSettings>(settings); settingsError_.clear(); settingsReady_ = true;
+            runtime_->notifications.setDesiredEnabled(settings_.desktopNotificationsEnabled);
             publishAppearance(); client_.configure(settings_); client_.enableRequests(true);
             runtime_->music.setVolumePercent(settings_.musicVolumePercent);
             alerts_.setVolumePercent(settings_.alertVolumePercent);

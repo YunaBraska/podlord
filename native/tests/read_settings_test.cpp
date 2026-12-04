@@ -42,6 +42,21 @@ bool scenario(const QString& name) {
     const auto profile = temporary.filePath("profile");
     const auto path = QDir(profile).filePath("read-settings.json");
     const ReadSettingsStore store(profile);
+    if (name == "desktop_notifications_migration") {
+        const auto defaults = ReadSettings{};
+        if (!require(!defaults.desktopNotificationsEnabled, "Desktop notifications must default off")) return false;
+        if (!value(store.save(defaults, {}), defaults)) return false;
+        auto root = QJsonDocument::fromJson(read(path)).object();
+        root["version"] = 10;
+        root.remove("desktopNotificationsEnabled");
+        if (!write(path, QJsonDocument(root).toJson()) || !value(store.load(), defaults)) return false;
+        auto enabled = defaults;
+        enabled.desktopNotificationsEnabled = true;
+        if (!value(store.save(enabled, defaults), enabled) || !value(store.load(), enabled)) return false;
+        root = QJsonDocument::fromJson(read(path)).object();
+        return require(root.value("version") == 11 && root.value("desktopNotificationsEnabled") == true,
+            "Desktop notification preference was not migrated and persisted");
+    }
     if (name == "reject_obsolete_format") {
         for (int version = 1; version < 9; ++version) {
             QJsonObject root{{"version", version}, {"requestHardLimitPerMinute", 120}, {"inactiveSyncMinutes", 2}};
@@ -69,6 +84,7 @@ bool scenario(const QString& name) {
         root["inactiveSyncMinutes"] = 0;
         root.remove("musicVolumePercent");
         root.remove("alertVolumePercent");
+        root.remove("desktopNotificationsEnabled");
         const auto oldBytes = QJsonDocument(root).toJson();
         if (!write(path, oldBytes) || !value(store.load(), expected)
             || !require(read(path) == oldBytes, "Loading v9 settings changed the existing file")) return false;
@@ -76,7 +92,7 @@ bool scenario(const QString& name) {
         desired.musicVolumePercent = 62;
         if (!value(store.save(desired, expected), desired) || !value(store.load(), desired)) return false;
         const auto migrated = QJsonDocument::fromJson(read(path)).object();
-        return require(migrated.value("version") == 10 && migrated.value("musicVolumePercent") == 62
+        return require(migrated.value("version") == 11 && migrated.value("musicVolumePercent") == 62
             && migrated.value("alertVolumePercent") == 100 && migrated.value("requestHardLimitPerMinute") == 120
             && migrated.value("language") == "de" && migrated.value("themeName") == "Imperial Ledger",
             "v9 migration lost settings or did not add volume defaults");
@@ -140,7 +156,7 @@ bool scenario(const QString& name) {
         if (!value(store.save(desired, {}), desired) || !value(store.load(), desired)) return false;
         const auto bytes = read(path);
         const auto saved = QJsonDocument::fromJson(bytes).object();
-        if (saved["version"] != 10 || saved["collectionCacheHours"].toInt() != desired.collectionCacheHours) return false;
+        if (saved["version"] != 11 || saved["collectionCacheHours"].toInt() != desired.collectionCacheHours) return false;
         if (name != "collection_cache_conflict") return value(store.save(desired, desired), desired) && value(store.load(), desired);
         auto stale = ReadSettings{}; stale.logLimitMb = 7;
         return failure(store.save(stale, {}), StoreError::Conflict) && read(path) == bytes && value(store.load(), desired);

@@ -323,8 +323,19 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
     if (scenario == "reference_zoom_preview_many") server.metricScenario = "metric_many";
     const auto profile = temporary.filePath("profile");
     const auto previewClock=QDateTime::currentDateTimeUtc();
+    QList<podlord::DesktopNotification> deliveredNotifications;
+    std::function<void(QString, QString, QString)> openNotification;
+    auto notificationBackend = podlord::systemDesktopNotificationBackend();
+    if (scenario.startsWith("desktop_notification_")) {
+        notificationBackend.available = true;
+        notificationBackend.status = [](auto done) { done(podlord::NotificationPermission::Allowed); };
+        notificationBackend.request = [](auto done) { done(podlord::NotificationPermission::Allowed); };
+        notificationBackend.send = [&](const auto& notification) { deliveredNotifications.append(notification); };
+        notificationBackend.onActivated = [&](auto callback) { openNotification = std::move(callback); };
+    }
     podlord::Workspace workspace(profile,nullptr,scenario=="reference_zoom_preview_many"
-        ? std::function<QDateTime()>{[previewClock] { return previewClock; }} : std::function<QDateTime()>{QDateTime::currentDateTimeUtc});
+        ? std::function<QDateTime()>{[previewClock] { return previewClock; }} : std::function<QDateTime()>{QDateTime::currentDateTimeUtc},
+        podlord::ReleaseUpdates::officialEndpoint(), std::move(notificationBackend));
     if (!realConfig.isEmpty() && !podlord::test::muteAlerts(workspace.alerts())) return setupFailure("mute-real-alerts");
     QQmlApplicationEngine engine; engine.rootContext()->setContextProperty("workspace", &workspace);
     engine.load(QUrl("qrc:/podlord/Main.qml")); if (engine.rootObjects().isEmpty()) return setupFailure("load-qml");
@@ -345,6 +356,27 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
                     : scenario.startsWith("radar_focus_") || scenario=="reference_zoom_preview_unsaved" ? 2 : 1) && !workspace.loading()
                 : workspace.totalResourceCount()>=1051; }, realConfig.isEmpty() ? 9000 : 180000);
     };
+    if (scenario.startsWith("desktop_notification_")) {
+        if (!workspace.setDesktopNotificationsEnabled(true)
+            || !waitFor([&] { return !workspace.busy() && workspace.desktopNotificationsEnabled(); })
+            || !loadSession() || !openNotification) return setupFailure("notification-ready");
+        server.phase = "Failed";
+        if (!workspace.refresh() || !waitFor([&] { return !deliveredNotifications.isEmpty(); }))
+            return setupFailure("new-error-notification");
+        const auto notification = deliveredNotifications.first();
+        if (notification.title.isEmpty() || !notification.body.contains("alpha")
+            || notification.session != workspace.currentSession() || notification.contextId.isEmpty()
+            || notification.path.isEmpty())
+            return setupFailure("notification-content");
+        if (scenario == "desktop_notification_reopens_context") {
+            if (!workspace.close(notification.session)
+                || !waitFor([&] { return !workspace.busy() && workspace.currentSession().isEmpty(); }))
+                return setupFailure("notification-close-context");
+        }
+        openNotification(notification.session, notification.contextId, notification.path);
+        return waitFor([&] { return workspace.workspacePage() == "map" && workspace.inspectorPath() == notification.path
+            && workspace.sessionConfiguration(workspace.currentSession()).value("contextId").toString() == notification.contextId; });
+    }
     if (scenario.startsWith("reference_")) {
         const auto rules = [&] { return workspace.alerts()->rules(); };
         const auto settle = [&] { return waitFor([&] { return !workspace.alerts()->busy(); }); };
@@ -1371,8 +1403,8 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
                 return table && current && current->isVisible() && QRectF(QPointF{},table->size()).contains(current->mapToItem(table,{current->width()/2,current->height()/2}));
             })) { std::fprintf(stderr,"Radar resource surface did not become operable.\n"); return false; }
         const auto requests=server.requests; auto* cell=radar ? podlord::test::radarTarget(window,0) : item(window,"cell_0_5");
-        cell->forceActiveFocus();
-        QTest::mouseMove(window,cell->mapToScene({cell->width()/2,cell->height()/2}).toPoint());
+        cell->forceActiveFocus(Qt::TabFocusReason);
+        if (radar) QTest::mouseMove(window,cell->mapToScene({cell->width()/2,cell->height()/2}).toPoint());
         const bool shown=waitFor([&] {
             for (auto* surface : QGuiApplication::allWindows()) if (auto* quick=qobject_cast<QQuickWindow*>(surface)) {
                 const auto* tip=item(quick,radar ? "radarInfoStatus" : "plainTipText");
@@ -1381,10 +1413,8 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
             }
             if (!radar) {
                 auto* current=item(window,"cell_0_5");
-                auto* table=item(window,"resourceTable");
-                if (current && table && current->isVisible() && !current->property("hovered").toBool()
-                    && QRectF(QPointF{},table->size()).contains(current->mapToItem(table,{current->width()/2,current->height()/2})))
-                    QTest::mouseMove(window,current->mapToScene({current->width()/2,current->height()/2}).toPoint());
+                if (current && current->isVisible() && !current->hasActiveFocus())
+                    current->forceActiveFocus(Qt::TabFocusReason);
             }
             return false;
         });

@@ -6,6 +6,7 @@
 #include "system_typography.h"
 #include "music.h"
 #include "incident_ai.h"
+#include "desktop_notifications.h"
 #include "view_state.h"
 #include <QFuture>
 #include <QSet>
@@ -16,7 +17,8 @@ class WindowHost;
 /** Application-owned transport and placement. Windows own only their presentation. */
 class WorkspaceRuntime final {
 public:
-    explicit WorkspaceRuntime(QString profile, std::function<QDateTime()> now, QUrl releaseEndpoint);
+    explicit WorkspaceRuntime(QString profile, std::function<QDateTime()> now, QUrl releaseEndpoint,
+        DesktopNotificationBackend notificationBackend);
     ~WorkspaceRuntime();
     const QString profile;
     const std::function<QDateTime()> now;
@@ -27,6 +29,7 @@ public:
     ReleaseUpdates releases;
     MapPreviews previews{profile};
     IncidentAi incidentAi{profile};
+    DesktopNotifications notifications;
     SystemTypography typography;
     Music music;
     QList<Workspace*> windows;
@@ -48,6 +51,10 @@ public:
     bool dispatchViewSave();
     void flushViewSaves();
     WindowHost* host = nullptr;
+    QTimer notificationNavigation;
+    QString notificationSession, notificationContextId, notificationPath;
+    QDateTime notificationDeadline;
+    bool openNotification(const QString& session, const QString& contextId, const QString& path);
     bool publishCatalog(const SessionCatalog& catalog, Workspace* source);
 };
 }

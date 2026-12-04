@@ -4620,14 +4620,17 @@ bool execute(const QString& requestedScenario) {
             std::unique_ptr<QPointingDevice> touch(touchInput ? QTest::createTouchDevice() : nullptr);
             if (touchInput) QTest::touchEvent(window, touch.get()).press(0, start, window).commit();
             else QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
-            for (int step = 1; step <= 6; ++step) {
-                const auto point = start - QPoint(step * 10, 0);
+            constexpr int dragSteps = 12;
+            constexpr int dragStepPixels = 12;
+            const auto end = start - QPoint(dragSteps * dragStepPixels, 0);
+            for (int step = 1; step <= dragSteps; ++step) {
+                const auto point = start - QPoint(step * dragStepPixels, 0);
                 if (touchInput) QTest::touchEvent(window, touch.get()).move(0, point, window).commit();
                 else QTest::mouseMove(window, point);
-                QTest::qWait(10);
+                QTest::qWait(15);
             }
-            if (touchInput) QTest::touchEvent(window, touch.get()).release(0, start - QPoint(60, 0), window).commit();
-            else QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, start - QPoint(60, 0));
+            if (touchInput) QTest::touchEvent(window, touch.get()).release(0, end, window).commit();
+            else QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
             if (!waitFor([&] { return view->property("contentX").toDouble() >= previousX + 20 && !view->property("moving").toBool(); })
                 || !workspace.inspectorPath().isEmpty() || server.requests.size() != requests) {
                 std::fprintf(stderr, "Table drag: touch=%d before=%g after=%g moving=%d inspector=%s requests=%lld/%lld\n",
@@ -5536,8 +5539,12 @@ bool execute(const QString& requestedScenario) {
                 if (!point) return failed("geometry/focused resource point missing");
                 QTest::mouseMove(window,radar->mapToScene(point->bounds.center()).toPoint());
                 if (!renderedFrame()) return failed("renderer/hover frame missing");
-                if (!geometryValid(true) || scene(radar)!=initialMap)
+                // Hover details are resolved on the next Qt event turn. A rendered
+                // frame can arrive before that update, especially under CI load.
+                if (!waitFor([&] { return geometryValid(true); }) || scene(radar)!=initialMap)
                     return failed("geometry/focus or hover resized map or misplaced overlay");
+                if (!renderedFrame() || !geometryValid(true))
+                    return failed("geometry/resource details disappeared after hover");
                 if (!painted(index)) return false;
             }
             if (server.requests.size()!=calls || workspace.resourceCount()!=expectedRows || !workspace.inspectorPath().isEmpty())

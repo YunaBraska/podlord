@@ -1086,6 +1086,20 @@ Every probe must stop its owned process tree and drain its diagnostic streams.
 
 The C++/Qt application is the maintained product and publication target. All five native platform families are accepted for the first complete release. Platform-specific differences require explicit approval rather than inference. Authentication integration, deployment obligations and migration still require evidence. No browser version or browser backend is in scope.
 
+### Local error notifications on every platform
+
+| ID | Requirement |
+|---|---|
+| NOT-001 | macOS, Windows, Linux, Android and iOS MUST offer the same global notification setting when the operating system can deliver actionable local notifications. Enabling it MUST request permission where required. A rejected or unavailable permission MUST leave the setting off. |
+| NOT-002 | A newly observed error MUST name its error and the newest affected resource, show the count of affected resources, and open that exact resource in its owning inspector when the notification is activated. A notification from a closed context or a previous app process MUST reopen its context before navigating. Switching tabs, scaling a workload or replacing a crashing Pod MUST NOT replay the same incident within its 24-hour deduplication window. The first complete load establishes a silent baseline. |
+| NOT-003 | Notification delivery MUST use only locally observed cluster data. Mobile delivery while the app is suspended is subject to operating-system execution limits. It MUST NOT be described as guaranteed background monitoring or as requiring a server for notifications created while Podlord is running. |
+| NOT-004 | Each platform's package MUST build with its native notification adapter. Release evidence MUST include permission, denial, delivery, activation and repeated-error behavior on the actual operating system or a representative simulator. A compiler-only result MUST NOT be reported as a successful notification journey. |
+
+The system password store is a separate platform gate. Android uses an app-private
+encrypted store with its key in Android Keystore. iOS uses Keychain Services.
+Neither mobile platform may silently use the Linux Secret Service path or store
+credentials as plaintext.
+
 Every supported target must exercise the applicable public behavior against this specification and its platform capability matrix. A preserved artifact alone is not reproducible evidence: record its toolchain, dependencies and build/run commands.
 
 Test cleanup is mandatory on success, failure, interruption, and partial setup. Stop and remove task-owned ephemeral containers and other temporary resources without pruning unrelated resources; retain at most the latest task-owned test image where needed. Coverage gates are 95 percent lines and 85 percent branches overall, with at least 90 percent branch coverage for newly introduced native logic. The current AWS/OIDC implementation is gated per owning source file. Hierarchical Radar/Map logic has an explicit 90-percent aggregate branch gate across RadarIsland synchronization, layout, painting and text-color updates, Workspace view selection, and their local functions. All five owners must be present in the report. Future new logic must be added to an equally explicit gate. Percentage gates do not replace behavioral parity evidence.

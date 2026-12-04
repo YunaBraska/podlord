@@ -70,6 +70,11 @@ if(BUILD_TESTING)
     endforeach()
     add_executable(settings-layout-ui-test tests/settings_layout_ui_test.cpp tests/ui_input.h)
     target_link_libraries(settings-layout-ui-test PRIVATE podlord_workspace Qt6::Test)
+    foreach(style Basic Fusion)
+        add_test(NAME native.settings_layout.desktop_notifications_${style} COMMAND settings-layout-ui-test desktop_notifications_control)
+        set_tests_properties(native.settings_layout.desktop_notifications_${style} PROPERTIES TIMEOUT 30
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=${style}")
+    endforeach()
     add_test(NAME native.settings_layout.kubeconfig_default_folder COMMAND settings-layout-ui-test kubeconfig_default_folder)
     set_tests_properties(native.settings_layout.kubeconfig_default_folder PROPERTIES TIMEOUT 30
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Basic")
@@ -410,7 +415,27 @@ if(NOT IOS)
     add_executable(podlord-source src/source_main.cpp)
     target_link_libraries(podlord-source PRIVATE podlord_sources)
 endif()
-add_library(podlord_workspace STATIC src/read_settings.cpp src/table_layout.cpp src/workspace_table_layout.cpp src/view_state.cpp  src/workspace_view_state.cpp src/workspace_field_filters.cpp src/appearance.cpp src/workspace_appearance.cpp src/pod_logs.cpp src/resource_client.cpp src/resource_graph.cpp src/container_files.cpp src/resource_port_forward.cpp src/port_forward_transport.cpp src/workspace_port_forward.cpp src/workspace.cpp src/resource_filter.cpp src/kind_glyph.cpp src/radar_island.cpp src/map_previews.cpp src/workspace_map.cpp src/alerts.cpp src/resource_metrics.cpp)
+add_library(podlord_workspace STATIC src/read_settings.cpp src/desktop_notifications.cpp src/table_layout.cpp src/workspace_table_layout.cpp src/view_state.cpp  src/workspace_view_state.cpp src/workspace_field_filters.cpp src/appearance.cpp src/workspace_appearance.cpp src/pod_logs.cpp src/resource_client.cpp src/resource_graph.cpp src/container_files.cpp src/resource_port_forward.cpp src/port_forward_transport.cpp src/workspace_port_forward.cpp src/workspace.cpp src/resource_filter.cpp src/kind_glyph.cpp src/radar_island.cpp src/map_previews.cpp src/workspace_map.cpp src/alerts.cpp src/resource_metrics.cpp)
+if(APPLE)
+    target_sources(podlord_workspace PRIVATE src/desktop_notifications_mac.mm)
+    target_link_libraries(podlord_workspace PUBLIC "-framework UserNotifications")
+    if(IOS)
+        target_link_libraries(podlord_workspace PUBLIC "-framework UIKit")
+    else()
+        target_link_libraries(podlord_workspace PUBLIC "-framework AppKit")
+    endif()
+elseif(ANDROID)
+    target_sources(podlord_workspace PRIVATE src/desktop_notifications_android.cpp)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
+    target_sources(podlord_workspace PRIVATE src/desktop_notifications_linux.cpp)
+    target_link_libraries(podlord_workspace PUBLIC Qt6::DBus)
+elseif(WIN32)
+    target_sources(podlord_workspace PRIVATE src/desktop_notifications_windows.cpp)
+    target_link_libraries(podlord_workspace PUBLIC RuntimeObject)
+else()
+    target_sources(podlord_workspace PRIVATE src/desktop_notifications_stub.cpp)
+endif()
 target_link_libraries(podlord_workspace PUBLIC podlord_sources Qt6::Concurrent Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::WebSockets PRIVATE yaml-cpp::yaml-cpp)
 # LLVM can decline unrolling in inlined Qt loops; retain that advisory without weakening correctness warnings.
 set_source_files_properties(src/alerts.cpp PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang>:-Wno-error=pass-failed>")
@@ -432,6 +457,33 @@ elseif(UNIX AND NOT ANDROID)
     target_link_libraries(podlord_workspace PRIVATE PkgConfig::LIBSECRET)
 endif()
 if(BUILD_TESTING)
+    add_executable(desktop-notifications-test tests/desktop_notifications_test.cpp)
+    target_link_libraries(desktop-notifications-test PRIVATE podlord_workspace Qt6::Test)
+    add_test(NAME native.notifications.permission_and_incidents COMMAND desktop-notifications-test)
+    set_tests_properties(native.notifications.permission_and_incidents PROPERTIES TIMEOUT 45 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+        find_program(DBUS_RUN_SESSION dbus-run-session REQUIRED)
+        add_executable(linux-notifications-test tests/linux_notifications_test.cpp)
+        target_link_libraries(linux-notifications-test PRIVATE podlord_workspace Qt6::Test Qt6::DBus)
+        add_test(NAME native.notifications.linux_dbus_delivery_and_activation
+            COMMAND "${DBUS_RUN_SESSION}" -- "$<TARGET_FILE:linux-notifications-test>")
+        set_tests_properties(native.notifications.linux_dbus_delivery_and_activation PROPERTIES TIMEOUT 30)
+        find_program(XVFB_RUN xvfb-run)
+        find_program(DUNST dunst)
+        find_program(XDOTOOL xdotool)
+        find_program(XWININFO xwininfo)
+        if(XVFB_RUN AND DUNST AND XDOTOOL AND XWININFO)
+            add_test(NAME native.notifications.linux_desktop_display_and_click
+                COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/linux_notification_smoke.sh" "$<TARGET_FILE:linux-notifications-test>")
+            set_tests_properties(native.notifications.linux_desktop_display_and_click PROPERTIES TIMEOUT 30)
+        endif()
+    elseif(APPLE AND NOT IOS)
+        add_executable(mac-notifications-smoke MACOSX_BUNDLE EXCLUDE_FROM_ALL tests/mac_notifications_smoke.mm)
+        target_link_libraries(mac-notifications-smoke PRIVATE podlord_workspace Qt6::Gui)
+        set_target_properties(mac-notifications-smoke PROPERTIES
+            MACOSX_BUNDLE_GUI_IDENTIFIER "dev.podlord.notifications-smoke"
+            MACOSX_BUNDLE_BUNDLE_NAME "Podlord Notification Smoke")
+    endif()
     add_executable(resource-graph-test tests/resource_graph_test.cpp)
     target_link_libraries(resource-graph-test PRIVATE podlord_workspace)
     add_test(NAME native.graph.connected_depths COMMAND resource-graph-test)
@@ -834,6 +886,10 @@ if(BUILD_TESTING)
         endforeach()
     endforeach()
     add_executable(alert_ui_test tests/alert_ui_test.cpp tests/browser_boundary.h)
+    add_test(NAME native.notifications.click_opens_inspector COMMAND alert_ui_test desktop_notification_navigation)
+    add_test(NAME native.notifications.reopen_context_from_click COMMAND alert_ui_test desktop_notification_reopens_context)
+    set_tests_properties(native.notifications.click_opens_inspector native.notifications.reopen_context_from_click PROPERTIES TIMEOUT 30
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Basic;PODLORD_DISABLE_AUDIO=1")
     foreach(scenario valid_to_draft_restart disabled_to_draft_restart draft_round_trip draft_enable editor_close_clean editor_close_dirty zoom_preview_percent zoom_preview_repeat zoom_preview_busy zoom_preview_scope_reset zoom_preview_refresh_in_flight zoom_preview_invalid_input zoom_preview_regex_limit zoom_preview_keyboard zoom_preview_many zoom_preview_default zoom_preview_unsaved zoom_preview_fallback zoom_preview_invalid zoom_preview_empty zoom_preview_no_session zoom_preview_narrow zoom_preview_hidden zoom_preview_disabled layout layout_narrow layout_light scroll scroll_narrow locked keyboard sound_preview sound_control_select sound_control_none toggle toggle_failure sort copy groups remove_criterion group_guard failed_draft)
         foreach(style Basic Fusion)
             add_test(NAME native.alert_ui.reference_${scenario}_${style} COMMAND alert_ui_test reference_${scenario})
@@ -956,7 +1012,7 @@ if(BUILD_TESTING)
     set_tests_properties(native.logs.compact_scroll_Basic native.logs.compact_scroll_Fusion PROPERTIES FAIL_REGULAR_EXPRESSION "Binding loop detected")
     add_executable(read_settings_test tests/read_settings_test.cpp)
     target_link_libraries(read_settings_test PRIVATE podlord_workspace)
-    set(read_settings_cases reject_obsolete_format migrate_v9 inactive_zero_migration inactive_zero_rejected water_save water_maximum water_invalid_low water_invalid_high water_flag_invalid water_speed_fraction water_speed_string water_speed_low water_speed_high water_missing missing empty_profile relative_profile profile_file parent_file
+    set(read_settings_cases reject_obsolete_format migrate_v9 desktop_notifications_migration inactive_zero_migration inactive_zero_rejected water_save water_maximum water_invalid_low water_invalid_high water_flag_invalid water_speed_fraction water_speed_string water_speed_low water_speed_high water_missing missing empty_profile relative_profile profile_file parent_file
         invalid_limit_low invalid_limit_high invalid_inactive maximum zero private conflict repeat concurrent busy lock_io settings_directory
         oversized malformed empty_document array_root scalar_root extra_key missing_key version_string version_future
         limit_string limit_negative limit_fraction limit_high limit_null inactive_string inactive_negative inactive_fraction inactive_high inactive_null
@@ -2264,4 +2320,35 @@ endif()
 if(BUILD_TESTING AND TARGET container-terminal-ui-test AND NOT IOS AND NOT ANDROID)
     add_test(NAME native.terminal.syntax_timing COMMAND container-terminal-ui-test syntax_timing)
     set_tests_properties(native.terminal.syntax_timing PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE LABELS performance ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Basic;PODLORD_DISABLE_AUDIO=1")
+endif()
+
+if(WIN32)
+    # CMake and Qt emit several vcxproj files in one directory. NuGet must not
+    # let their assets files overwrite one another during solution restore.
+    file(WRITE "${CMAKE_BINARY_DIR}/Directory.Build.props" [=[
+<Project>
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <_NuGetTargetFallbackMoniker>$(_NuGetTargetFallbackMoniker);native,Version=v0.0</_NuGetTargetFallbackMoniker>
+  </PropertyGroup>
+</Project>
+]=])
+    # C++/WinRT generates the Windows App SDK headers from the package's WinMD references.
+    set(podlord_windows_app_sdk Microsoft.WindowsAppSDK.Foundation_2.7.0)
+    set(podlord_cppwinrt Microsoft.Windows.CppWinRT_3.0.260818.1)
+    set_property(TARGET podlord_workspace PROPERTY VS_PACKAGE_REFERENCES "${podlord_windows_app_sdk};${podlord_cppwinrt}")
+    get_property(podlord_native_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN LISTS podlord_native_targets)
+        get_target_property(kind ${target} TYPE)
+        if(NOT kind STREQUAL "EXECUTABLE")
+            continue()
+        endif()
+        get_target_property(links ${target} LINK_LIBRARIES)
+        if("podlord_workspace" IN_LIST links)
+            set_property(TARGET ${target} PROPERTY VS_PACKAGE_REFERENCES "${podlord_windows_app_sdk}")
+        endif()
+    endforeach()
+    set_target_properties(podlord-native PROPERTIES
+        VS_GLOBAL_WindowsPackageType None
+        VS_GLOBAL_WindowsAppSDKSelfContained true)
 endif()

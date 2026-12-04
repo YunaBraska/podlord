@@ -4,6 +4,7 @@
 #include <functional>
 #include <QSslSocket>
 #include "workspace.h"
+#include "desktop_notifications.h"
 #include "window_host.h"
 #include "graphics_configuration.h"
 #include <QCommandLineParser>
@@ -46,6 +47,7 @@ int main(int argc, char** argv) {
 #endif
     if (!podlord::configureGraphics()) { std::fputs("Cannot configure native graphics.\n", stderr); return 1; }
     PodlordApplication app(argc, argv);
+    podlord::initializeSystemDesktopNotifications();
     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_STYLE")) QQuickStyle::setStyle("Fusion");
     QCoreApplication::setApplicationName("Podlord Native");
     QCoreApplication::setApplicationVersion(QString::fromLatin1(PODLORD_APP_VERSION));

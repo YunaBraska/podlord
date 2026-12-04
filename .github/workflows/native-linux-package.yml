@@ -135,7 +135,9 @@ jobs:
         run: |
           set -eu
           out="$RUNNER_TEMP/linux-distribution"
+          # D-Bus needs the host runner's UID in the container password database.
           docker run --rm --cidfile "$out/tests.cid" --user "$(id -u):$(id -g)" \
+            -v /etc/passwd:/etc/passwd:ro \
             -v "$GITHUB_WORKSPACE:/source:ro" -v "$out:/output" \
             -e HOME=/tmp/podlord-home -e PODLORD_NATIVE_BUILD_DIR=/output/tests \
             -e PODLORD_VERSION \
