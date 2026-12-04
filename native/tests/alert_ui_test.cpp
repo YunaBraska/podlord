@@ -1403,8 +1403,8 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
                 return table && current && current->isVisible() && QRectF(QPointF{},table->size()).contains(current->mapToItem(table,{current->width()/2,current->height()/2}));
             })) { std::fprintf(stderr,"Radar resource surface did not become operable.\n"); return false; }
         const auto requests=server.requests; auto* cell=radar ? podlord::test::radarTarget(window,0) : item(window,"cell_0_5");
-        cell->forceActiveFocus();
-        QTest::mouseMove(window,cell->mapToScene({cell->width()/2,cell->height()/2}).toPoint());
+        cell->forceActiveFocus(Qt::TabFocusReason);
+        if (radar) QTest::mouseMove(window,cell->mapToScene({cell->width()/2,cell->height()/2}).toPoint());
         const bool shown=waitFor([&] {
             for (auto* surface : QGuiApplication::allWindows()) if (auto* quick=qobject_cast<QQuickWindow*>(surface)) {
                 const auto* tip=item(quick,radar ? "radarInfoStatus" : "plainTipText");
@@ -1413,10 +1413,8 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
             }
             if (!radar) {
                 auto* current=item(window,"cell_0_5");
-                auto* table=item(window,"resourceTable");
-                if (current && table && current->isVisible() && !current->property("hovered").toBool()
-                    && QRectF(QPointF{},table->size()).contains(current->mapToItem(table,{current->width()/2,current->height()/2})))
-                    QTest::mouseMove(window,current->mapToScene({current->width()/2,current->height()/2}).toPoint());
+                if (current && current->isVisible() && !current->hasActiveFocus())
+                    current->forceActiveFocus(Qt::TabFocusReason);
             }
             return false;
         });
