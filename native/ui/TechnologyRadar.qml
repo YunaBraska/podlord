@@ -99,6 +99,10 @@ Pane {
                         }
                     }
                     Connections {
+                        target: plot
+                        function onDiameterChanged() { rings.requestPaint() }
+                    }
+                    Connections {
                         target: workspace
                         function onAppearanceChanged() { rings.requestPaint() }
                     }
