@@ -10,6 +10,7 @@
 #include "view_state.h"
 #include "resource_display_model.h"
 #include "resource_metrics.h"
+#include "technology_inventory.h"
 #include "release_updates.h"
 #include <QFuture>
 #include <QFutureWatcher>
@@ -66,6 +67,7 @@ public:
         QList<Row> rows;
         QList<QVariant> sortValues;
         std::shared_ptr<const ResourceGraph> graph;
+        std::shared_ptr<const TechnologyInventory> technology;
         int sortColumn = -1;
     };
     explicit ResourceTable(QObject* parent = nullptr,
@@ -244,6 +246,9 @@ class Workspace final : public QObject {
     Q_PROPERTY(int resourceCount READ resourceCount NOTIFY resourcePresentationChanged)
     Q_PROPERTY(int totalResourceCount READ totalResourceCount NOTIFY resourcePresentationChanged)
     Q_PROPERTY(QVariantMap healthSummary READ healthSummary NOTIFY resourcePresentationChanged)
+    Q_PROPERTY(QVariantList technologyImages READ technologyImages NOTIFY technologyInventoryChanged)
+    Q_PROPERTY(QVariantList technologyApis READ technologyApis NOTIFY technologyInventoryChanged)
+    Q_PROPERTY(bool technologyReady READ technologyReady NOTIFY technologyInventoryChanged)
     Q_PROPERTY(QAbstractItemModel* dashboardTable READ dashboardTable CONSTANT)
     Q_PROPERTY(QString dashboardSummary READ dashboardSummary NOTIFY dashboardChanged)
     Q_PROPERTY(QVariantList pulseMetrics READ pulseMetrics NOTIFY dashboardChanged)
@@ -573,6 +578,13 @@ public:
     QString dashboardSummary() const { return dashboardSummary_; }
     QVariantList pulseMetrics() const { return pulseMetrics_; }
     QVariantMap healthSummary() const { return client_.healthSummary(active_); }
+    QVariantList technologyImages() const { return technologyInventory_ ? technologyInventory_->images : QVariantList{}; }
+    QVariantList technologyApis() const { return technologyInventory_ ? technologyInventory_->apiKinds : QVariantList{}; }
+    bool technologyReady() const { return technologyReady_; }
+    Q_INVOKABLE QVariantList technologyResources(const QString& category, const QString& key) const {
+        return !technologyInventory_ ? QVariantList{} : category == "images" ? technologyInventory_->imageResources.value(key)
+            : category == "apis" ? technologyInventory_->apiResources.value(key) : QVariantList{};
+    }
     QVariantMap radarView() const { return currentNavigation().radarView; }
     bool mapOverview() const;
     QVariantList mapContexts() const { return mapContexts_; }
@@ -820,6 +832,7 @@ signals:
     void catalogsChanged();
     void mapContextsChanged();
     void resourcePresentationChanged();
+    void technologyInventoryChanged();
     void incidentAiChanged();
     void fieldFiltersChanged();
     void filterPresetsChanged();
@@ -980,6 +993,9 @@ private:
         QFutureWatcher<ResourceTable::PreparedSnapshot>* watcher;
     };
     std::optional<SnapshotPreparation> snapshotPreparation_;
+    std::shared_ptr<const TechnologyInventory> technologyInventory_;
+    QString technologySession_;
+    bool technologyReady_ = false;
     void prepareSnapshot();
     ResourceFilter table_;
     ResourceDisplayModel visibleTable_{&table_};

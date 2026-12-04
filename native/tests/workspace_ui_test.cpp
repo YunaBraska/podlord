@@ -247,6 +247,16 @@ public:
                         const bool second = !url.query().isEmpty() && url.query().contains("continue=");
                         const QString token = second && scenario != "repeated_page" ? "" : "next token";
                         document = {{"metadata", QJsonObject{{"continue", token}}}, {"items", QJsonArray{pod(second ? "bravo" : "alpha")}}};
+                        if (scenario == "technology_radar" || scenario == "technology_context_switch") {
+                            auto observed = pod(second ? "bravo" : "alpha");
+                            const auto image = scenario == "technology_context_switch"
+                                ? (authorization == "Bearer inactive-token" ? "registry.example/other:v9" : "registry.example/worker:v2")
+                                : (second ? "registry.example:5000/team/worker:v3" : "registry.example:5000/team/worker:v2");
+                            QJsonArray containers{QJsonObject{{"name", "worker"}, {"image", image}}};
+                            if (!second && scenario == "technology_radar") containers.append(QJsonObject{{"name", "sidecar"}, {"image", "redis@sha256:abc"}});
+                            observed["spec"] = QJsonObject{{"containers", containers}};
+                            document["items"] = QJsonArray{observed};
+                        }
                         if (scenario.startsWith("shell_source_rebind") && authorization == "Bearer replacement-token")
                             document = {{"metadata", QJsonObject{}}, {"items", QJsonArray{pod("replacement")}}};
                         if (scenario == "invalid_list") document["items"] = QJsonArray{QJsonObject{{"kind", "Pod"}, {"metadata", QJsonObject{{"name", "../escape"}}}}};
@@ -806,7 +816,7 @@ bool execute(const QString& requestedScenario) {
     bool mapRadar=requestedScenario.startsWith("radar_map_");
     const bool initialFit=requestedScenario=="radar_autofit" || requestedScenario=="radar_map_autofit";
     const QString scenario=initialFit ? QStringLiteral("radar_initial_population") : mapRadar ? "radar_"+requestedScenario.mid(10) : requestedScenario;
-    const bool twoContexts = scenario == "session_tabs_controls" || scenario == "context_alias_tab_menu" || scenario == "context_chooser_tabs" || (scenario.startsWith("map_") && scenario!="map_source_enter") || scenario == "shell_map_session" || scenario == "view_restore_scope" || scenario == "quick_open_open_context" || scenario == "table_cluster_switch" || scenario == "initial_load_navigation" || scenario.startsWith("shell_health_tab_switch") || scenario == "radar_session" || scenario == "radar_island_session" || scenario == "inactive_sync" || scenario == "inspector_secret_session" || scenario.startsWith("inspector_edit_session_") || scenario.startsWith("inspector_edit_open_context_") || scenario.startsWith("inspector_edit_map_history_");
+    const bool twoContexts = scenario == "session_tabs_controls" || scenario == "context_alias_tab_menu" || scenario == "context_chooser_tabs" || (scenario.startsWith("map_") && scenario!="map_source_enter") || scenario == "shell_map_session" || scenario == "view_restore_scope" || scenario == "quick_open_open_context" || scenario == "table_cluster_switch" || scenario == "technology_context_switch" || scenario == "initial_load_navigation" || scenario.startsWith("shell_health_tab_switch") || scenario == "radar_session" || scenario == "radar_island_session" || scenario == "inactive_sync" || scenario == "inspector_secret_session" || scenario.startsWith("inspector_edit_session_") || scenario.startsWith("inspector_edit_open_context_") || scenario.startsWith("inspector_edit_map_history_");
     QTemporaryDir temporary;
     if (!temporary.isValid()) return false;
     KubernetesBoundary server(scenario == "shell_metric_zero" ? "radar_quick_info" : scenario == "radar_context_identity" ? "radar_initial_population" : scenario == "shell_search_events" || scenario=="columns_isolation" || scenario=="shell_sidebar" || scenario.startsWith("view_restore_event_") ? "filter_event_message" : scenario == "query_event" ? "find_event" : scenario);
@@ -1951,6 +1961,69 @@ bool execute(const QString& requestedScenario) {
     if (!scenario.startsWith("map_")) {
         if (!waitFor([&] { return workspace.totalResourceCount() > 0 || !workspace.loading(); }, 15000)) return false;
         if (workspace.totalResourceCount() > 0 && !click(window,item(window,"resourcesWorkspaceButton"))) return false;
+    }
+    if (scenario == "technology_radar") {
+        if (!waitFor([&] { return workspace.technologyReady() && workspace.technologyImages().size() == 2; }, 15000)
+            || !click(window, item(window, "technologyWorkspaceButton"))
+            || !waitFor([&] { auto* chart = item(window, "technologyChart");
+                return workspace.workspacePage() == "technology" && chart && chart->isVisible() && item(window, "technologyMarker_0"); })) return false;
+        const auto first = workspace.technologyImages().first().toMap();
+        if (first.value("name") != "worker" || first.value("count") != 2
+            || first.value("versions").toList().size() != 2 || !saveShellFrame(window, scenario)) return false;
+        if (!click(window, item(window, "technologyMarker_0"))
+            || !waitFor([&] { auto* dialog = window->findChild<QObject*>("technologyDetail");
+                return dialog && dialog->property("visible").toBool() && item(window, "technologyResources"); })) return false;
+        auto* references = item(window, "technologyResources");
+        if (!references || !waitFor([&] { return references->property("count").toInt() == 2; })
+            || !click(window, item(window, "technologyDetailClose"))) return false;
+        auto* search = item(window, "technologySearch");
+        if (!search || !type(window, search, "redis")
+            || !waitFor([&] { auto* marker = item(window, "technologyMarker_0");
+                return item(window, "technologyList")->property("count").toInt() == 1
+                    && marker && marker->property("modelData").toMap().value("name") == "redis"; })) return false;
+        if (!click(window, item(window, "technologyApis"))
+            || !waitFor([&] { return !workspace.technologyApis().isEmpty() && item(window, "technologyCount")->property("text").toString().contains("API"); })) return false;
+        window->resize(480, 720);
+        if (!waitFor([&] { auto* chart = item(window, "technologyChart"); auto* list = item(window, "technologyList");
+                return chart && list && chart->isVisible() && list->isVisible() && chart->height() >= 180; })) return false;
+        if (!saveShellFrame(window, "technology-radar-compact")) return false;
+        if (!click(window, item(window, "technologyImages")) || !click(window, item(window, "technologyMarker_0"))
+            || !waitFor([&] { auto* list = item(window, "technologyResources"); return list && list->property("count").toInt() == 2; })
+            || !click(window, item(window, "technologyResource_0"))) return false;
+        return waitFor([&] { return !workspace.inspectorPath().isEmpty(); });
+    }
+    if (scenario == "technology_empty") {
+        if (!waitFor([&] { return workspace.technologyReady(); }, 15000)
+            || !click(window, item(window, "technologyWorkspaceButton"))
+            || !waitFor([&] { auto* empty = item(window, "technologyEmpty"); return empty && empty->isVisible(); })) return false;
+        return workspace.technologyImages().isEmpty() && !workspace.technologyApis().isEmpty()
+            && click(window, item(window, "technologyApis")) && item(window, "technologyList")->property("count").toInt() > 0;
+    }
+    if (scenario == "technology_context_switch") {
+        if (!waitFor([&] { return workspace.technologyReady() && workspace.technologyImages().size() == 1; }, 15000)) return false;
+        const auto first = workspace.currentSession();
+        const auto firstName = workspace.technologyImages().first().toMap().value("name").toString();
+        if (firstName != "worker" && firstName != "other") return false;
+        const auto secondName = firstName == "worker" ? "other" : "worker";
+        const auto second = workspace.contexts().first().toMap().value("id").toString() == workspace.mapContextIdentity().value("id").toString()
+            ? workspace.contexts().last().toMap().value("id").toString()
+            : workspace.contexts().first().toMap().value("id").toString();
+        if (!workspace.setWorkspacePage("technology")
+            || !workspace.openContext(second)
+            || !waitFor([&] { return workspace.currentSession() != first && workspace.technologyReady()
+                && workspace.technologyImages().size() == 1
+                && workspace.technologyImages().first().toMap().value("name") == secondName; }, 15000)) {
+            qWarning() << "Switch to second context" << first << second << secondName << workspace.currentSession()
+                << workspace.loading() << workspace.error() << workspace.technologyReady() << workspace.technologyImages();
+            return false;
+        }
+        if (!workspace.activate(first)) return false;
+        const bool restored = waitFor([&] { return workspace.currentSession() == first && workspace.technologyReady()
+            && workspace.technologyImages().size() == 1
+            && workspace.technologyImages().first().toMap().value("name") == firstName; }, 15000);
+        if (!restored) qWarning() << "Restore first context" << first << firstName << workspace.currentSession()
+            << workspace.loading() << workspace.error() << workspace.technologyReady() << workspace.technologyImages();
+        return restored;
     }
     if (scenario == "shell_source_rebind" || scenario == "shell_source_rebind_invalid") {
         const auto session = workspace.currentSession();

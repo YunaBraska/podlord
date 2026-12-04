@@ -30,6 +30,7 @@ It turns Kubernetes from scattered YAML and terminal state into one cache-backed
 - Start native Kubernetes port-forwards for supported running Pods and Services.
 - Show live API request diagnostics, audit rows, cache telemetry, and process memory diagnostics.
 - Render a deterministic radar map of resources and relationships.
+- Show a separate Tech Radar of observed container images, tags, digests, Kubernetes API kinds, and their usage counts.
 - Apply rule-based alerts to radar and resource rows.
 - Play local bundled alert sounds without opening a browser.
 
@@ -42,6 +43,24 @@ other resources. Do not freeze a subset or maintain a
 second topology to preserve old coordinates. With the same resource set and
 context identity, the island remains deterministic across sessions; filters change membership,
 not the full-cache terrain. Real Namespace resources stay selectable.
+
+### Tech Radar from observed resources
+
+Tech Radar uses the selected context's cached resource snapshot. It adds no
+Kubernetes requests. Image frequency is the number of distinct observed Pods
+using an image repository. Multiple containers with the same image in one Pod
+count once. Controller templates do not add another running use. The full
+repository identifies an image, so equal short names from different registries
+stay separate. Tags and digests are shown as observed. They do not prove the
+software version inside an image.
+
+The API-kind view counts observed resource identities by API group and kind and
+shows their exact API versions. The radar orders items by count and places more
+frequent items nearer the center. A bounded chart shows the leading items;
+the searchable list retains all of them. Opening an item shows exact image or
+API versions and linked resource names. A resource opens in the inspector.
+Projection runs with the existing background snapshot preparation and updates
+when that context's cache changes. Empty and still-indexing states are distinct.
 
 ## Operational Model
 

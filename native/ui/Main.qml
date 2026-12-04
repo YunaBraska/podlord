@@ -97,6 +97,7 @@ ApplicationWindow {
     }
     Action { id: mapCommand; text: "Open Map"; checkable: true; checked: workspace.workspacePage === "map"; onTriggered: workspace.workspacePage === "map" && !workspace.mapOverview ? workspace.showMapOverview() : workspace.setWorkspacePage("map") }
     Action { id: resourcesCommand; enabled: window.hasResources; text: "Open Resources"; checkable: true; checked: workspace.workspacePage === "resources" || workspace.workspacePage === "dashboard"; onTriggered: workspace.setWorkspacePage("resources") }
+    Action { id: technologyCommand; enabled: workspace.currentSession !== ""; text: workspace.uiText["tech.title"]; checkable: true; checked: workspace.workspacePage === "technology"; onTriggered: { sidebarDrawer.close(); workspace.setWorkspacePage("technology") } }
     Action { id: eventsCommand; enabled: window.hasEvents; text: "Open Events"; checkable: true; checked: workspace.workspacePage === "events"; onTriggered: workspace.setWorkspacePage("events") }
     Action { id: sourcesCommand; text: "Open Sources Settings"; onTriggered: { if (workspace.setWorkspacePage("settings")) settingsLoader.item.section = "sources" } }
     Action { id: portCommand; text: "Open Port Forwards"; enabled: workspace.canPortForward; onTriggered: workspace.preparePortForward() }
@@ -104,7 +105,7 @@ ApplicationWindow {
     Action { id: connectionsCommand; enabled: window.hasConnections; text: workspace.uiText["nav.ports"]; checkable: true; checked: workspace.workspacePage === "ports"; onTriggered: workspace.setWorkspacePage("ports") }
     ActionGroup {
         id: workspaceNavigationActions
-        actions: [mapCommand, resourcesCommand, eventsCommand, connectionsCommand, settingsCommand]
+        actions: [mapCommand, resourcesCommand, technologyCommand, eventsCommand, connectionsCommand, settingsCommand]
     }
     Action { id: sidebarCommand; text: "Show or hide radar and filters"; enabled: workspace.currentSession !== ""; onTriggered: window.toggleSidebar() }
     Action { id: musicCommand; text: workspace.uiText[workspace.music.playing ? "music.pause" : "music.play"]; onTriggered: workspace.music.playing ? workspace.music.pause() : workspace.music.play() }
@@ -126,7 +127,7 @@ ApplicationWindow {
         onTriggered: quickChooser.open()
     }
     Action { id: problemsCommand; text: "Toggle Problems"; enabled: workspace.currentSession !== ""; onTriggered: workspace.setFilterMode(workspace.problemsOnly ? "" : "problems") }
-    CommandPalette { id: commands; actions: [mapCommand, resourcesCommand, eventsCommand, sourcesCommand, portCommand, settingsCommand, problemsCommand] }
+    CommandPalette { id: commands; actions: [mapCommand, resourcesCommand, technologyCommand, eventsCommand, sourcesCommand, portCommand, settingsCommand, problemsCommand] }
     Shortcut { sequences: ["Ctrl+K", "Meta+K"]; onActivated: commands.open() }
     Shortcut { sequences: [StandardKey.Find]; enabled: workspace.workspacePage === "map" && !workspace.mapOverview; onActivated: { window.searchOpen = true; Qt.callLater(window.focusSearchIfOpen) } }
     Shortcut { sequences: [StandardKey.Back]; enabled: workspace.workspacePage !== "map" && workspace.canInspectBack; onActivated: workspace.navigateInspector(-1) }
@@ -652,7 +653,7 @@ ApplicationWindow {
                     LayoutMirroring.enabled: workspace.uiRightToLeft
                     LayoutMirroring.childrenInherit: true
                     spacing: window.touchLayout ? 0 : 4
-                    readonly property var controls: [quickOpenControl, mapControl, resourcesControl, eventsControl, connectionsControl, settingsControl, musicControl, searchToggle]
+                    readonly property var controls: [quickOpenControl, mapControl, resourcesControl, technologyControl, eventsControl, connectionsControl, settingsControl, musicControl, searchToggle]
                     readonly property real fullWidth: controls.filter(control => control.available !== false)
                         .reduce((total, control) => total + control.implicitWidth + spacing, workspaceActionsButton.implicitWidth)
                     function fits(control) {
@@ -667,6 +668,7 @@ ApplicationWindow {
                     IconButton { id: quickOpenControl; readonly property bool available: true; objectName: "quickOpenDropdown"; glyph: "Add"; glyphColor: workspace.appearanceColors.success; action: quickOpenCommand; visible: navigationRow.fits(this) }
                     NavButton { id: mapControl; readonly property bool available: true; objectName: "mapWorkspaceButton"; glyph: "Cluster"; action: mapCommand; text: workspace.uiText["nav.map"]; visible: available && navigationRow.fits(this) }
                     NavButton { id: resourcesControl; readonly property bool available: window.hasResources; objectName: "resourcesWorkspaceButton"; glyph: "Pod"; action: resourcesCommand; text: workspace.uiText["nav.resources"]; visible: available && navigationRow.fits(this) }
+                    NavButton { id: technologyControl; readonly property bool available: workspace.currentSession !== ""; objectName: "technologyWorkspaceButton"; glyph: "CustomResourceDefinition"; action: technologyCommand; text: workspace.uiText["tech.title"]; visible: available && navigationRow.fits(this) }
                     NavButton { id: eventsControl; readonly property bool available: window.hasEvents; objectName: "eventsWorkspaceButton"; glyph: "Event"; action: eventsCommand; text: workspace.uiText["nav.events"]; visible: available && navigationRow.fits(this) }
                     NavButton { id: connectionsControl; readonly property bool available: window.hasConnections; objectName: "portForwardTasksButton"; glyph: "Service"; action: connectionsCommand; Accessible.name: "Connections in this tab"; visible: available && navigationRow.fits(this) }
                     NavButton { id: settingsControl; objectName: "settingsWorkspaceButton"; glyph: "Settings"; action: settingsCommand; text: workspace.uiText["nav.settings"]; visible: navigationRow.fits(this) }
@@ -712,7 +714,7 @@ ApplicationWindow {
                 Layout.preferredHeight: implicitHeight
                 onDetailsRequested: window.openDashboard()
             }
-            IconButton { id: sidebarControl; objectName: "toggleSidebar"; glyph: "Sidebar"; action: sidebarCommand; visible: workspace.currentSession !== "" && !(workspace.workspacePage === "map" && workspace.mapOverview) }
+            IconButton { id: sidebarControl; objectName: "toggleSidebar"; glyph: "Sidebar"; action: sidebarCommand; visible: workspace.currentSession !== "" && workspace.workspacePage !== "technology" && !(workspace.workspacePage === "map" && workspace.mapOverview) }
             IconButton { id: closeContextControl; objectName: "closeCurrentSession"; glyph: "Close"; text: "Close context"; visible: workspace.currentSession !== "" && workspace.tabs.length < 2; enabled: !workspace.busy; onClicked: workspace.close(workspace.currentSession) }
         }
     }
@@ -1159,6 +1161,13 @@ ApplicationWindow {
                     }
                 }
                 Loader {
+                    id: technologyView
+                    anchors.fill: parent
+                    visible: workspace.workspacePage === "technology"
+                    active: visible
+                    sourceComponent: TechnologyRadar {}
+                }
+                Loader {
                     anchors.fill: parent
                     visible: workspace.workspacePage === "dashboard"
                     property bool opened: false
@@ -1212,7 +1221,7 @@ ApplicationWindow {
             Item {
                 id: sidebarHost
                 objectName: "workspaceSidebarHost"
-                visible: workspace.currentSession !== "" && window.sidebarDocked && window.sidebarOpen && (!window.inputPriority || sidebar.ownsInputFocus) && !(workspace.workspacePage === "map" && workspace.mapOverview)
+                visible: workspace.currentSession !== "" && window.sidebarDocked && window.sidebarOpen && (!window.inputPriority || sidebar.ownsInputFocus) && workspace.workspacePage !== "technology" && !(workspace.workspacePage === "map" && workspace.mapOverview)
                 SplitView.preferredWidth: sidebar.compactFilterRail ? sidebar.collapsedFilterWidth : window.compactLandscape ? 240 : 392
                 SplitView.minimumWidth: sidebar.compactFilterRail ? sidebar.collapsedFilterWidth : window.compactLandscape ? 228 : 300
                 SplitView.maximumWidth: sidebar.compactFilterRail ? sidebar.collapsedFilterWidth : window.compactLandscape ? 320 : 720

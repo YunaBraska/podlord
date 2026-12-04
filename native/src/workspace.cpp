@@ -1375,6 +1375,14 @@ bool Workspace::publish() {
     if (sessionChanged) visibleTable_.setPage(0);
     const auto prepared = preparedSnapshots_.constFind(active_);
     const bool matching = prepared != preparedSnapshots_.cend() && prepared->source == snapshot && prepared->cluster == cluster;
+    const bool technologyReady = matching || (snapshot.isEmpty() &&
+        (active_.isEmpty() || client_.initialSyncComplete(active_)));
+    const auto technology = matching ? prepared->technology : std::shared_ptr<const TechnologyInventory>{};
+    if (technologySession_ != active_ || technologyInventory_ != technology || technologyReady_ != technologyReady) {
+        technologySession_ = active_; technologyReady_ = technologyReady;
+        technologyInventory_ = technology;
+        emit technologyInventoryChanged();
+    }
     if (!matching && snapshot.size() >= 256) {
         if (sessionChanged) {
             rows_.publish({}, cluster, true);
@@ -2230,14 +2238,14 @@ bool Workspace::publishDashboard() {
     return true;
 }
 bool Workspace::setWorkspacePage(const QString& page) {
-    if (page != "map" && page != "resources" && page != "ports" && page != "settings" && page != "events" && page != "alerts" && page != "dashboard") return false;
+    if (page != "map" && page != "resources" && page != "ports" && page != "settings" && page != "events" && page != "alerts" && page != "dashboard" && page != "technology") return false;
     if (currentNavigation().workspace == page) return true;
     navigation_[active_].workspace = page;
     if (page=="map") rememberMapSession();
     client_.showSession(page=="map" && mapOverview() ? QString{} : active_,viewId_);
     if (page=="dashboard") publishDashboard();
     emit changed();
-    if (((page=="map" && !mapOverview()) || page=="resources" || page=="events" || page=="ports" || page=="dashboard")
+    if (((page=="map" && !mapOverview()) || page=="resources" || page=="events" || page=="ports" || page=="dashboard" || page=="technology")
         && !active_.isEmpty() && !client_.connection(active_)) return resolve(active_);
     return true;
 }
