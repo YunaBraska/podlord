@@ -17,6 +17,7 @@ Pane {
     property bool hasObservedInventory: false
     property double lastPulseAt: 0
     signal searchClosed()
+    signal resourceTableRequested(string path)
     readonly property var items: category === "software" ? workspace.technologySoftware : workspace.technologyApis
     readonly property var matches: searchText === "" ? items : items.filter(item => (item.name + " " + item.source + " "
         + item.versions.map(version => version.version + " " + version.image).join(" ")).toLocaleLowerCase().includes(searchText.toLocaleLowerCase()))
@@ -347,6 +348,7 @@ Pane {
                             text: String(modelData.count)
                             Accessible.name: radar.titleFor(modelData)
                             onClicked: radar.openItem(modelData)
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
                             background: Rectangle {
                                 radius: 4
                                 color: marker.down || marker.selected
@@ -391,6 +393,7 @@ Pane {
                                     marker.resourceColor.g * (1 - marker.sweepGlow) + workspace.appearanceColors.text.g * marker.sweepGlow,
                                     marker.resourceColor.b * (1 - marker.sweepGlow) + workspace.appearanceColors.text.b * marker.sweepGlow, 1)
                                 font.pixelSize: Math.max(workspace.textSizes.caption, plot.labelPixels) / chartViewport.fitZoom
+                                MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton; cursorShape: Qt.PointingHandCursor }
                             }
                         }
                     }
@@ -500,6 +503,7 @@ Pane {
                                 clip: true
                                 color: radar.identityColor(modelData)
                                 TapHandler { onTapped: radar.openItem(modelData) }
+                                MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton; cursorShape: Qt.PointingHandCursor }
                             }
                             SelectableText {
                                 Layout.fillWidth: true
@@ -511,6 +515,7 @@ Pane {
                                 color: workspace.appearanceColors.muted
                                 font.pixelSize: workspace.textSizes.caption
                                 TapHandler { onTapped: radar.openItem(modelData) }
+                                MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton; cursorShape: Qt.PointingHandCursor }
                             }
                         }
                     }
@@ -539,11 +544,11 @@ Pane {
         modal: true
         anchors.centerIn: parent
         width: Math.min(parent.width - 24, 720)
-        height: Math.min(parent.height - 24, Math.max(270, 180
-            + Math.min(130, (radar.selected.versions || []).length * 22)
+        height: Math.min(parent.height - 24, Math.max(300, 180
+            + Math.min(240, (radar.selected.versions || []).length * (radar.selected.type === "image" ? 60 : 32))
             + Math.min(350, (radar.selected.count || 0) * 44)))
         padding: 14
-        title: radar.selected.key ? radar.titleFor(radar.selected) : workspace.uiText["tech.title"]
+        title: radar.selected.name || workspace.uiText["tech.title"]
         background: Rectangle {
             radius: workspace.appearanceColors.controlRadius
             color: workspace.appearanceColors.panel
@@ -555,29 +560,93 @@ Pane {
         }
         contentItem: ColumnLayout {
             spacing: 8
-            SelectableText { Layout.fillWidth: true; text: radar.selected.source || ""; color: workspace.appearanceColors.muted; wrapMode: TextEdit.NoWrap; clip: true }
-            SelectableText {
-                text: (radar.selected.count || 0) + " " + (radar.selected.type === "image" ? workspace.uiText["tech.pods"]
-                    : radar.selected.type === "kubelet" ? workspace.uiText["tech.nodes"] : workspace.uiText["tech.resources"])
-                color: workspace.appearanceColors.accent
-                wrapMode: TextEdit.NoWrap
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 4
+                SelectableText {
+                    objectName: "technologyCountLabel"
+                    Layout.preferredWidth: 104
+                    text: radar.selected.type === "image" ? workspace.uiText["tech.pods"]
+                        : radar.selected.type === "kubelet" ? workspace.uiText["tech.nodes"] : workspace.uiText["tech.resources"]
+                    color: workspace.appearanceColors.muted
+                }
+                SelectableText {
+                    objectName: "technologyCountValue"
+                    Layout.fillWidth: true
+                    text: String(radar.selected.count || 0)
+                    color: workspace.appearanceColors.accent
+                }
+                SelectableText {
+                    Layout.preferredWidth: 104
+                    visible: radar.selected.type !== "kubelet"
+                    text: radar.selected.type === "image" ? workspace.uiText["tech.repository"] : workspace.uiText["tech.apiGroup"]
+                    color: workspace.appearanceColors.muted
+                }
+                SelectableText {
+                    objectName: "technologySourceValue"
+                    Layout.fillWidth: true
+                    visible: radar.selected.type !== "kubelet"
+                    text: radar.selected.source || ""
+                    color: workspace.appearanceColors.text
+                    wrapMode: TextEdit.WrapAnywhere
+                }
             }
-            Label { text: radar.selected.type === "image" ? workspace.uiText["tech.tags"] : radar.selected.type === "kubelet" ? workspace.uiText["tech.kubeletVersions"] : workspace.uiText["tech.apiVersions"]; font.bold: true; color: workspace.appearanceColors.text }
             ListView {
                 objectName: "technologyVersions"
-                Layout.fillWidth: true; Layout.preferredHeight: Math.min(130, Math.max(36, contentHeight))
+                Layout.fillWidth: true; Layout.preferredHeight: Math.min(240, Math.max(36, contentHeight))
                 clip: true
                 model: radar.selected.versions || []
                 reuseItems: true
                 ScrollBar.vertical: ScrollBar {}
-                delegate: SelectableText {
+                delegate: ColumnLayout {
+                    required property int index
                     required property var modelData
                     width: ListView.view.width
-                    text: (modelData.version || workspace.uiText["tech.noTag"]) + "  ·  " + modelData.count
-                        + (modelData.image ? "  ·  " + modelData.image : "")
-                    wrapMode: TextEdit.NoWrap
-                    clip: true
-                    color: workspace.appearanceColors.text
+                    spacing: 4
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        SelectableText { Layout.preferredWidth: 104; text: workspace.uiText["tech.version"]; color: workspace.appearanceColors.muted }
+                        SelectableText {
+                            objectName: "technologyVersionValue_" + index
+                            Layout.fillWidth: true
+                            text: modelData.version || workspace.uiText["tech.noTag"]
+                            color: workspace.appearanceColors.text
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        visible: radar.selected.versions.length > 1
+                        SelectableText {
+                            Layout.preferredWidth: 104
+                            text: radar.selected.type === "image" ? workspace.uiText["tech.pods"]
+                                : radar.selected.type === "kubelet" ? workspace.uiText["tech.nodes"] : workspace.uiText["tech.resources"]
+                            color: workspace.appearanceColors.muted
+                        }
+                        SelectableText { Layout.fillWidth: true; text: String(modelData.count); color: workspace.appearanceColors.text }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        visible: radar.selected.type === "image"
+                        SelectableText { Layout.preferredWidth: 104; text: workspace.uiText["tech.image"]; color: workspace.appearanceColors.muted }
+                        SelectableText {
+                            objectName: "technologyImageValue_" + index
+                            Layout.fillWidth: true
+                            text: modelData.image || ""
+                            color: workspace.appearanceColors.text
+                            wrapMode: TextEdit.WrapAnywhere
+                        }
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 1
+                        visible: index < radar.selected.versions.length - 1
+                        color: workspace.appearanceColors.border
+                    }
                 }
             }
             Label { text: workspace.uiText["tech.resources"]; font.bold: true; color: workspace.appearanceColors.text }
@@ -619,6 +688,14 @@ Pane {
                             wrapMode: TextEdit.NoWrap
                             clip: true
                             TapHandler { onTapped: referenceButton.inspect() }
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        }
+                        IconButton {
+                            objectName: "technologyResourceTable_" + index
+                            glyph: "Pod"
+                            glyphColor: radar.referenceColor(modelData)
+                            text: workspace.uiText["tech.showInResources"]
+                            onClicked: { radar.resourceTableRequested(modelData.path); detail.close() }
                         }
                         IconButton {
                             objectName: "technologyResourceMap_" + index

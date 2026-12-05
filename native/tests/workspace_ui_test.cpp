@@ -192,6 +192,7 @@ public:
                             QJsonObject{{"name", "events"}, {"kind", "Event"}, {"namespaced", true}, {"verbs", QJsonArray{"list"}}},
                             QJsonObject{{"name", "pods/log"}, {"kind", "Pod"}, {"namespaced", true}, {"verbs", QJsonArray{"get"}}}};
                         if (scenario == "priority" || scenario == "technology_radar" || scenario == "technology_map_focus"
+                            || scenario == "technology_table_focus"
                             || scenario == "technology_initial_indexing")
                             resources.append(QJsonObject{{"name", "nodes"}, {"kind", "Node"}, {"namespaced", false}, {"verbs", QJsonArray{"list"}}});
                         document = {{"resources", resources}};
@@ -233,7 +234,7 @@ public:
                         }
                     } else if (path == "/api/v1/nodes") {
                         document = {{"metadata", QJsonObject{}}, {"items", QJsonArray{}}};
-                        if (scenario == "technology_radar" || scenario == "technology_map_focus" || scenario == "technology_initial_indexing")
+                        if (scenario == "technology_radar" || scenario == "technology_map_focus" || scenario == "technology_table_focus" || scenario == "technology_initial_indexing")
                             document["items"] = QJsonArray{QJsonObject{{"apiVersion", "v1"}, {"kind", "Node"},
                                 {"metadata", QJsonObject{{"name", "worker-a"}, {"uid", "node-worker-a"}, {"resourceVersion", "1"}}},
                                 {"status", QJsonObject{{"nodeInfo", QJsonObject{{"kubeletVersion", "v1.32.4"}}}}}}};
@@ -253,19 +254,19 @@ public:
                         const bool second = !url.query().isEmpty() && url.query().contains("continue=");
                         const QString token = second && scenario != "repeated_page" ? "" : "next token";
                         document = {{"metadata", QJsonObject{{"continue", token}}}, {"items", QJsonArray{pod(second ? "bravo" : "alpha")}}};
-                        if (scenario == "technology_radar" || scenario == "technology_map_focus" || scenario == "technology_refresh" || scenario == "technology_change_pulse" || scenario == "technology_context_switch") {
+                        if (scenario == "technology_radar" || scenario == "technology_map_focus" || scenario == "technology_table_focus" || scenario == "technology_refresh" || scenario == "technology_change_pulse" || scenario == "technology_context_switch") {
                             auto observed = pod(second ? "bravo" : "alpha");
                             const auto image = scenario == "technology_context_switch"
                                 ? (authorization == "Bearer inactive-token" ? "registry.example/other:v9" : "registry.example/worker:v2")
                                 : scenario == "technology_change_pulse" && refresh > 2 && !second ? "registry.example:5000/team/worker:v4"
                                 : (second ? "registry.example:5000/team/worker:v3" : "registry.example:5000/team/worker:v2");
                             QJsonArray containers{QJsonObject{{"name", "worker"}, {"image", image}}};
-                            if (!second && (scenario == "technology_radar" || scenario == "technology_map_focus" || scenario == "technology_refresh" || scenario == "technology_change_pulse")) containers.append(QJsonObject{{"name", "sidecar"}, {"image", "redis@sha256:abc"}});
+                            if (!second && (scenario == "technology_radar" || scenario == "technology_map_focus" || scenario == "technology_table_focus" || scenario == "technology_refresh" || scenario == "technology_change_pulse")) containers.append(QJsonObject{{"name", "sidecar"}, {"image", "redis@sha256:abc"}});
                             auto spec = QJsonObject{{"containers", containers}};
                             if (scenario == "technology_map_focus" && !second) spec["nodeName"] = "worker-a";
                             if (scenario == "technology_radar" && !second)
                                 observed["status"] = QJsonObject{{"phase", "Failed"}};
-                            if (!second && (scenario == "technology_radar" || scenario == "technology_map_focus" || scenario == "technology_refresh" || scenario == "technology_change_pulse")) {
+                            if (!second && (scenario == "technology_radar" || scenario == "technology_map_focus" || scenario == "technology_table_focus" || scenario == "technology_refresh" || scenario == "technology_change_pulse")) {
                                 spec["initContainers"] = QJsonArray{QJsonObject{{"name", "init"}, {"image", "busybox:1.36"}}};
                                 spec["ephemeralContainers"] = QJsonArray{QJsonObject{{"name", "debugger"}, {"image", "registry.example/tools/debug:v1"}}};
                             }
@@ -2074,6 +2075,38 @@ bool execute(const QString& requestedScenario) {
         return waitFor([&] { return !workspace.syncLoading()
             && changed->property("sweepGlow").toReal() == 0; }, 5000);
     }
+    if (scenario == "technology_table_focus") {
+        if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 5
+                && !workspace.syncLoading(); }, 15000)
+            || !workspace.filterField("name", "no-such-resource") || workspace.resourceCount() != 0
+            || !click(window, item(window, "technologyWorkspaceButton"))
+            || !click(window, item(window, "technologyMarker_0"))) return false;
+        const auto group = workspace.technologySoftware().first().toMap();
+        const auto references = workspace.technologyResources("software", group.value("key").toString());
+        if (references.isEmpty()) return false;
+        const auto path = references.first().toMap().value("path").toString();
+        auto* count = item(window, "technologyCountValue");
+        auto* source = item(window, "technologySourceValue");
+        auto* version = item(window, "technologyVersionValue_0");
+        auto* image = item(window, "technologyImageValue_0");
+        if (!count || count->property("text") != "2" || !source
+            || source->property("text") != "registry.example:5000/team/worker"
+            || !version || version->property("text") != "v2"
+            || !image || image->property("text") != "registry.example:5000/team/worker:v2"
+            || !saveShellFrame(window, "technology-key-values")) return false;
+        window->resize(480, 720);
+        if (!saveShellFrame(window, "technology-key-values-compact")
+            || !click(window, item(window, "technologyResourceTable_0"))) return false;
+        auto* grid = item(window, "resourceGrid");
+        return waitFor([&] {
+            auto* dialog = item(window, "technologyDetail");
+            if (workspace.workspacePage() != "resources" || !grid
+                || (dialog && dialog->property("visible").toBool())) return false;
+            const int selected = grid->property("navigationIndex").toInt();
+            return selected >= 0 && workspace.resourceCount() == workspace.totalResourceCount()
+                && workspace.visibleResourceTable()->data(workspace.visibleResourceTable()->index(selected, 0), Qt::UserRole) == path;
+        });
+    }
     if (scenario == "technology_map_focus") {
         if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 5
                 && !workspace.syncLoading(); }, 15000)
@@ -2180,7 +2213,9 @@ bool execute(const QString& requestedScenario) {
             || !waitFor([&] { auto* dialog = window->findChild<QObject*>("technologyDetail");
                 return workspace.technologySoftware().size() == 5 && dialog
                     && dialog->property("visible").toBool()
-                    && dialog->property("title").toString().contains("Kubelet v1.32.4 (1)"); })
+                    && dialog->property("title").toString() == "Kubelet"
+                    && item(window, "technologyVersionValue_0")
+                    && item(window, "technologyVersionValue_0")->property("text") == "v1.32.4"; })
             || !click(window, item(window, "technologyDetailClose"))
             || !click(window, item(window, "workspaceSearchButton"))) {
             qWarning() << "Kubelet technology unavailable" << workspace.technologySoftware()
@@ -2197,7 +2232,7 @@ bool execute(const QString& requestedScenario) {
                 << (item(window, "technologyResources") ? item(window, "technologyResources")->property("count") : QVariant{});
             return false;
         }
-        if (!click(window, item(window, "technologyResourceOpen_0"))) {
+        if (!click(window, item(window, "technologyResourceText_0"))) {
             qWarning() << "Technology reference could not open";
             return false;
         }

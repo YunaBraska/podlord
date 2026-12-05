@@ -509,6 +509,13 @@ ColumnLayout {
             color: identityColor.a > 0 ? identityColor : grid.colors.text
             verticalAlignment: Text.AlignVCenter
             wrapMode: grid.wrapCells || cell.column === grid.wrapColumn ? TextEdit.Wrap : TextEdit.NoWrap
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
+                hoverEnabled: true
+                cursorShape: grid.inspectable || (grid.actionColumns.indexOf(cell.column) >= 0 && cell.text !== "")
+                    ? Qt.PointingHandCursor : Qt.IBeamCursor
+            }
             TapHandler {
                 acceptedButtons: Qt.LeftButton
                 gesturePolicy: TapHandler.DragThreshold

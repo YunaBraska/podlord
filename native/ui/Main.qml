@@ -895,7 +895,7 @@ ApplicationWindow {
                             }
                             TapHandler { acceptedButtons: Qt.RightButton; onTapped: tabMenu.popup(sessionTab, 0, sessionTab.height) }
                             TapHandler { acceptedDevices: PointerDevice.TouchScreen; onLongPressed: tabMenu.popup(sessionTab, 0, sessionTab.height) }
-                            HoverHandler { id: tabHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
+                            HoverHandler { id: tabHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; cursorShape: Qt.PointingHandCursor }
                             Keys.priority: Keys.BeforeItem
                             Keys.onPressed: function(event) {
                                 if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
@@ -1044,6 +1044,7 @@ ApplicationWindow {
                     SplitView.fillHeight: visible; SplitView.minimumHeight: visible ? Math.min(120, workspaceSplit.height * 0.25) : 0
                 ResourceGrid {
                     id: resourceGrid
+                    objectName: "resourceGrid"
                     anchors.fill: parent
                     visible: workspace.workspacePage === "resources"
                     inlineTools: false
@@ -1170,6 +1171,13 @@ ApplicationWindow {
                     sourceComponent: TechnologyRadar {
                         searchOpen: window.searchOpen
                         onSearchClosed: { window.searchOpen = false; searchToggle.forceActiveFocus() }
+                        onResourceTableRequested: function(path) {
+                            if (workspace.alertResourceIndex(path) < 0 && !workspace.resetResourceFilters()) return
+                            const row = workspace.alertResourceIndex(path)
+                            if (row < 0 || !workspace.setResourcePage(Math.floor(row / resourceGrid.pageSize))
+                                || !workspace.setWorkspacePage("resources")) return
+                            Qt.callLater(function() { resourceGrid.selectIdentity(path, resourceGrid.identityColumn) })
+                        }
                     }
                 }
                 Loader {
