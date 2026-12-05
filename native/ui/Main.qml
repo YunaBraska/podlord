@@ -43,6 +43,7 @@ ApplicationWindow {
         if (!window.searchOpen || !searchToggle.enabled) return
         if (workspace.workspacePage === "ports") portsView.item.focusSearch()
         else if (workspace.workspacePage === "events") eventFilterInput.forceActiveFocus()
+        else if (workspace.workspacePage === "technology" && technologyView.item) technologyView.item.focusSearch()
         else resourceFilterInput.forceActiveFocus()
     }
     readonly property bool hasResources: workspace.currentSession !== "" && (workspace.totalResourceCount > 0 || ["resources", "dashboard"].includes(workspace.workspacePage))
@@ -97,6 +98,7 @@ ApplicationWindow {
     }
     Action { id: mapCommand; text: "Open Map"; checkable: true; checked: workspace.workspacePage === "map"; onTriggered: workspace.workspacePage === "map" && !workspace.mapOverview ? workspace.showMapOverview() : workspace.setWorkspacePage("map") }
     Action { id: resourcesCommand; enabled: window.hasResources; text: "Open Resources"; checkable: true; checked: workspace.workspacePage === "resources" || workspace.workspacePage === "dashboard"; onTriggered: workspace.setWorkspacePage("resources") }
+    Action { id: technologyCommand; enabled: workspace.currentSession !== ""; text: workspace.uiText["tech.title"]; checkable: true; checked: workspace.workspacePage === "technology"; onTriggered: { sidebarDrawer.close(); workspace.setWorkspacePage("technology") } }
     Action { id: eventsCommand; enabled: window.hasEvents; text: "Open Events"; checkable: true; checked: workspace.workspacePage === "events"; onTriggered: workspace.setWorkspacePage("events") }
     Action { id: sourcesCommand; text: "Open Sources Settings"; onTriggered: { if (workspace.setWorkspacePage("settings")) settingsLoader.item.section = "sources" } }
     Action { id: portCommand; text: "Open Port Forwards"; enabled: workspace.canPortForward; onTriggered: workspace.preparePortForward() }
@@ -104,7 +106,7 @@ ApplicationWindow {
     Action { id: connectionsCommand; enabled: window.hasConnections; text: workspace.uiText["nav.ports"]; checkable: true; checked: workspace.workspacePage === "ports"; onTriggered: workspace.setWorkspacePage("ports") }
     ActionGroup {
         id: workspaceNavigationActions
-        actions: [mapCommand, resourcesCommand, eventsCommand, connectionsCommand, settingsCommand]
+        actions: [mapCommand, resourcesCommand, technologyCommand, eventsCommand, connectionsCommand, settingsCommand]
     }
     Action { id: sidebarCommand; text: "Show or hide radar and filters"; enabled: workspace.currentSession !== ""; onTriggered: window.toggleSidebar() }
     Action { id: musicCommand; text: workspace.uiText[workspace.music.playing ? "music.pause" : "music.play"]; onTriggered: workspace.music.playing ? workspace.music.pause() : workspace.music.play() }
@@ -112,7 +114,7 @@ ApplicationWindow {
         id: searchCommand
         text: workspace.uiText["nav.search"]
         checkable: true; checked: window.searchOpen
-        enabled: workspace.currentSession !== "" && (["resources", "events", "ports", "dashboard"].indexOf(workspace.workspacePage) >= 0 || (workspace.workspacePage === "map" && !workspace.mapOverview))
+        enabled: workspace.currentSession !== "" && (["resources", "events", "ports", "dashboard", "technology"].indexOf(workspace.workspacePage) >= 0 || (workspace.workspacePage === "map" && !workspace.mapOverview))
         onTriggered: {
             window.searchOpen = !window.searchOpen
             if (window.searchOpen) Qt.callLater(window.focusSearchIfOpen)
@@ -126,9 +128,9 @@ ApplicationWindow {
         onTriggered: quickChooser.open()
     }
     Action { id: problemsCommand; text: "Toggle Problems"; enabled: workspace.currentSession !== ""; onTriggered: workspace.setFilterMode(workspace.problemsOnly ? "" : "problems") }
-    CommandPalette { id: commands; actions: [mapCommand, resourcesCommand, eventsCommand, sourcesCommand, portCommand, settingsCommand, problemsCommand] }
+    CommandPalette { id: commands; actions: [mapCommand, resourcesCommand, technologyCommand, eventsCommand, sourcesCommand, portCommand, settingsCommand, problemsCommand] }
     Shortcut { sequences: ["Ctrl+K", "Meta+K"]; onActivated: commands.open() }
-    Shortcut { sequences: [StandardKey.Find]; enabled: workspace.workspacePage === "map" && !workspace.mapOverview; onActivated: { window.searchOpen = true; Qt.callLater(window.focusSearchIfOpen) } }
+    Shortcut { sequences: [StandardKey.Find]; enabled: workspace.workspacePage === "technology" || (workspace.workspacePage === "map" && !workspace.mapOverview); onActivated: { window.searchOpen = true; Qt.callLater(window.focusSearchIfOpen) } }
     Shortcut { sequences: [StandardKey.Back]; enabled: workspace.workspacePage !== "map" && workspace.canInspectBack; onActivated: workspace.navigateInspector(-1) }
     Shortcut { sequences: [StandardKey.Forward]; enabled: workspace.workspacePage !== "map" && workspace.canInspectForward; onActivated: workspace.navigateInspector(1) }
     onVisibilityChanged: function(visibility) { workspace.setWindowVisible(visibility !== Window.Hidden && visibility !== Window.Minimized) }
@@ -564,14 +566,14 @@ ApplicationWindow {
                 model: workspace.yamlConflicts
                 ScrollBar.vertical: ScrollBar {}
                 delegate: RowLayout {
-                            id: conflictRow
+                            id: yamlConflictRow
                             required property var modelData
                             required property int index
                             width: ListView.view.width
                             height: 48
                             property string choice: workspace.yamlConflictChoice(index)
-                            Connections { target: workspace; function onYamlApplyChanged() { conflictRow.choice = workspace.yamlConflictChoice(conflictRow.index) } }
-                            Label { Layout.fillWidth: true; text: modelData.path + ": " + conflictRow.choice; textFormat: Text.PlainText; elide: Text.ElideRight; Accessible.name: text }
+                            Connections { target: workspace; function onYamlApplyChanged() { yamlConflictRow.choice = workspace.yamlConflictChoice(yamlConflictRow.index) } }
+                            Label { Layout.fillWidth: true; text: modelData.path + ": " + yamlConflictRow.choice; textFormat: Text.PlainText; elide: Text.ElideRight; Accessible.name: text }
                             FlatButton { objectName: "chooseYamlMine_" + index; text: "Use mine"; Accessible.name: "Use my value for " + modelData.path; onClicked: workspace.chooseYamlConflict(index, true) }
                             FlatButton { objectName: "chooseYamlServer_" + index; text: "Use server"; Accessible.name: "Use server value for " + modelData.path; onClicked: workspace.chooseYamlConflict(index, false) }
                 }
@@ -652,7 +654,7 @@ ApplicationWindow {
                     LayoutMirroring.enabled: workspace.uiRightToLeft
                     LayoutMirroring.childrenInherit: true
                     spacing: window.touchLayout ? 0 : 4
-                    readonly property var controls: [quickOpenControl, mapControl, resourcesControl, eventsControl, connectionsControl, settingsControl, musicControl, searchToggle]
+                    readonly property var controls: [quickOpenControl, mapControl, resourcesControl, technologyControl, eventsControl, connectionsControl, settingsControl, musicControl, searchToggle]
                     readonly property real fullWidth: controls.filter(control => control.available !== false)
                         .reduce((total, control) => total + control.implicitWidth + spacing, workspaceActionsButton.implicitWidth)
                     function fits(control) {
@@ -667,12 +669,13 @@ ApplicationWindow {
                     IconButton { id: quickOpenControl; readonly property bool available: true; objectName: "quickOpenDropdown"; glyph: "Add"; glyphColor: workspace.appearanceColors.success; action: quickOpenCommand; visible: navigationRow.fits(this) }
                     NavButton { id: mapControl; readonly property bool available: true; objectName: "mapWorkspaceButton"; glyph: "Cluster"; action: mapCommand; text: workspace.uiText["nav.map"]; visible: available && navigationRow.fits(this) }
                     NavButton { id: resourcesControl; readonly property bool available: window.hasResources; objectName: "resourcesWorkspaceButton"; glyph: "Pod"; action: resourcesCommand; text: workspace.uiText["nav.resources"]; visible: available && navigationRow.fits(this) }
+                    NavButton { id: technologyControl; readonly property bool available: workspace.currentSession !== ""; objectName: "technologyWorkspaceButton"; glyph: "CustomResourceDefinition"; action: technologyCommand; text: workspace.uiText["tech.title"]; visible: available && navigationRow.fits(this) }
                     NavButton { id: eventsControl; readonly property bool available: window.hasEvents; objectName: "eventsWorkspaceButton"; glyph: "Event"; action: eventsCommand; text: workspace.uiText["nav.events"]; visible: available && navigationRow.fits(this) }
                     NavButton { id: connectionsControl; readonly property bool available: window.hasConnections; objectName: "portForwardTasksButton"; glyph: "Service"; action: connectionsCommand; Accessible.name: "Connections in this tab"; visible: available && navigationRow.fits(this) }
                     NavButton { id: settingsControl; objectName: "settingsWorkspaceButton"; glyph: "Settings"; action: settingsCommand; text: workspace.uiText["nav.settings"]; visible: navigationRow.fits(this) }
                     IconButton {
                         id: musicControl
-                        readonly property bool available: !sidebar.visible
+                        readonly property bool available: !sidebar.visible && workspace.workspacePage !== "technology"
                         objectName: "workspaceMusicFallbackButton"
                         glyph: workspace.music.playing ? "Pause" : "Play"
                         action: musicCommand
@@ -685,7 +688,8 @@ ApplicationWindow {
                         objectName: "workspaceSearchButton"; glyph: "Search"; text: workspace.uiText["nav.search"]
                         action: searchCommand; visible: available && navigationRow.fits(this)
                         activeIndicator: workspace.workspacePage === "events" ? workspace.eventFilterText !== ""
-                            : workspace.workspacePage === "ports" ? workspace.portFilterText !== "" : workspace.filterText !== ""
+                            : workspace.workspacePage === "ports" ? workspace.portFilterText !== ""
+                            : workspace.workspacePage === "technology" ? technologyView.item && technologyView.item.searchText !== "" : workspace.filterText !== ""
                         Accessible.name: "Show or hide current search"
                         Accessible.description: "Search this view. Hiding search clears the filter."
                     }
@@ -712,7 +716,7 @@ ApplicationWindow {
                 Layout.preferredHeight: implicitHeight
                 onDetailsRequested: window.openDashboard()
             }
-            IconButton { id: sidebarControl; objectName: "toggleSidebar"; glyph: "Sidebar"; action: sidebarCommand; visible: workspace.currentSession !== "" && !(workspace.workspacePage === "map" && workspace.mapOverview) }
+            IconButton { id: sidebarControl; objectName: "toggleSidebar"; glyph: "Sidebar"; action: sidebarCommand; visible: workspace.currentSession !== "" && workspace.workspacePage !== "technology" && !(workspace.workspacePage === "map" && workspace.mapOverview) }
             IconButton { id: closeContextControl; objectName: "closeCurrentSession"; glyph: "Close"; text: "Close context"; visible: workspace.currentSession !== "" && workspace.tabs.length < 2; enabled: !workspace.busy; onClicked: workspace.close(workspace.currentSession) }
         }
     }
@@ -891,7 +895,7 @@ ApplicationWindow {
                             }
                             TapHandler { acceptedButtons: Qt.RightButton; onTapped: tabMenu.popup(sessionTab, 0, sessionTab.height) }
                             TapHandler { acceptedDevices: PointerDevice.TouchScreen; onLongPressed: tabMenu.popup(sessionTab, 0, sessionTab.height) }
-                            HoverHandler { id: tabHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
+                            HoverHandler { id: tabHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; cursorShape: Qt.PointingHandCursor }
                             Keys.priority: Keys.BeforeItem
                             Keys.onPressed: function(event) {
                                 if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
@@ -1040,6 +1044,7 @@ ApplicationWindow {
                     SplitView.fillHeight: visible; SplitView.minimumHeight: visible ? Math.min(120, workspaceSplit.height * 0.25) : 0
                 ResourceGrid {
                     id: resourceGrid
+                    objectName: "resourceGrid"
                     anchors.fill: parent
                     visible: workspace.workspacePage === "resources"
                     inlineTools: false
@@ -1159,6 +1164,23 @@ ApplicationWindow {
                     }
                 }
                 Loader {
+                    id: technologyView
+                    anchors.fill: parent
+                    visible: workspace.workspacePage === "technology"
+                    active: visible
+                    sourceComponent: TechnologyRadar {
+                        searchOpen: window.searchOpen
+                        onSearchClosed: { window.searchOpen = false; searchToggle.forceActiveFocus() }
+                        onResourceTableRequested: function(path) {
+                            if (workspace.alertResourceIndex(path) < 0 && !workspace.resetResourceFilters()) return
+                            const row = workspace.alertResourceIndex(path)
+                            if (row < 0 || !workspace.setResourcePage(Math.floor(row / resourceGrid.pageSize))
+                                || !workspace.setWorkspacePage("resources")) return
+                            Qt.callLater(function() { resourceGrid.selectIdentity(path, resourceGrid.identityColumn) })
+                        }
+                    }
+                }
+                Loader {
                     anchors.fill: parent
                     visible: workspace.workspacePage === "dashboard"
                     property bool opened: false
@@ -1212,7 +1234,7 @@ ApplicationWindow {
             Item {
                 id: sidebarHost
                 objectName: "workspaceSidebarHost"
-                visible: workspace.currentSession !== "" && window.sidebarDocked && window.sidebarOpen && (!window.inputPriority || sidebar.ownsInputFocus) && !(workspace.workspacePage === "map" && workspace.mapOverview)
+                visible: workspace.currentSession !== "" && window.sidebarDocked && window.sidebarOpen && (!window.inputPriority || sidebar.ownsInputFocus) && workspace.workspacePage !== "technology" && !(workspace.workspacePage === "map" && workspace.mapOverview)
                 SplitView.preferredWidth: sidebar.compactFilterRail ? sidebar.collapsedFilterWidth : window.compactLandscape ? 240 : 392
                 SplitView.minimumWidth: sidebar.compactFilterRail ? sidebar.collapsedFilterWidth : window.compactLandscape ? 228 : 300
                 SplitView.maximumWidth: sidebar.compactFilterRail ? sidebar.collapsedFilterWidth : window.compactLandscape ? 320 : 720
@@ -1229,7 +1251,7 @@ ApplicationWindow {
                 SelectableText { objectName: "resourceMatchCount"; Layout.minimumWidth: 0; Layout.maximumWidth: window.width * 0.45; font.pixelSize: workspace.textSizes.caption; wrapMode: TextEdit.NoWrap; clip: true; visible: workspace.authenticationInstruction === ""; text: workspace.workspacePage === "map" ? (workspace.mapOverview ? "contexts: " + window.mapContexts.length : "matches: " + workspace.resourceCount + "/" + workspace.totalResourceCount ) : workspace.workspacePage === "settings" || workspace.workspacePage === "alerts" ? "contexts: " + workspace.contexts.length : "visible: " + workspace.displayedResourceCount + "/" + workspace.totalResourceCount; Accessible.name: workspace.mapOverview || workspace.workspacePage === "settings" || workspace.workspacePage === "alerts" ? text : text + ", " + workspace.resourceCount + " matching resources" }
                 SelectableText { id: syncStatusText; objectName: "syncStatus"; Layout.fillWidth: true; Layout.minimumWidth: 0; font.pixelSize: workspace.textSizes.caption; wrapMode: TextEdit.NoWrap; clip: true; visible: workspace.authenticationInstruction === ""; text: workspace.syncSummary; textFormat: Text.PlainText; PlainToolTip { target: syncStatusText; visible: syncHover.hovered && syncStatusText.contentWidth > syncStatusText.width; delay: 700; text: syncStatusText.text } HoverHandler { id: syncHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad } }
                 FlatButton { objectName: "sourceCatalogWarning"; text: workspace.sourceCatalogWarning; visible: text !== ""; enabled: !workspace.busy; onClicked: sourcesCommand.trigger() }
-                FlatButton { objectName: "authenticationButton"; text: "Authenticate"; visible: workspace.authenticationRequired && !workspace.authenticationRunning; enabled: !workspace.busy; onClicked: authentication.open() }
+                FlatButton { objectName: "authenticationButton"; text: workspace.authenticationNeedsReview ? "Review sign-in" : "Authenticate"; visible: workspace.authenticationRequired && !workspace.authenticationRunning; enabled: !workspace.busy; onClicked: workspace.authenticationNeedsReview ? authentication.open() : workspace.refresh(true) }
                 SelectableText { objectName: "authenticationInstruction"; Layout.fillWidth: true; Layout.minimumWidth: 0; text: workspace.authenticationInstruction; textFormat: Text.PlainText; visible: text !== "" && !workspace.authenticationChallenge.id; wrapMode: TextEdit.NoWrap; clip: true }
                 IconButton { objectName: "openAuthenticationBrowser"; glyph: "External"; text: "Open sign-in page"; visible: workspace.authenticationBrowserAvailable && !workspace.authenticationChallenge.id; onClicked: workspace.openAuthenticationBrowser() }
                 FlatButton { objectName: "cancelAuthentication"; text: window.width < 600 ? "Cancel" : "Cancel login"; Accessible.name: "Cancel login"; visible: workspace.authenticationRunning; onClicked: workspace.cancelAuthentication() }

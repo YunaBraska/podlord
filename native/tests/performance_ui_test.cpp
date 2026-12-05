@@ -373,7 +373,7 @@ bool run(const QString& config, podlord::Workspace& workspace, QQuickWindow* win
         const bool valid = tokens.size() == 30 && !samples.isEmpty() && samples.first() >= 0
             && window->rendererInterface()->graphicsApi() == QSGRendererInterface::Metal;
         const bool discreteAction = name == "filter" || name == "sort"
-            || name == "cached-session-tab" || name == "cached-inspector";
+            || name == "cached-session-tab" || name == "technology-view-switch" || name == "cached-inspector";
         const double limit = discreteAction ? 20 : 8;
         const bool passed = valid && samples[p95] <= limit && maxima[28] <= limit;
         targetsMet = passed && targetsMet;
@@ -430,6 +430,12 @@ bool run(const QString& config, podlord::Workspace& workspace, QQuickWindow* win
                     && model->data(model->index(0, 0)).toString() == "load-99" : workspace.sortColumnIndex() == -1);
         }) && accepted;
     if (!frame([&] { return workspace.activate(sessions.first()); }, [&] { return !workspace.busy() && workspace.currentSession() == sessions.first(); })) return false;
+    if (!waitFor([&] { return workspace.technologyReady(); })) return false;
+    accepted = benchmark("technology-view-switch", 100,
+        [&](int i) { return workspace.setWorkspacePage(i % 2 ? "technology" : "resources"); },
+        [&](int i) { return workspace.workspacePage() == (i % 2 ? "technology" : "resources")
+            && (i % 2 == 0 || podlord::test::visibleItem(window->contentItem(), "technologyChart") != nullptr); }) && accepted;
+    if (!workspace.setWorkspacePage("resources")) return false;
     accepted = benchmark("cached-inspector", 50, [&](int) { return workspace.closeInspector() && workspace.inspectPath(path); },
         [&](int) {
             const auto* name = podlord::test::visibleItem(window->contentItem(), "overview_name");

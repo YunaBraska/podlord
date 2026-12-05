@@ -30,6 +30,7 @@ It turns Kubernetes from scattered YAML and terminal state into one cache-backed
 - Start native Kubernetes port-forwards for supported running Pods and Services.
 - Show live API request diagnostics, audit rows, cache telemetry, and process memory diagnostics.
 - Render a deterministic radar map of resources and relationships.
+- Show a separate Radar of observed container images, tags, digests, Kubernetes API kinds, Node-reported Kubelet versions, and their usage counts.
 - Apply rule-based alerts to radar and resource rows.
 - Play local bundled alert sounds without opening a browser.
 
@@ -42,6 +43,33 @@ other resources. Do not freeze a subset or maintain a
 second topology to preserve old coordinates. With the same resource set and
 context identity, the island remains deterministic across sessions; filters change membership,
 not the full-cache terrain. Real Namespace resources stay selectable.
+
+### Radar from observed resources
+
+Radar uses the selected context's cached resource snapshot. It adds no
+Kubernetes requests. Pod image declarations include regular, init and ephemeral
+containers. Image frequency is the number of distinct observed Pods using an
+image repository. Multiple containers with the same image in one Pod
+count once. Controller templates do not add another running use. The full
+repository identifies an image, so equal short names from different registries
+stay separate. Tags and digests are shown as observed. They do not prove the
+software version inside an image.
+
+The API-kind view counts observed resource identities by API group and kind and
+shows their exact API versions. The Kubelet view counts the versions reported by
+observed Nodes. This is not the Kubernetes API server version. The radar orders
+items by count and places more frequent items nearer the center. The chart and
+searchable list show every item. The chart supports pan and zoom. Opening an item
+shows exact image or API versions and linked resource names. Text in the list
+and detail is selectable. A resource opens in the inspector, while its map icon
+highlights all observed matching resources and labels the active focus.
+The map and Radar share the alert sound and music controls in their side panels.
+An inventory change sends one brief sweep from the center. Changed items and
+items with a warning or error brighten when the sweep reaches them. The sweep
+sound follows the existing alert audio setting.
+Projection runs with the existing background snapshot preparation and updates
+when that context's cache changes. Unchanged projections stay visible during
+refresh. Empty and still-indexing states are distinct.
 
 ## Operational Model
 

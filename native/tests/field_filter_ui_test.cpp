@@ -422,9 +422,10 @@ bool run(const QString& scenario) {
             if (!workspace.setResourcePage(2) || displayed->rowCount() != 277) return false;
             if (scenario == "page_filter") {
                 const bool passed = workspace.filterField("name", "\"limit-297\"")
-                && workspace.resourcePage() == 0 && workspace.resourcePageCount() == 1
-                && displayed->rowCount() == 1 && displayed->index(0, 0).data() == "limit-297"
-                && workspace.resetResourceFilters() && displayed->rowCount() == 512 && server.requests == requests;
+                && waitFor([&] { return workspace.resourcePage() == 0 && workspace.resourcePageCount() == 1
+                    && displayed->rowCount() == 1 && displayed->index(0, 0).data() == "limit-297"; })
+                && workspace.resetResourceFilters() && waitFor([&] { return displayed->rowCount() == 512; })
+                && server.requests == requests;
                 if (!passed) qWarning() << "Page filter" << workspace.resourcePage() << workspace.resourcePageCount()
                     << displayed->rowCount() << displayed->index(0, 0).data() << workspace.resourceCount() << server.requests - requests;
                 return passed;

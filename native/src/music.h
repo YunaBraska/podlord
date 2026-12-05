@@ -41,6 +41,7 @@ private:
     int volumePercent_ = 35;
     qreal gain_ = 0;
     bool transitionPending_ = false;
+    bool outputRecoveryPending_ = false;
     QVariantAnimation transition_;
     QString error_;
     std::unique_ptr<MusicPlatform> platform_;

@@ -54,6 +54,10 @@ bool waterExposedOnly() {
     QTest::qWait(250);
     const auto second = window.grabWindow();
     if (first.isNull() || first == second) return setupFailure("water did not resume after its window was exposed");
+    water.setSpeedPercent(10);
+    const auto slow = window.grabWindow();
+    QTest::qWait(250);
+    if (slow == window.grabWindow()) return setupFailure("slow water remained static between long timer ticks");
     window.hide();
     if (!QTest::qWaitFor([&] { return !window.isExposed(); }, 3000)) return setupFailure("water test window did not hide");
     const auto hiddenAfterHide = pixels();

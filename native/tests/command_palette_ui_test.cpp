@@ -70,12 +70,12 @@ int main(int argc, char** argv) {
     try {
         require(argc == 2, "Expected command palette scenario.");
         const QString scenario = QString::fromLocal8Bit(argv[1]);
-        require(QStringList{"button", "keyboard", "keyboard_meta", "keyboard_arrows", "keyboard_default", "escape", "close", "repeat", "empty", "resources", "events", "sources", "settings", "forward", "problems", "disabled_forward", "disabled_problems", "narrow"}.contains(scenario), "Unknown palette scenario.");
+        require(QStringList{"button", "keyboard", "keyboard_meta", "keyboard_arrows", "keyboard_default", "escape", "close", "repeat", "empty", "resources", "radar", "events", "sources", "settings", "forward", "problems", "disabled_forward", "disabled_problems", "narrow"}.contains(scenario), "Unknown palette scenario.");
         QTemporaryDir directory;
         require(directory.isValid(), "Cannot create private command profile.");
         const bool events = scenario=="events" || scenario=="keyboard_arrows";
         Kubernetes server(scenario == "problems", events);
-        const bool populated = QStringList{"keyboard_arrows", "resources", "events", "forward", "problems"}.contains(scenario);
+        const bool populated = QStringList{"keyboard_arrows", "resources", "radar", "events", "forward", "problems"}.contains(scenario);
         QString sessionId;
         if (populated) {
             require(server.listen(QHostAddress::LocalHost, 0), "Cannot start external Kubernetes boundary.");
@@ -142,7 +142,7 @@ int main(int argc, char** argv) {
         require(palette && QTest::qWaitFor([&] { return palette->property("opened").toBool(); }, 2000), "Palette did not finish opening.");
         auto* search = item("commandPaletteSearch");
         require(QTest::qWaitFor([&] { return search->hasActiveFocus(); }, 2000), "Palette search did not receive keyboard focus.");
-        require(item("commandPaletteList")->property("count").toInt() == 7, "Command catalog contains a missing or obsolete action.");
+        require(item("commandPaletteList")->property("count").toInt() == 8, "Command catalog contains a missing or obsolete action.");
         const auto evidence = qEnvironmentVariable("PODLORD_TEST_EVIDENCE_DIR");
         if (!evidence.isEmpty()) require(window->grabWindow().save(evidence + "/command-palette-" + scenario + "-" + qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE") + ".png"), "Cannot capture actual palette scene.");
         const auto query = [&](const QByteArray& text) {
@@ -159,7 +159,7 @@ int main(int argc, char** argv) {
                 openPalette();
                 require(QTest::qWaitFor([&] { return palette->property("visible").toBool(); }, 2000)
                     && item("commandPaletteSearch")->property("text").toString().isEmpty()
-                    && item("commandPaletteList")->property("count").toInt() == 7, "Reopened palette retained an obsolete query.");
+                    && item("commandPaletteList")->property("count").toInt() == 8, "Reopened palette retained an obsolete query.");
             }
         } else if (scenario == "close") {
             click("commandPaletteClose");
@@ -181,7 +181,7 @@ int main(int argc, char** argv) {
             require(QTest::qWaitFor([&] { return !palette->property("visible").toBool(); }, 2000)
                 && workspace.workspacePage() == "map", "Empty-query Enter did not execute the first command.");
         } else if (scenario == "keyboard_arrows") {
-            QTest::keyClick(window, Qt::Key_Down); QTest::keyClick(window, Qt::Key_Up); QTest::keyClick(window, Qt::Key_Down); QTest::keyClick(window, Qt::Key_Down);
+            QTest::keyClick(window, Qt::Key_Down); QTest::keyClick(window, Qt::Key_Up); QTest::keyClick(window, Qt::Key_Down); QTest::keyClick(window, Qt::Key_Down); QTest::keyClick(window, Qt::Key_Down);
             QTest::keyClick(window, Qt::Key_Return);
             require(QTest::qWaitFor([&] { return !palette->property("visible").toBool(); }, 2000)
                 && workspace.workspacePage() == "events", "Arrow-key command selection did not execute Events.");
@@ -201,11 +201,11 @@ int main(int argc, char** argv) {
                 query("problems"); QTest::keyClick(window, Qt::Key_Return);
                 require(!workspace.problemsOnly() && workspace.resourceCount() == 1 && server.requests == requestsBefore, "Repeated Problems toggle lost cache or fetched data.");
             }
-        } else if (QStringList{"resources", "events", "sources", "settings"}.contains(scenario)) {
+        } else if (QStringList{"resources", "radar", "events", "sources", "settings"}.contains(scenario)) {
             query("  " + scenario.toUpper().toUtf8() + "  ");
             QTest::keyClick(window, Qt::Key_Return);
             require(QTest::qWaitFor([&] { return !palette->property("visible").toBool(); }, 2000), "Command did not close palette.");
-            require(workspace.workspacePage() == (scenario == "sources" ? "settings" : scenario), "Command navigated to the wrong workspace.");
+            require(workspace.workspacePage() == (scenario == "sources" ? "settings" : scenario == "radar" ? "technology" : scenario), "Command navigated to the wrong workspace.");
             if (scenario == "sources") {
                 click("sourceActionsMenuButton");
                 require(item("importHomeButton")->isEnabled(), "Sources command did not select Sources settings.");

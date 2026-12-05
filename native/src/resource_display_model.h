@@ -41,7 +41,8 @@ protected:
     }
 private:
     void synchronizePage() {
-        page_ = std::min(page_, pageCount() - 1);
+        const int validPage = std::min(page_, pageCount() - 1);
+        page_ = validPage;
         refreshRows();
     }
     void refreshRows() {

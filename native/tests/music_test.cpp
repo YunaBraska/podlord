@@ -4,6 +4,7 @@
 #include "ui_input.h"
 #include <QAccessible>
 #include <QGuiApplication>
+#include <QMediaDevices>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
@@ -193,6 +194,18 @@ bool run(const QString& scenario) {
         if (music.playing() || music.currentId() != selected || !music.play()) return false;
         QTest::qWait(300);
         return music.playing() && music.error().isEmpty() && music.pause() && !music.playing();
+    }
+    if (scenario == "output_change") {
+        music.setMuted(true);
+        if (!music.play() || !waitFor([&] { return music.playing() && music.error().isEmpty(); })) return false;
+        auto* devices = music.findChild<QMediaDevices*>();
+        if (!devices) return false;
+        for (int change = 0; change < 3; ++change)
+            if (!QMetaObject::invokeMethod(devices, "audioOutputsChanged", Qt::DirectConnection)) return false;
+        QTest::qWait(300);
+        if (!music.playing() || !music.error().isEmpty() || !music.next() || !music.playing() || !music.pause()) return false;
+        return QMetaObject::invokeMethod(devices, "audioOutputsChanged", Qt::DirectConnection)
+            && !music.playing() && music.error().isEmpty();
     }
     if (scenario == "ui" || scenario == "ui_narrow") {
         QTemporaryDir profile;

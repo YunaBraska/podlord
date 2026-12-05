@@ -38,6 +38,12 @@
       "asset": "qrc:/podlord/audio/sfx/new-activity.wav"
     },
     {
+      "id": "radar-sweep",
+      "name": "Radar Sweep",
+      "purpose": "A brief outward scan when observed technologies change",
+      "asset": "qrc:/podlord/audio/sfx/radar-sweep.wav"
+    },
+    {
       "id": "panel-tick",
       "name": "Panel Tick",
       "purpose": "A compact panel interaction",

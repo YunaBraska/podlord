@@ -678,6 +678,11 @@ bool Workspace::authenticationRunning() const {
     const auto connection = client_.connection(active_);
     return connection && credentials_.running(connection->credentialId);
 }
+bool Workspace::authenticationNeedsReview() const {
+    const auto connection = client_.connection(active_);
+    return connection && connection->exec && !connection->exec->oidc && !connection->exec->eks
+        && !connection->exec->oci && !connection->exec->gke;
+}
 QString Workspace::authenticationPrompt() const {
     const auto connection = client_.connection(active_);
     if (!connection) return {};
@@ -1122,6 +1127,7 @@ bool Workspace::closeInspector() {
     client_.dismissInspector(active_); client_.hideLogs(viewId_);
     navigation_[active_].terminalError.clear();
     navigation_[active_].inspected.clear(); navigation_[active_].page = "overview";
+    clearMapFocus();
     publishInspector(); publishLogs(); emit changed(); return true;
 }
 bool Workspace::refreshInspector() {
@@ -1375,6 +1381,19 @@ bool Workspace::publish() {
     if (sessionChanged) visibleTable_.setPage(0);
     const auto prepared = preparedSnapshots_.constFind(active_);
     const bool matching = prepared != preparedSnapshots_.cend() && prepared->source == snapshot && prepared->cluster == cluster;
+    const auto technology = (matching || (prepared != preparedSnapshots_.cend() && prepared->cluster == cluster))
+        ? prepared->technology : std::shared_ptr<const TechnologyInventory>{};
+    const bool technologyReady = technology || (snapshot.isEmpty() &&
+        (active_.isEmpty() || client_.initialSyncComplete(active_)));
+    const bool sessionChangedForTechnology = technologySession_ != active_;
+    const bool sameInventory = (!technology && !technologyInventory_)
+        || (technology && technologyInventory_ && technology->signature == technologyInventory_->signature);
+    if (sessionChangedForTechnology || !sameInventory || technologyReady_ != technologyReady) {
+        technologySession_ = active_; technologyReady_ = technologyReady;
+        if (!sameInventory || sessionChangedForTechnology) technologyInventory_ = technology;
+        emit technologyInventoryChanged();
+        if (sessionChangedForTechnology) emit mapFocusChanged();
+    }
     if (!matching && snapshot.size() >= 256) {
         if (sessionChanged) {
             rows_.publish({}, cluster, true);
@@ -2230,20 +2249,48 @@ bool Workspace::publishDashboard() {
     return true;
 }
 bool Workspace::setWorkspacePage(const QString& page) {
-    if (page != "map" && page != "resources" && page != "ports" && page != "settings" && page != "events" && page != "alerts" && page != "dashboard") return false;
+    if (page != "map" && page != "resources" && page != "ports" && page != "settings" && page != "events" && page != "alerts" && page != "dashboard" && page != "technology") return false;
     if (currentNavigation().workspace == page) return true;
     navigation_[active_].workspace = page;
     if (page=="map") rememberMapSession();
     client_.showSession(page=="map" && mapOverview() ? QString{} : active_,viewId_);
     if (page=="dashboard") publishDashboard();
     emit changed();
-    if (((page=="map" && !mapOverview()) || page=="resources" || page=="events" || page=="ports" || page=="dashboard")
+    if (((page=="map" && !mapOverview()) || page=="resources" || page=="events" || page=="ports" || page=="dashboard" || page=="technology")
         && !active_.isEmpty() && !client_.connection(active_)) return resolve(active_);
     return true;
+}
+bool Workspace::showResourceOnMap(const QString& path) {
+    if (active_.isEmpty() || !client_.containsResource(active_, path)) return false;
+    const auto row = client_.resource(active_, path);
+    if (alertResourceIndex(path) < 0 && (!resetResourceFilters() || alertResourceIndex(path) < 0)) return false;
+    if (!inspectResource(path)) return false;
+    mapFocusSession_ = active_;
+    mapFocusPath_ = path;
+    mapFocusLabel_ = row["kind"].toString() + " "
+        + (row["namespace"].toString().isEmpty() ? QString{} : row["namespace"].toString() + '/')
+        + row["name"].toString();
+    emit mapFocusChanged();
+    return setWorkspacePage("map");
+}
+bool Workspace::clearMapFocus() {
+    if (mapFocusSession_ != active_) return false;
+    mapFocusSession_.clear(); mapFocusLabel_.clear(); mapFocusPath_.clear();
+    emit mapFocusChanged(); return true;
 }
 bool Workspace::rememberRadarView(const QVariantMap& view) {
     if (active_.isEmpty() || !RadarIsland::validPose(view)) return false;
     navigation_[active_].radarView = view; return true;
+}
+bool Workspace::rememberTechnologyView(const QVariantMap& view) {
+    bool xValid = false, yValid = false, zoomValid = false;
+    const double x = view.value("x").toDouble(&xValid);
+    const double y = view.value("y").toDouble(&yValid);
+    const double zoom = view.value("zoom").toDouble(&zoomValid);
+    if (active_.isEmpty() || view.size() != 3 || !xValid || !yValid || !zoomValid
+        || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(zoom)
+        || std::abs(x) > 100000 || std::abs(y) > 100000 || zoom <= 0 || zoom > 8) return false;
+    navigation_[active_].technologyView = view; return true;
 }
 bool Workspace::inspectPath(const QString& path) {
     if (path.isEmpty()) return false;

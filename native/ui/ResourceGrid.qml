@@ -234,8 +234,8 @@ ColumnLayout {
     }
     ResourceFindFilter { id: findMatches; sourceModel: grid.findOpen && grid.visible ? grid.tableModel : null }
     Connections {
-        target: grid.visible ? grid.tableModel : null
-        // Moving a column initializes Qt's row map. Clear it before row membership changes are rendered.
+        target: grid.tableModel
+        // Clear Qt's row map even while this view is hidden. Cached rows can change before it reopens.
         function onRowsInserted() { table.clearRowReordering() }
         function onRowsRemoved() { table.clearRowReordering() }
         function onModelReset() { table.clearRowReordering() }
@@ -509,6 +509,13 @@ ColumnLayout {
             color: identityColor.a > 0 ? identityColor : grid.colors.text
             verticalAlignment: Text.AlignVCenter
             wrapMode: grid.wrapCells || cell.column === grid.wrapColumn ? TextEdit.Wrap : TextEdit.NoWrap
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
+                hoverEnabled: true
+                cursorShape: grid.inspectable || (grid.actionColumns.indexOf(cell.column) >= 0 && cell.text !== "")
+                    ? Qt.PointingHandCursor : Qt.IBeamCursor
+            }
             TapHandler {
                 acceptedButtons: Qt.LeftButton
                 gesturePolicy: TapHandler.DragThreshold

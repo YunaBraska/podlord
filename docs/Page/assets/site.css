@@ -52,11 +52,16 @@ main { padding: 54px 0 76px; }
 .feature h3, .install-option h3 { margin: 0; font-size: 1.05rem; letter-spacing: -0.02em; }
 .feature p, .install-option p { margin: 9px 0 0; color: #516174; }
 .showcase { display: grid; grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr); align-items: center; gap: 34px; }
+.radar-showcase { display: grid; grid-template-columns: 1fr; gap: 22px; }
+.radar-showcase .showcase-copy { max-width: 760px; }
 .showcase-reverse .showcase-art { order: -1; }
 .showcase-copy h2 { margin: 0; }
 .showcase-copy p:not(.eyebrow) { color: #516174; font-size: 1.05rem; }
 .feature-list { margin: 18px 0 22px; padding-left: 1.25rem; }
 .feature-list li { margin: 8px 0; }
+.more-features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 0; list-style: none; }
+.more-features li { margin: 0; padding-top: 15px; border-top: 1px solid #dfe6ef; }
+.more-features strong { display: block; margin-bottom: 5px; }
 .showcase-copy > a, .section-link a { font-weight: 700; }
 .showcase-art { margin: 0; overflow: hidden; border: 1px solid #d9e1eb; background: #fff; }
 .showcase-art img { display: block; width: 100%; height: auto; }
@@ -113,6 +118,7 @@ pre code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace
 .theme-dark .hero-art figcaption, .theme-dark .screenshot-grid figcaption, .theme-dark .site-footer { color: #a9a69c; }
 .theme-dark .showcase-art figcaption, .theme-dark .showcase-copy p:not(.eyebrow) { color: #c4c1b6; }
 .theme-dark .section, .theme-dark .feature-grid, .theme-dark .feature, .theme-dark .doc-list, .theme-dark .doc-list li, .theme-dark .install-step, .theme-dark .site-footer { border-color: #34382f; }
+.theme-dark .more-features li { border-color: #34382f; }
 .theme-dark .feature { background: #151813; }
 .theme-dark .button.secondary { border-color: #686759; color: #eee8d8; }
 .theme-dark .button:not(.secondary) { color: #171a15; }
@@ -135,6 +141,7 @@ pre code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace
   .hero { grid-template-columns: 1fr; gap: 30px; padding: 20px 0 48px; }
   .hero h1 { font-size: clamp(2.4rem, 14vw, 3.65rem); }
   .feature-grid, .install-options, .doc-list { grid-template-columns: 1fr; }
+  .more-features { grid-template-columns: 1fr; }
   .feature { min-height: 0; padding: 20px 22px; }
   .showcase { grid-template-columns: 1fr; gap: 22px; }
   .showcase-reverse .showcase-art { order: 0; }
