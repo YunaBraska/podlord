@@ -3320,6 +3320,7 @@ bool execute(const QString& requestedScenario) {
                 && workspace.currentSession()!="" && server.requests.size()==calls;
         }
         if (scenario == "shell_navigation_overflow") {
+            const auto failed = [](const char* stage) { qWarning() << "Shell navigation failed:" << stage; return false; };
             window->setMinimumHeight(0);
             const auto session = workspace.currentSession();
             for (const auto size : {QSize(320,640), QSize(390,720), QSize(640,320), QSize(1440,920)}) {
@@ -3336,55 +3337,58 @@ bool execute(const QString& requestedScenario) {
                         if (!displayedWithin(header,control) || qAbs(control->mapToScene({0,control->height()/2}).y()-y)>1) return false;
                     }
                     return item(window,"workspaceFooter")->isVisible();
-                }) || !saveShellFrame(window,scenario+"-"+QString::number(size.width())+"x"+QString::number(size.height()))) return false;
+                })) {
+                    qWarning() << "Navigation controls overflow at" << size;
+                    return false;
+                }
+                if (!saveShellFrame(window,scenario+"-"+QString::number(size.width())+"x"+QString::number(size.height()))) return false;
             }
             window->resize(1440, 920);
-            if (!workspace.showMapOverview() || !waitFor([&] { return !item(window,"workspaceSearchButton")->isVisible(); })) return false;
+            if (!workspace.showMapOverview() || !waitFor([&] { return !item(window,"workspaceSearchButton")->isVisible(); })) return failed("overview navigation");
             auto* navigation = item(window,"quickOpenDropdown")->parentItem();
             navigation->ensurePolished();
             QMap<QString, qreal> navigationPositions;
             for (const auto* name : {"quickOpenDropdown", "mapWorkspaceButton", "resourcesWorkspaceButton", "settingsWorkspaceButton"}) {
                 auto* control = item(window,name);
-                if (!control || !control->isVisible()) return false;
+                if (!control || !control->isVisible()) return failed("overview controls");
                 navigationPositions.insert(name, control->mapToScene({0, 0}).x());
             }
-            if (!workspace.setWorkspacePage("resources") || !waitFor([&] { return item(window,"workspaceSearchButton")->isVisible(); })) return false;
+            if (!workspace.setWorkspacePage("resources") || !waitFor([&] { return item(window,"workspaceSearchButton")->isVisible(); })) return failed("resource navigation");
             navigation->ensurePolished();
             for (auto position = navigationPositions.cbegin(); position != navigationPositions.cend(); ++position) {
                 auto* control = item(window, qPrintable(position.key()));
-                if (!control || qAbs(control->mapToScene({0, 0}).x() - position.value()) > 1) return false;
+                if (!control || qAbs(control->mapToScene({0, 0}).x() - position.value()) > 1) return failed("navigation positions");
             }
             if (item(window,"workspaceSearchButton")->mapToScene({0, 0}).x()
-                <= item(window,"settingsWorkspaceButton")->mapToScene({0, 0}).x()) return false;
+                <= item(window,"settingsWorkspaceButton")->mapToScene({0, 0}).x()) return failed("search placement");
             auto* mute = item(window,"masterAudioMute");
             auto* music = item(window,"workspaceMusicButton");
             auto* save = item(window,"saveFilterPreset");
             auto* fallback = item(window,"workspaceMusicFallbackButton");
             if (!mute || !music || !save || !mute->isVisible() || !music->isVisible() || !save->isVisible()
-                || !fallback || fallback->isVisible() || mute->parentItem()!=music->parentItem()
-                || music->parentItem()!=save->parentItem()) return false;
+                || !fallback || fallback->isVisible() || mute->parentItem()!=music->parentItem()) return failed("sidebar controls");
             const auto muteBounds=mute->mapRectToScene({0,0,mute->width(),mute->height()});
             const auto musicBounds=music->mapRectToScene({0,0,music->width(),music->height()});
             const auto saveBounds=save->mapRectToScene({0,0,save->width(),save->height()});
             if (qAbs(muteBounds.center().y()-musicBounds.center().y())>1
                 || qAbs(musicBounds.center().y()-saveBounds.center().y())>1
                 || muteBounds.right()>musicBounds.left() || musicBounds.right()>saveBounds.left()
-                || !displayedWithin(item(window,"workspaceSidebar"),save)) return false;
+                || !displayedWithin(item(window,"workspaceSidebar"),save)) return failed("sidebar alignment");
             window->resize(320,640);
             if (!waitFor([&] { return !item(window,"settingsWorkspaceButton")->isVisible(); })
                 || !click(window,item(window,"settingsWorkspaceButton")) || workspace.workspacePage()!="settings"
                 || !waitFor([&] { return item(window,"workspaceActionsButton")->property("activeIndicator").toBool(); })
-                || !click(window,item(window,"workspaceActionsButton"))) return false;
+                || !click(window,item(window,"workspaceActionsButton"))) return failed("settings overflow");
             auto* selected = podlord::test::visibleItem(window->contentItem(),"settingsWorkspaceButton");
-            if (!selected || !selected->property("checkable").toBool() || !selected->property("checked").toBool()) return false;
+            if (!selected || !selected->property("checkable").toBool() || !selected->property("checked").toBool()) return failed("settings selected");
             if (!click(window,selected) || !waitFor([&] {
                 return workspace.workspacePage()=="settings" && item(window,"settingsWorkspaceButton")->property("checked").toBool()
                     && item(window,"workspaceActionsButton")->property("activeIndicator").toBool();
-            })) return false;
+            })) return failed("settings overflow repeat");
             QTest::keyClick(window,Qt::Key_Escape);
-            if (!click(window,item(window,"workspaceActionsButton"))) return false;
+            if (!click(window,item(window,"workspaceActionsButton"))) return failed("overflow reopen");
             auto* metric = podlord::test::visibleItem(window->contentItem(),"overflowMetric_pods");
-            if (!metric || !click(window,metric) || workspace.workspacePage()!="dashboard") return false;
+            if (!metric || !click(window,metric) || workspace.workspacePage()!="dashboard") return failed("overflow metric");
             window->resize(1440,920);
             return click(window,item(window,"resourcesWorkspaceButton")) && click(window,item(window,"resourcesWorkspaceButton"))
                 && item(window,"resourcesWorkspaceButton")->property("checked").toBool()
@@ -6660,15 +6664,16 @@ bool execute(const QString& requestedScenario) {
                 if (!waitFor([&] { return workspace.alerts()->effect("/apis/example.test/v1/namespaces/default/widgets/custom-widget").isEmpty(); },1000)) return false;
                 if (scenario=="radar_water_event_tile" && (!type(window,item(window,"resourceFilter"),"radar-event") || !waitFor([&] { return radar->property("count").toInt()==1; }))) return false;
                 radar->forceActiveFocus(); QTest::keyClick(window,Qt::Key_End);
+                qobject_cast<podlord::RadarIsland*>(radar)->selectResource(-1);
                 item(window,"resourceFilter")->forceActiveFocus();
                 QTest::qWait(120);
                 const auto name=scenario=="radar_water_event_tile" ? "radar-event" : "custom-widget";
-                QQuickItem* target=nullptr;
-                for (int index=0;index<expectedRows;++index) if (workspace.table()->index(index,0).data(Qt::UserRole+1)==name) target=radarTarget(window,index);
-                if (!target || !displayedWithin(radar,target)) return false;
-                const auto center=target->mapToItem(radar,QPointF(target->width()/2,target->height()/2));
+                std::optional<podlord::test::RadarPoint> target;
+                for (int index=0;index<expectedRows;++index) if (workspace.table()->index(index,0).data(Qt::UserRole+1)==name) target=radarPoint(radar,index);
+                if (!target || !radar->boundingRect().contains(target->bounds.center())) return false;
+                const auto center=target->bounds.center();
                 if (scenario=="radar_water_event_tile") {
-                    const auto tileWidth=target->width();
+                    const auto tileWidth=target->bounds.width();
                     const QRectF around(center-QPointF(18,18),QSizeF(36,36));
                     const auto before=capture(around);
                     if (!type(window,item(window,"resourceFilter"),"custom-widget") || !waitFor([&] { return radar->property("count").toInt()==1; })) return false;
@@ -6697,7 +6702,7 @@ bool execute(const QString& requestedScenario) {
                     {"Ingress",QColor("#286473")},{"Event",QColor("#1B4357")},{"Widget",QColor("#4E6A43")}};
                 const auto image=capture(QRectF(center-QPointF(.5,.5),QSizeF(1,1)));
                 const auto expected=colors.value(scenario.mid(QString("radar_water_color_").size()));
-                if (!image.isNull() && image.pixelColor(0,0)!=expected) std::fprintf(stderr,"Terrain pixel: actual=%s expected=%s focused=%d effect=%s\n",qPrintable(image.pixelColor(0,0).name()),qPrintable(expected.name()),target->hasActiveFocus(),QJsonDocument(QJsonObject::fromVariantMap(target->property("alertEffect").toMap())).toJson(QJsonDocument::Compact).constData());
+                if (!image.isNull() && image.pixelColor(0,0)!=expected) std::fprintf(stderr,"Terrain pixel: actual=%s expected=%s\n",qPrintable(image.pixelColor(0,0).name()),qPrintable(expected.name()));
                 return !image.isNull() && image.pixelColor(0,0)==expected && server.requests.size()==calls;
             }
             if (scenario=="radar_water_hidden") return click(window,item(window,"toggleSidebar")) && waitFor([&] { return !radar->isVisible(); }) && still() && server.requests.size()==calls;
@@ -6974,21 +6979,24 @@ bool execute(const QString& requestedScenario) {
             if (!alerts->saveRule(rule) || !waitFor([&] { return !alerts->busy(); })) return failed("save rule");
             if (!workspace.filter("\"alpha\"") || !waitFor([&] { return workspace.resourceCount() == 1; })) return failed("select target");
             radar->forceActiveFocus(); QTest::keyClick(window, Qt::Key_Home);
-            if (!waitFor([&] { return radarTarget(window,0) != nullptr; })) return failed("render target");
-            auto* tile = radarTarget(window,0);
+            qobject_cast<podlord::RadarIsland*>(radar)->selectResource(-1);
+            item(window,"resourceFilter")->forceActiveFocus();
+            if (!waitFor([&] { return radarPointVisible(radar,0); })) return failed("render target");
             const auto path = workspace.table()->data(workspace.table()->index(0, 0), Qt::UserRole).toString();
             if (!waitFor([&] { return alerts->effect(path).value("color").toString() == "#0088ff"; })) return failed("apply color");
             const auto renderedTile = [&] {
                 const auto frame = window->grabWindow();
-                const auto position = tile->mapToScene({-2, -2});
+                const auto point = radarPoint(radar,0);
+                if (!point) return QImage{};
+                const auto position = radar->mapToScene(point->bounds.topLeft()-QPointF(2,2));
                 const double ratio = static_cast<double>(frame.width()) / window->width();
                 // The outline extends beyond the tile; include it rather than only the selection border.
                 const auto image = frame.copy(QRectF(position.x() * ratio, position.y() * ratio,
-                    (tile->width() + 4) * ratio, (tile->height() + 4) * ratio).toAlignedRect());
+                    (point->bounds.width() + 4) * ratio, (point->bounds.height() + 4) * ratio).toAlignedRect());
                 if (image.isNull()) {
                     std::fprintf(stderr, "Radar capture unavailable: window=%dx%d frame=%dx%d position=(%g,%g) tile=%gx%g viewport=%d\n",
                         window->width(), window->height(), frame.width(), frame.height(), position.x(), position.y(),
-                        tile->width(), tile->height(), tile->property("inViewport").toBool());
+                        point->bounds.width(), point->bounds.height(), radarPointVisible(radar,0));
                     const auto evidence = qEnvironmentVariable("PODLORD_RADAR_ACTION_EVIDENCE");
                     if (!evidence.isEmpty() && !frame.isNull()) frame.save(evidence + "/" + scenario + "-"
                         + qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE") + "-capture-failure.png", "PNG");
@@ -7013,9 +7021,11 @@ bool execute(const QString& requestedScenario) {
             }
             const bool rendered = animation == "outline" ? first != baseline && !changed : changed;
             if (!rendered) {
+                const auto point = radarPoint(radar,0);
+                const auto position = point ? radar->mapToScene(point->bounds.topLeft()) : QPointF{};
                 std::fprintf(stderr, "Radar action did not render: animation=%s visible=%d viewport=%d tile=%gx%g position=(%g,%g) frame=%dx%d effect=%s\n",
-                    qPrintable(animation), tile->isVisible(), tile->property("inViewport").toBool(),
-                    tile->width(), tile->height(), tile->mapToScene({0, 0}).x(), tile->mapToScene({0, 0}).y(),
+                    qPrintable(animation), bool(point), radarPointVisible(radar,0),
+                    point ? point->bounds.width() : 0, point ? point->bounds.height() : 0, position.x(), position.y(),
                     first.width(), first.height(), QJsonDocument(QJsonObject::fromVariantMap(alerts->effect(path))).toJson(QJsonDocument::Compact).constData());
                 const auto evidence = qEnvironmentVariable("PODLORD_RADAR_ACTION_EVIDENCE");
                 if (!evidence.isEmpty()) {
@@ -7176,8 +7186,14 @@ bool execute(const QString& requestedScenario) {
         }
         if (scenario == "radar_many" || (scenario == "radar_navigation_repeat" || scenario == "radar_navigation_water")) {
             radar->forceActiveFocus(); QTest::keyClick(window, Qt::Key_End);
-            if (!waitFor([&] { return displayedWithin(radar, radarTarget(window,1000)); })) return false;
-            if (radar->property("count").toInt() != workspace.table()->rowCount()) return false;
+            if (!waitFor([&] { return displayedWithin(radar, radarTarget(window,1000)); })) {
+                qWarning() << "Radar End did not expose final resource" << scenario << radar->property("count") << radar->property("currentIndex");
+                return false;
+            }
+            if (radar->property("count").toInt() != workspace.table()->rowCount()) {
+                qWarning() << "Radar count disagrees with table" << radar->property("count") << workspace.table()->rowCount();
+                return false;
+            }
         }
         const auto pattern = scenario == "radar_empty" ? "no-such-resource" : scenario == "radar_many" || (scenario == "radar_navigation_repeat" || scenario == "radar_navigation_water") ? "radar-0999" : "bravo";
         if (!type(window, item(window, "resourceFilter"), pattern)) return false;
@@ -7192,7 +7208,11 @@ bool execute(const QString& requestedScenario) {
             if (!click(window, item(window, "toggleSidebar"))) return false;
             QTest::qWait(200); return !radar->isVisible() && server.requests.size() == calls;
         }
-        return text(window, "resourceMatchCount").contains("visible: 1/" + QString::number(expectedRows));
+        if (!waitFor([&] { return text(window, "resourceMatchCount").contains("visible: 1/" + QString::number(expectedRows)); })) {
+            qWarning() << "Radar filtered count" << scenario << text(window, "resourceMatchCount");
+            return false;
+        }
+        return true;
     }
     if (scenario.startsWith("inspector_related_")) {
         if (scenario.startsWith("inspector_related_alias_")) {

@@ -770,8 +770,9 @@ void RadarIsland::paint(QPainter* painter) {
     painter->setOpacity(1);
     for (const auto& entry:tiles_.entries()) {
         if (!entry.source.isValid()) continue;
-        const bool selected=entry.path==currentPath_;
-        const bool highlighted=entry.path==hoveredPath_ || entry.path==focusedPath_ || entry.path==inspectedPath_;
+        const bool selected=!entry.path.isEmpty() && entry.path==currentPath_;
+        const bool highlighted=!entry.path.isEmpty()
+            && (entry.path==hoveredPath_ || entry.path==focusedPath_ || entry.path==inspectedPath_);
         const int linkedDepth = linkedDepths_.value(entry.path).toInt();
         if (entry.animation==RadarTiles::Animation::None && !entry.glow && !selected && !highlighted && linkedDepth == 0 && side<9) {
             // Ordinary pixels need no per-resource painter state or transform.
