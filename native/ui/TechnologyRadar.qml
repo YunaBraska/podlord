@@ -53,12 +53,20 @@ Pane {
         changedKeys = []
         changePulse.stop()
         changeWave.opacity = 0
-        Qt.callLater(chartViewport.centerView)
-        Qt.callLater(recordInventory)
+        chartViewport.centerView()
+        if (chartViewport.poseRestored) {
+            chartViewport.userInteracted = true
+            chartViewport.rememberPose()
+        }
+        inventoryUpdate.restart()
     }
     onSearchOpenChanged: if (!searchOpen) {
         search.text = ""
-        Qt.callLater(chartViewport.centerView)
+        chartViewport.centerView()
+        if (chartViewport.poseRestored) {
+            chartViewport.userInteracted = true
+            chartViewport.rememberPose()
+        }
     }
     function focusSearch() { if (searchOpen) search.forceActiveFocus() }
     function recordInventory() {
@@ -69,7 +77,8 @@ Pane {
             selectedKey = ""
             detail.close()
             chartViewport.poseRestored = false
-            Qt.callLater(chartViewport.restorePose)
+            chartViewport.userInteracted = false
+            poseUpdate.restart()
         }
         if (!workspace.technologyReady || (!hasObservedInventory && workspace.syncLoading)) return
         const observations = items.map(item => [item.key, item.count, item.severity,
@@ -87,12 +96,17 @@ Pane {
         }
         observedSignature = signature
         hasObservedInventory = true
+        if (!chartViewport.poseRestored) poseUpdate.restart()
     }
-    Component.onCompleted: Qt.callLater(recordInventory)
+    Timer { id: inventoryUpdate; interval: 0; onTriggered: radar.recordInventory() }
+    Component.onCompleted: inventoryUpdate.restart()
     Connections {
         target: workspace
-        function onTechnologyInventoryChanged() { Qt.callLater(radar.recordInventory) }
-        function onChanged() { if (!radar.hasObservedInventory && !workspace.syncLoading) Qt.callLater(radar.recordInventory) }
+        function onTechnologyInventoryChanged() {
+            inventoryUpdate.restart()
+            if (!chartViewport.poseRestored) poseUpdate.restart()
+        }
+        function onChanged() { if (!radar.hasObservedInventory && !workspace.syncLoading) inventoryUpdate.restart() }
     }
     function openItem(item) {
         selectedKey = item.key
@@ -167,13 +181,27 @@ Pane {
                     readonly property real zoom: fitZoom * zoomRatio
                     property bool poseRestored: false
                     property bool restoringPose: false
+                    property bool userInteracted: false
+                    Timer {
+                        id: poseUpdate
+                        interval: 0
+                        onTriggered: {
+                            if (!radar.matches.length && !radar.hasObservedInventory) return
+                            if (!chartViewport.poseRestored
+                                || (!chartViewport.userInteracted && radar.initialPose.zoom > 0))
+                                chartViewport.restorePose()
+                            else if (chartViewport.zoomRatio === 1) chartViewport.centerView()
+                        }
+                    }
                     function restorePose() {
                         if (width <= 24 || height <= 24) return
                         restoringPose = true
                         const pose = radar.initialPose
                         zoomRatio = pose.zoom > 0 ? Math.max(1, Math.min(3, pose.zoom / fitZoom)) : 1
-                        contentX = Math.max(0, Math.min(contentWidth - width, panMarginX + (pose.x || 0)))
-                        contentY = Math.max(0, Math.min(contentHeight - height, panMarginY + (pose.y || 0)))
+                        contentX = zoomRatio === 1 ? panMarginX
+                            : Math.max(0, Math.min(contentWidth - width, panMarginX + (pose.x || 0)))
+                        contentY = zoomRatio === 1 ? panMarginY
+                            : Math.max(0, Math.min(contentHeight - height, panMarginY + (pose.y || 0)))
                         poseRestored = true
                         restoringPose = false
                     }
@@ -183,49 +211,61 @@ Pane {
                     }
                     function centerView() {
                         if (!poseRestored) return
+                        restoringPose = true
                         contentX = panMarginX
                         contentY = panMarginY
+                        restoringPose = false
                     }
-                    Component.onCompleted: Qt.callLater(restorePose)
-                    onWidthChanged: Qt.callLater(function() {
-                        if (!poseRestored) restorePose()
-                        else if (zoom <= fitZoom + 0.001) centerView()
-                    })
-                    onHeightChanged: Qt.callLater(function() {
-                        if (!poseRestored) restorePose()
-                        else if (zoom <= fitZoom + 0.001) centerView()
-                    })
-                    onZoomChanged: rememberPose()
-                    onContentXChanged: rememberPose()
-                    onContentYChanged: rememberPose()
+                    Component.onCompleted: poseUpdate.restart()
+                    onWidthChanged: poseUpdate.restart()
+                    onHeightChanged: poseUpdate.restart()
+                    onFitZoomChanged: if (poseRestored) poseUpdate.restart()
+                    onMovementEnded: {
+                        userInteracted = true
+                        rememberPose()
+                    }
                     function focusMarker(index) {
                         const marker = markers.itemAt(index)
                         if (!marker) return
-                        contentX = Math.max(0, Math.min(contentWidth - width,
-                            plot.x + (marker.x + marker.width / 2) * zoom - width / 2))
-                        contentY = Math.max(0, Math.min(contentHeight - height,
-                            plot.y + (marker.y + marker.height / 2) * zoom - height / 2))
+                        const x = plot.x + (marker.x + marker.width / 2) * zoom - contentX
+                        const y = plot.y + (marker.y + marker.height / 2) * zoom - contentY
+                        if (x >= width * 0.08 && x <= width * 0.92
+                            && y >= height * 0.08 && y <= height * 0.92) return
+                        contentX = Math.max(0, Math.min(contentWidth - width, contentX + x - width / 2))
+                        contentY = Math.max(0, Math.min(contentHeight - height, contentY + y - height / 2))
+                        userInteracted = true
+                        rememberPose()
                     }
                     function zoomBy(factor, x, y) {
                         const next = Math.max(fitZoom, Math.min(fitZoom * 3, zoom * factor))
                         if (next === zoom) return
-                        if (next === fitZoom) {
+                        restoringPose = true
+                        if (next <= fitZoom + 0.001) {
                             zoomRatio = 1
                             contentX = panMarginX
                             contentY = panMarginY
+                            restoringPose = false
+                            userInteracted = true
+                            rememberPose()
                             return
                         }
                         const anchorX = (contentX + x - plot.x) / zoom
                         const anchorY = (contentY + y - plot.y) / zoom
                         zoomRatio = next / fitZoom
-                        contentX = Math.max(0, Math.min(contentWidth - width, plot.x + anchorX * zoom - x))
-                        contentY = Math.max(0, Math.min(contentHeight - height, plot.y + anchorY * zoom - y))
+                        const plotX = panMarginX + Math.max(0, (width - plot.width * next) / 2)
+                        const plotY = panMarginY + Math.max(0, (height - plot.height * next) / 2)
+                        contentX = Math.max(0, Math.min(contentWidth - width, plotX + anchorX * next - x))
+                        contentY = Math.max(0, Math.min(contentHeight - height, plotY + anchorY * next - y))
+                        restoringPose = false
+                        userInteracted = true
+                        rememberPose()
                     }
                     WheelHandler {
                         target: null
                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                         onWheel: function(event) {
-                            chartViewport.zoomBy(Math.pow(1.18, (event.pixelDelta.y || event.angleDelta.y) / 120), event.x, event.y)
+                            chartViewport.zoomBy(Math.pow(1.18, (event.pixelDelta.y || event.angleDelta.y) / 120),
+                                event.x - chartViewport.contentX, event.y - chartViewport.contentY)
                             event.accepted = true
                         }
                     }
@@ -246,8 +286,78 @@ Pane {
                     readonly property real diameter: Math.max(80, extent - 24)
                     readonly property int most: radar.matches.length ? radar.matches[0].count : 0
                     readonly property int least: radar.matches.length ? radar.matches[radar.matches.length - 1].count : 0
-                    readonly property int outerStart: radar.matches.findIndex(item => item.count === least)
-                    readonly property int outerCount: radar.matches.length - outerStart
+                    readonly property var positions: {
+                        const items = radar.matches
+                        const count = items.length
+                        if (!count) return []
+                        const equal = plot.most === plot.least
+                        const inner = equal ? 0 : Math.min(5, Math.ceil(count * 0.1))
+                        const middle = equal ? 0 : Math.min(14, Math.ceil(count * 0.3))
+                        const bands = [inner, middle, count - inner - middle]
+                        const markerSize = markerPixels / chartViewport.fitZoom
+                        const labelHeight = Math.max(20, labelPixels * 1.4) / chartViewport.fitZoom
+                        const fontSize = Math.max(workspace.textSizes.caption, labelPixels) / chartViewport.fitZoom
+                        const maxLabelWidth = labelWidthPixels / chartViewport.fitZoom
+                        const positions = items.map((item, index) => {
+                            const band = index < inner ? 0 : index < inner + middle ? 1 : 2
+                            const rank = index - (band === 0 ? 0 : band === 1 ? inner : inner + middle)
+                            const angle = -Math.PI / 2 + (rank + 0.5) * 2 * Math.PI / bands[band]
+                                + [0, 0.32, 0.14][band]
+                            const distance = diameter * [0.11, 0.28, 0.42][band]
+                            const x = width / 2 + Math.cos(angle) * distance - markerSize / 2
+                            const y = height / 2 + Math.sin(angle) * distance - markerSize / 2
+                            const title = radar.titleFor(item)
+                            const budget = Math.max(8, Math.floor((maxLabelWidth - 4) / (fontSize * 0.64)))
+                            let suffix = title.slice(item.name.length)
+                            if (suffix.length > budget - 5) suffix = " (" + item.count + ")"
+                            const labelText = title.length <= budget ? title
+                                : item.name.slice(0, Math.max(3, budget - suffix.length - 1)) + "…" + suffix
+                            const labelWidth = Math.min(maxLabelWidth,
+                                Math.max(fontSize * 4, labelText.length * fontSize * 0.64 + 4))
+                            return {angle, distance, x, y, labelText, labelWidth, labelHeight}
+                        })
+                        const labels = []
+                        const markerBoxes = positions.map(point => ({
+                            x: point.x, y: point.y, width: markerSize, height: markerSize
+                        }))
+                        for (let index = 0; index < count; ++index) {
+                            const point = positions[index]
+                            const preferredRight = Math.cos(point.angle) >= 0
+                            let chosen = null
+                            for (const right of [preferredRight, !preferredRight]) {
+                                if (chosen) break
+                                const baseX = right ? point.x + markerSize + 6 : point.x - point.labelWidth - 6
+                                for (let row = 0; row <= Math.ceil(extent / (point.labelHeight + 4)); ++row) {
+                                    if (chosen) break
+                                    for (const direction of row === 0 ? [0] : [1, -1]) {
+                                        const candidate = {
+                                            x: baseX,
+                                            y: Math.max(2, Math.min(extent - point.labelHeight - 2,
+                                                point.y + markerSize / 2 - point.labelHeight / 2
+                                                    + direction * row * (point.labelHeight + 4))),
+                                            width: point.labelWidth,
+                                            height: point.labelHeight
+                                        }
+                                        if (candidate.x < -maxLabelWidth * 0.6
+                                            || candidate.x + candidate.width > extent + maxLabelWidth * 0.6) continue
+                                        const overlaps = other => candidate.x < other.x + other.width + 3
+                                            && candidate.x + candidate.width + 3 > other.x
+                                            && candidate.y < other.y + other.height + 3
+                                            && candidate.y + candidate.height + 3 > other.y
+                                        if (labels.some(overlaps) || markerBoxes.some(overlaps)) continue
+                                        chosen = candidate
+                                        break
+                                    }
+                                }
+                            }
+                            point.labelX = chosen ? chosen.x : point.x + markerSize + 6
+                            point.labelY = chosen ? chosen.y : point.y + markerSize / 2 - point.labelHeight / 2
+                            point.labelRight = point.labelX >= point.x + markerSize
+                            labels.push({x: point.labelX, y: point.labelY,
+                                width: point.labelWidth, height: point.labelHeight})
+                        }
+                        return positions
+                    }
                     Repeater {
                         model: radar.matches.length ? 3 : 0
                         delegate: Rectangle {
@@ -313,19 +423,8 @@ Pane {
                                 : modelData.type === "kubelet" ? "Node" : modelData.name
                             readonly property color resourceColor: radar.identityColor(modelData)
                             readonly property color severityColor: radar.itemBorderColor(modelData)
-                            readonly property real angle: {
-                                if (modelData.count !== plot.least || plot.outerCount <= 10)
-                                    return -Math.PI / 2 + index * 2.399963229728653
-                                const rank = index - plot.outerStart
-                                const side = rank % 2
-                                const row = Math.floor(rank / 2)
-                                const rows = Math.ceil((plot.outerCount - side) / 2)
-                                const vertical = -0.9 + 1.8 * (row + 0.5) / rows
-                                return side ? Math.PI - Math.asin(vertical) : Math.asin(vertical)
-                            }
-                            readonly property real frequency: radar.matches.length === 1 ? 1 : plot.most === plot.least ? 0
-                                : (Math.log(modelData.count) - Math.log(plot.least)) / (Math.log(plot.most) - Math.log(plot.least))
-                            readonly property real distance: plot.diameter * (0.43 - 0.37 * frequency)
+                            readonly property var position: plot.positions[index] || ({})
+                            readonly property real distance: position.distance || 0
                             readonly property real sweepGlow: {
                                 if (!changePulse.running || (modelData.severity <= 0
                                         && radar.changedKeys.indexOf(modelData.key) < 0)) return 0
@@ -337,8 +436,8 @@ Pane {
                             readonly property bool selected: radar.selectedKey === modelData.key
                             objectName: "technologyMarker_" + index
                             width: plot.markerPixels / chartViewport.fitZoom; height: width
-                            x: plot.width / 2 + Math.cos(angle) * distance - width / 2
-                            y: plot.height / 2 + Math.sin(angle) * distance - height / 2
+                            x: position.x || 0
+                            y: position.y || 0
                             text: String(modelData.count)
                             Accessible.name: radar.titleFor(modelData)
                             onClicked: radar.openItem(modelData)
@@ -367,16 +466,14 @@ Pane {
                             }
                             SelectableText {
                                 objectName: "technologyMarkerLabel_" + marker.index
-                                anchors.verticalCenter: parent.verticalCenter
-                                readonly property bool onRight: marker.modelData.count > plot.least && plot.outerCount > 10
-                                    ? Math.cos(marker.angle) < 0 : Math.cos(marker.angle) >= 0
-                                x: onRight ? parent.width + 5 : -width - 5
-                                width: plot.labelWidthPixels / chartViewport.fitZoom
-                                height: Math.max(20, plot.labelPixels * 1.4) / chartViewport.fitZoom
-                                horizontalAlignment: onRight ? Text.AlignLeft : Text.AlignRight
+                                x: marker.position.labelX - marker.x
+                                y: marker.position.labelY - marker.y
+                                width: marker.position.labelWidth || 1
+                                height: marker.position.labelHeight || 1
+                                horizontalAlignment: marker.position.labelRight ? Text.AlignLeft : Text.AlignRight
                                 wrapMode: TextEdit.NoWrap
                                 clip: true
-                                text: radar.titleFor(marker.modelData)
+                                text: marker.position.labelText || radar.titleFor(marker.modelData)
                                 color: Qt.rgba(marker.resourceColor.r * (1 - marker.sweepGlow) + workspace.appearanceColors.text.r * marker.sweepGlow,
                                     marker.resourceColor.g * (1 - marker.sweepGlow) + workspace.appearanceColors.text.g * marker.sweepGlow,
                                     marker.resourceColor.b * (1 - marker.sweepGlow) + workspace.appearanceColors.text.b * marker.sweepGlow, 1)

@@ -16,6 +16,7 @@
 #include <cmath>
 #include <QInputMethodEvent>
 #include <QInputMethod>
+#include <QLineF>
 #include "container_terminal.h"
 #include "ui_input.h"
 #include "kind_glyph.h"
@@ -278,12 +279,21 @@ public:
                             }
                             document["items"] = QJsonArray{observed};
                         }
-                        if ((scenario == "technology_many" || scenario == "technology_skewed") && !second) {
+                        if ((scenario == "technology_many" || scenario == "technology_skewed" || scenario == "technology_layout") && !second) {
                             QJsonArray observed;
                             for (int index = 0; index < 47; ++index) {
                                 auto value = pod(QString("sample-%1").arg(index));
                                 QJsonArray containers{QJsonObject{{"name", "app"}, {"image", QString("registry.example/app-%1:v1").arg(index)}}};
-                                if (scenario == "technology_skewed") {
+                                if (scenario == "technology_layout") {
+                                    containers = {};
+                                    for (int image = 0; image < 47; ++image)
+                                        if (index < image % 14 + 1)
+                                            containers.append(QJsonObject{{"name", QString("app-%1").arg(image)},
+                                                {"image", QString("registry.example/%1:v1").arg(image % 4 == 0
+                                                    ? QString("component-controller-%1").arg(image)
+                                                    : QString("app-%1").arg(image))}});
+                                }
+                                if (scenario == "technology_skewed" || scenario == "technology_layout") {
                                     if (index < 30) containers.append(QJsonObject{{"name", "shared-a"}, {"image", "registry.example/shared-a:v1"}});
                                     if (index < 20) containers.append(QJsonObject{{"name", "shared-b"}, {"image", "registry.example/shared-b:v1"}});
                                     if (index < 10) containers.append(QJsonObject{{"name", "shared-c"}, {"image", "registry.example/shared-c:v1"}});
@@ -2298,6 +2308,79 @@ bool execute(const QString& requestedScenario) {
         const auto smallMarker = marker->mapRectToScene(QRectF(0, 0, marker->width(), marker->height())).width();
         if (largeMarker <= smallMarker * 1.15) qWarning() << "Responsive small geometry" << largeMarker << smallMarker;
         return largeMarker > smallMarker * 1.15 && saveShellFrame(window, "technology-responsive-small");
+    }
+    if (scenario == "technology_layout") {
+        if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 50
+                && !workspace.syncLoading(); }, 15000)
+            || !click(window, item(window, "technologyWorkspaceButton"))) return false;
+        window->resize(1920, 1200);
+        auto* viewport = item(window, "technologyViewport");
+        auto* ring = item(window, "technologyRing_0");
+        if (!viewport || !ring || !waitFor([&] { return viewport->width() > 1400; })) return false;
+        const auto center = [&] { return ring->mapRectToScene(ring->boundingRect()).center(); };
+        const auto expected = viewport->mapToScene(QPointF(viewport->width() / 2, viewport->height() / 2));
+        if (!waitFor([&] { return QLineF(center(), expected).length() <= 3; })) {
+            qWarning() << "Technology radar is not centered at fit" << center() << expected
+                << viewport->property("contentX") << viewport->property("contentY")
+                << viewport->property("panMarginX") << viewport->property("panMarginY")
+                << viewport->property("fitZoom") << viewport->property("zoom")
+                << ring->parentItem()->x() << ring->parentItem()->y();
+            return false;
+        }
+        if (!click(window, item(window, "technologyRow_0"))
+            || !click(window, item(window, "technologyDetailClose"))
+            || QLineF(center(), expected).length() > 3) {
+            qWarning() << "Selecting a visible technology moved the fitted radar" << center() << expected;
+            return false;
+        }
+        if (!click(window, item(window, "technologyZoomIn"))
+            || QLineF(center(), expected).length() > 3) {
+            qWarning() << "Technology zoom moved the radar center" << center() << expected;
+            return false;
+        }
+        QList<QRectF> labels;
+        for (int index = 0; index < 50; ++index) {
+            auto* label = item(window, "technologyMarkerLabel_" + QString::number(index));
+            if (!label || !label->isVisible()) return false;
+            if (!label->property("text").toString().contains("v1 (")) {
+                qWarning() << "Technology title lost its version or count" << index << label->property("text");
+                return false;
+            }
+            const auto rect = label->mapRectToScene(label->boundingRect());
+            for (const auto& earlier : labels)
+                if (rect.intersects(earlier)) {
+                    qWarning() << "Technology labels overlap" << index << rect << earlier;
+                    return false;
+                }
+            for (int markerIndex = 0; markerIndex < 50; ++markerIndex) {
+                auto* marker = item(window, "technologyMarker_" + QString::number(markerIndex));
+                if (!marker || rect.intersects(marker->mapRectToScene(marker->boundingRect()))) {
+                    qWarning() << "Technology label covers a marker" << index << markerIndex;
+                    return false;
+                }
+            }
+            labels.append(rect);
+        }
+        const auto anchor = QPointF(viewport->width() * 0.35, viewport->height() * 0.42);
+        const auto underAnchor = [&] {
+            return QPointF((viewport->property("contentX").toReal() + anchor.x() - ring->parentItem()->x())
+                    / viewport->property("zoom").toReal(),
+                (viewport->property("contentY").toReal() + anchor.y() - ring->parentItem()->y())
+                    / viewport->property("zoom").toReal());
+        };
+        const auto beforeWheel = underAnchor();
+        const auto oldZoom = viewport->property("zoom").toReal();
+        const auto location = viewport->mapToScene(anchor);
+        QWheelEvent wheel(location, window->mapToGlobal(location.toPoint()), {}, QPoint(0, 120),
+            Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &wheel);
+        if (!waitFor([&] { return viewport->property("zoom").toReal() > oldZoom; })
+            || QLineF(beforeWheel, underAnchor()).length() > 2) {
+            qWarning() << "Technology wheel zoom moved its pointer anchor" << beforeWheel << underAnchor()
+                << oldZoom << viewport->property("zoom");
+            return false;
+        }
+        return saveShellFrame(window, "technology-layout");
     }
     if (scenario == "technology_skewed") {
         if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 50
