@@ -104,10 +104,10 @@ description: Explore Kubernetes resources, software and problems with PodLord's 
 
 <section class="section">
   <h2>Get PodLord your way.</h2>
-  <p class="section-intro">The native app is still being qualified for release. Stable releases and Homebrew may contain an earlier version. Check a release's build information before installing.</p>
+  <p class="section-intro">Install the native desktop app on macOS, Linux or Windows. Choose the package that matches your system and processor.</p>
   <div class="install-options">
     <article class="install-option"><h3>Homebrew</h3><p>Install the macOS cask with the YunaBraska tap.</p><a href="install.html#homebrew">Install with Homebrew</a></article>
-    <article class="install-option"><h3>Native snapshots</h3><p>Look for a prerelease with <code>podlord-native-</code> archives for macOS, Linux or Windows.</p><a href="https://github.com/YunaBraska/podlord/releases">Browse native snapshots</a></article>
-    <article class="install-option"><h3>Mac App Store</h3><p>Coming soon. The App Store channel will be available for the macOS build.</p></article>
+    <article class="install-option"><h3>GitHub downloads</h3><p>Find stable native packages for macOS, Linux and Windows.</p><a href="https://github.com/YunaBraska/podlord/releases">Browse stable releases</a></article>
+    <article class="install-option"><h3>Mac App Store</h3><p>Not available on the Mac App Store yet.</p></article>
   </div>
 </section>
