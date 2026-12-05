@@ -21,6 +21,11 @@ Pane {
     readonly property var items: category === "software" ? workspace.technologySoftware : workspace.technologyApis
     readonly property var matches: searchText === "" ? items : items.filter(item => (item.name + " " + item.source + " "
         + item.versions.map(version => version.version + " " + version.image).join(" ")).toLocaleLowerCase().includes(searchText.toLocaleLowerCase()))
+    readonly property var listMatches: matches.slice().sort((left, right) => {
+        const first = left.name.toLocaleLowerCase()
+        const second = right.name.toLocaleLowerCase()
+        return first.localeCompare(second) || left.key.localeCompare(right.key)
+    })
     readonly property var selected: (category === "software" ? workspace.technologySoftware : workspace.technologyApis)
         .find(item => item.key === selectedKey) || ({})
     function identityColor(item) {
@@ -110,11 +115,12 @@ Pane {
     }
     function openItem(item) {
         selectedKey = item.key
-        const index = matches.findIndex(candidate => candidate.key === item.key)
-        if (index >= 0) {
-            inventoryList.positionViewAtIndex(index, ListView.Contain)
-            chartViewport.focusMarker(index)
-            const marker = markers.itemAt(index)
+        const listIndex = listMatches.findIndex(candidate => candidate.key === item.key)
+        if (listIndex >= 0) inventoryList.positionViewAtIndex(listIndex, ListView.Contain)
+        const markerIndex = matches.findIndex(candidate => candidate.key === item.key)
+        if (markerIndex >= 0) {
+            chartViewport.focusMarker(markerIndex)
+            const marker = markers.itemAt(markerIndex)
             if (marker) marker.forceActiveFocus()
         }
         detail.open()
@@ -549,7 +555,7 @@ Pane {
                     objectName: "technologyList"
                     Layout.fillWidth: true; Layout.fillHeight: true
                     clip: true
-                    model: radar.matches
+                    model: radar.listMatches
                     reuseItems: true
                     ScrollBar.vertical: ScrollBar {}
                     delegate: FlatButton {

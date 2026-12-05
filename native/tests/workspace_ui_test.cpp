@@ -2194,13 +2194,22 @@ bool execute(const QString& requestedScenario) {
             || first.value("versions").toList().size() != 2 || !saveShellFrame(window, scenario)) return false;
         if (first.value("severity") != 2 || item(window, "technologyMarker_0")->property("severityColor").value<QColor>()
                 != workspace.appearanceColors().value("danger").value<QColor>()) return false;
-        if (!item(window, "technologyRow_0")->property("text").toString().contains("worker v2, v3 (2)")) return false;
-        if (!click(window, item(window, "technologyRow_0"))
-            || !waitFor([&] { auto* row = item(window, "technologyRow_0");
+        const QStringList alphabeticalNames{"busybox", "debug", "Kubelet", "redis", "worker"};
+        for (int index = 0; index < alphabeticalNames.size(); ++index) {
+            auto* row = item(window, "technologyRow_" + QString::number(index));
+            if (!row || !row->property("text").toString().startsWith(alphabeticalNames[index] + " ")) {
+                qWarning() << "Radar list is not alphabetical" << index << alphabeticalNames[index]
+                    << (row ? row->property("text") : QVariant{});
+                return false;
+            }
+        }
+        if (!item(window, "technologyRow_4")->property("text").toString().contains("worker v2, v3 (2)")) return false;
+        if (!click(window, item(window, "technologyRow_4"))
+            || !waitFor([&] { auto* row = item(window, "technologyRow_4");
                 auto* marker = item(window, "technologyMarker_0");
                 return row && marker && row->property("selected").toBool()
                     && marker->property("selected").toBool(); })) {
-            qWarning() << "Technology selection unavailable" << (item(window, "technologyRow_0") ? item(window, "technologyRow_0")->property("selected") : QVariant{})
+            qWarning() << "Technology selection unavailable" << (item(window, "technologyRow_4") ? item(window, "technologyRow_4")->property("selected") : QVariant{})
                 << (item(window, "technologyMarker_0") ? item(window, "technologyMarker_0")->property("selected") : QVariant{})
                 << "selectedKey" << (item(window, "technologyRadar") ? item(window, "technologyRadar")->property("selectedKey") : QVariant{})
                 << "selectedCategory" << (item(window, "technologyRadar") ? item(window, "technologyRadar")->property("selectedCategory") : QVariant{})
@@ -2333,6 +2342,14 @@ bool execute(const QString& requestedScenario) {
             qWarning() << "Selecting a visible technology moved the fitted radar" << center() << expected;
             return false;
         }
+        if (!click(window, item(window, "technologyMarker_0"))
+            || !waitFor([&] { auto* row = item(window, "technologyRow_47");
+                return row && row->property("text").toString().startsWith("shared-a ")
+                    && row->property("selected").toBool(); })
+            || !click(window, item(window, "technologyDetailClose"))) {
+            qWarning() << "Selecting a radar point did not reveal its alphabetical list row";
+            return false;
+        }
         if (!click(window, item(window, "technologyZoomIn"))
             || QLineF(center(), expected).length() > 3) {
             qWarning() << "Technology zoom moved the radar center" << center() << expected;
@@ -2449,12 +2466,19 @@ bool execute(const QString& requestedScenario) {
             || !click(window, item(window, "technologyZoomIn"))) return false;
         auto* chart = item(window, "technologyChart");
         auto* outerRing = item(window, "technologyRing_0");
+        auto* firstRow = item(window, "technologyRow_0");
+        const auto firstKey = firstRow ? firstRow->property("modelData").toMap().value("key") : QVariant{};
         if (!chart || !outerRing) return false;
         if (viewport->property("contentWidth").toReal() <= viewport->width()
-            || !click(window, item(window, "technologyRow_0"))
-            || !waitFor([&] { auto* marker = item(window, "technologyMarker_0");
-                return marker && marker->property("selected").toBool()
-                    && viewport->property("contentX").toReal() > 0; })
+            || firstKey.toString().isEmpty() || !click(window, firstRow)
+            || !waitFor([&] {
+                for (int index = 0; index < 47; ++index) {
+                    auto* point = item(window, "technologyMarker_" + QString::number(index));
+                    if (point && point->property("modelData").toMap().value("key") == firstKey)
+                        return point->property("selected").toBool() && viewport->property("contentX").toReal() > 0;
+                }
+                return false;
+            })
             || !click(window, item(window, "technologyDetailClose"))
             || !saveShellFrame(window, "technology-many")) return false;
         for (int step = 0; step < 12; ++step)
