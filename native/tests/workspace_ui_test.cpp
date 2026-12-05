@@ -2147,7 +2147,33 @@ bool execute(const QString& requestedScenario) {
             qWarning() << "Map focus setup failed" << workspace.mapFocusPath() << map->property("currentIndex"); return false;
         }
         const auto focusedPath = workspace.mapFocusPath();
-        if (!click(window, item(window, "clearMapFocus"))) return false;
+        if (!click(window, item(window, "closeInspector"))) {
+            qWarning() << "Cannot click close inspector" << item(window, "closeInspector")
+                << (item(window, "closeInspector") && item(window, "closeInspector")->isVisible());
+            return false;
+        }
+        if (!waitFor([&] { return workspace.inspectorPath().isEmpty()
+            && workspace.mapFocusPath().isEmpty() && workspace.mapFocusLabel().isEmpty()
+            && map->property("currentIndex").toInt() == -1
+            && !item(window, "mapSelectionLabel")->isVisible(); })) {
+            qWarning() << "Map focus remains after inspector close" << workspace.inspectorPath()
+                << workspace.mapFocusPath() << workspace.mapFocusLabel() << map->property("currentIndex")
+                << item(window, "mapSelectionLabel")->isVisible();
+            return false;
+        }
+        if (!saveShellFrame(window, "technology-map-deselected")) return false;
+        if (!workspace.showResourceOnMap(focusedPath)) {
+            qWarning() << "Cannot reopen after close" << workspace.error(); return false;
+        }
+        if (!waitFor([&] { return workspace.inspectorPath() == focusedPath
+                && map->property("currentIndex").toInt() == workspace.alertResourceIndex(focusedPath)
+                && item(window, "mapSelectionLabel")->isVisible(); })) {
+            qWarning() << "Focus not restored after close" << workspace.inspectorPath()
+                << map->property("currentIndex") << workspace.mapFocusPath(); return false;
+        }
+        if (!click(window, item(window, "clearMapFocus"))) {
+            qWarning() << "Cannot clear restored focus"; return false;
+        }
         if (!workspace.mapFocusPath().isEmpty() || map->property("currentIndex").toInt() != -1
             || !workspace.showResourceOnMap(focusedPath)) {
             qWarning() << "Map focus reopen failed" << workspace.mapFocusPath() << map->property("currentIndex"); return false;

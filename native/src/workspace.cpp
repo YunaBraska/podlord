@@ -1127,6 +1127,7 @@ bool Workspace::closeInspector() {
     client_.dismissInspector(active_); client_.hideLogs(viewId_);
     navigation_[active_].terminalError.clear();
     navigation_[active_].inspected.clear(); navigation_[active_].page = "overview";
+    clearMapFocus();
     publishInspector(); publishLogs(); emit changed(); return true;
 }
 bool Workspace::refreshInspector() {

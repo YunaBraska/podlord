@@ -40,6 +40,7 @@ Pane {
     Connections {
         target: workspace
         function onMapPreviewRequested(session) { radarPane.capturePreview(session) }
+        function onMapFocusChanged() { radarPane.focusSelectedResource() }
     }
     Connections { target: grid; function onCurrentResourceChanged() {
         if (workspace.mapPreviewNeeded) radarPane.capturePreview(workspace.currentSession)
@@ -125,6 +126,7 @@ Pane {
                 alerts: workspace.alerts
                 glyphFill: workspace.appearanceColors.inset
                 inspectedPath: workspace.inspectorPath
+                onInspectedPathChanged: if (inspectedPath === "") grid.selectResource(-1)
                 linkedDepths: workspace.connectedResourceDepths
                 hoveredPath: radarInfo.target && radarInfo.target.hovered && radarInfo.target.wantsInfo ? radarInfo.target.resourcePath : ""
                 focusedPath: {
