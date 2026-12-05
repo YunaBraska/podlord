@@ -566,14 +566,14 @@ ApplicationWindow {
                 model: workspace.yamlConflicts
                 ScrollBar.vertical: ScrollBar {}
                 delegate: RowLayout {
-                            id: conflictRow
+                            id: yamlConflictRow
                             required property var modelData
                             required property int index
                             width: ListView.view.width
                             height: 48
                             property string choice: workspace.yamlConflictChoice(index)
-                            Connections { target: workspace; function onYamlApplyChanged() { conflictRow.choice = workspace.yamlConflictChoice(conflictRow.index) } }
-                            Label { Layout.fillWidth: true; text: modelData.path + ": " + conflictRow.choice; textFormat: Text.PlainText; elide: Text.ElideRight; Accessible.name: text }
+                            Connections { target: workspace; function onYamlApplyChanged() { yamlConflictRow.choice = workspace.yamlConflictChoice(yamlConflictRow.index) } }
+                            Label { Layout.fillWidth: true; text: modelData.path + ": " + yamlConflictRow.choice; textFormat: Text.PlainText; elide: Text.ElideRight; Accessible.name: text }
                             FlatButton { objectName: "chooseYamlMine_" + index; text: "Use mine"; Accessible.name: "Use my value for " + modelData.path; onClicked: workspace.chooseYamlConflict(index, true) }
                             FlatButton { objectName: "chooseYamlServer_" + index; text: "Use server"; Accessible.name: "Use server value for " + modelData.path; onClicked: workspace.chooseYamlConflict(index, false) }
                 }

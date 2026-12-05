@@ -2170,11 +2170,14 @@ bool execute(const QString& requestedScenario) {
         return inspected;
     }
     if (scenario == "technology_many") {
-        if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 47; }, 15000)
-            || !click(window, item(window, "technologyWorkspaceButton"))) {
+        if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 47; }, 15000)) {
             qWarning() << "Technology data unavailable" << workspace.technologyReady() << workspace.technologySoftware().size();
             return false;
         }
+        if (!click(window, item(window, "mapWorkspaceButton"))
+            || !click(window, item(window, "radarZoom"))) return false;
+        const auto mapPose = workspace.radarView();
+        if (mapPose.isEmpty() || !click(window, item(window, "technologyWorkspaceButton"))) return false;
         const bool complete = waitFor([&] { return item(window, "technologyMarker_46")
             && item(window, "technologyList")->property("count").toInt() == 47; });
         if (!complete) qWarning() << "Technology chart capped" << (item(window, "technologyMarker_46") != nullptr)
@@ -2189,13 +2192,39 @@ bool execute(const QString& requestedScenario) {
         }
         if (!complete || !viewport || !click(window, item(window, "technologyZoomIn"))
             || !click(window, item(window, "technologyZoomIn"))) return false;
+        auto* chart = item(window, "technologyChart");
+        auto* outerRing = item(window, "technologyRing_0");
+        if (!chart || !outerRing) return false;
         if (viewport->property("contentWidth").toReal() <= viewport->width()
             || !click(window, item(window, "technologyRow_0"))
             || !waitFor([&] { auto* marker = item(window, "technologyMarker_0");
                 return marker && marker->property("selected").toBool()
                     && viewport->property("contentX").toReal() > 0; })
-            || !click(window, item(window, "technologyDetailClose"))) return false;
-        return saveShellFrame(window, "technology-many");
+            || !click(window, item(window, "technologyDetailClose"))
+            || !saveShellFrame(window, "technology-many")) return false;
+        for (int step = 0; step < 12; ++step)
+            if (!click(window, item(window, "technologyZoomOut"))) return false;
+        const auto visibleRingWidth = outerRing->mapRectToScene(QRectF(0, 0, outerRing->width(), outerRing->height())).width();
+        const bool fit = visibleRingWidth <= chart->height() * 0.9
+            && workspace.radarView() == mapPose;
+        if (!fit) qWarning() << "Technology zoom did not fit independently of map" << visibleRingWidth
+            << chart->height() << viewport->property("zoom") << workspace.radarView() << mapPose;
+        if (!fit || !saveShellFrame(window, "technology-many-fit")
+            || !click(window, item(window, "technologyZoomIn"))) return false;
+        const auto rememberedZoom = viewport->property("zoom").toReal();
+        if (!click(window, item(window, "mapWorkspaceButton"))) return false;
+        if (!waitFor([&] { return item(window, "technologyRadar") == nullptr; })) return false;
+        const auto mapRestored = waitFor([&] { auto* map = item(window, "resourceRadar");
+            return map && qAbs(map->property("viewPose").toMap().value("zoom").toReal()
+                - mapPose.value("zoom").toReal()) < 0.0001; });
+        if (!mapRestored) qWarning() << "Map zoom changed after visiting technology" << mapPose
+            << (item(window, "resourceRadar") ? item(window, "resourceRadar")->property("viewPose") : QVariant{});
+        if (!mapRestored || !click(window, item(window, "technologyWorkspaceButton"))) return false;
+        const auto restored = waitFor([&] { auto* current = item(window, "technologyViewport");
+            return current && qAbs(current->property("zoom").toReal() - rememberedZoom) < 0.0001; });
+        if (!restored) qWarning() << "Technology zoom was lost after visiting the map" << rememberedZoom
+            << (item(window, "technologyViewport") ? item(window, "technologyViewport")->property("zoom") : QVariant{});
+        return restored;
     }
     if (scenario == "technology_empty") {
         if (!waitFor([&] { return workspace.technologyReady(); }, 15000)
@@ -2215,6 +2244,9 @@ bool execute(const QString& requestedScenario) {
             ? workspace.contexts().last().toMap().value("id").toString()
             : workspace.contexts().first().toMap().value("id").toString();
         if (!workspace.setWorkspacePage("technology")
+            || !waitFor([&] { return item(window, "technologyMarker_0") != nullptr; })
+            || !click(window, item(window, "technologyMarker_0"))
+            || !click(window, item(window, "technologyDetailClose"))
             || !workspace.openContext(second)
             || !waitFor([&] { return workspace.currentSession() != first && workspace.technologyReady()
                 && workspace.technologySoftware().size() == 1
@@ -2224,6 +2256,12 @@ bool execute(const QString& requestedScenario) {
             return false;
         }
         if (!workspace.setWorkspacePage("technology")) return false;
+        auto* technology = item(window, "technologyRadar");
+        if (!technology || !technology->property("selectedKey").toString().isEmpty()) {
+            qWarning() << "Technology selection leaked to another context"
+                << (technology ? technology->property("selectedKey") : QVariant{});
+            return false;
+        }
         auto* wave = item(window, "technologyChangeWave");
         if (!wave || wave->property("opacity").toReal() > 0) {
             qWarning() << "Unexpected technology wave after context switch" << wave

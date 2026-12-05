@@ -12,6 +12,7 @@ Pane {
     property string selectedKey: ""
     property string observedSignature: ""
     property string observedSession: ""
+    readonly property var initialPose: workspace.technologyView
     property bool hasObservedInventory: false
     property double lastPulseAt: 0
     signal searchClosed()
@@ -57,6 +58,10 @@ Pane {
         if (observedSession !== workspace.currentSession) {
             observedSession = workspace.currentSession
             hasObservedInventory = false
+            selectedKey = ""
+            detail.close()
+            chartViewport.poseRestored = false
+            Qt.callLater(chartViewport.restorePose)
         }
         if (!workspace.technologyReady || (!hasObservedInventory && workspace.syncLoading)) return
         const signature = JSON.stringify(items.map(item => [item.key,
@@ -125,8 +130,8 @@ Pane {
                     anchors.fill: parent
                     z: -1
                     color: "#061621"
-                    viewPose: ({x: -chartViewport.contentX / chartViewport.zoom,
-                        y: -chartViewport.contentY / chartViewport.zoom, zoom: chartViewport.zoom})
+                    viewPose: ({x: (plot.x - chartViewport.contentX) / chartViewport.zoom,
+                        y: (plot.y - chartViewport.contentY) / chartViewport.zoom, zoom: chartViewport.zoom})
                     speedPercent: workspace.radarWaterEnabled ? workspace.radarWaterSpeedPercent : 0
                     playing: radar.visible && speedPercent > 0 && !workspace.alerts.reducedMotion
                 }
@@ -135,26 +140,51 @@ Pane {
                     objectName: "technologyViewport"
                     anchors.fill: parent
                     clip: true
-                    contentWidth: plot.width
-                    contentHeight: plot.height
+                    contentWidth: Math.max(width, plot.width * zoom)
+                    contentHeight: Math.max(height, plot.height * zoom)
                     boundsBehavior: Flickable.StopAtBounds
-                    property real zoom: 1
+                    readonly property real fitZoom: width > 24 && height > 24
+                        ? Math.min(1, (Math.min(width, height) - 24) / plot.extent) : 1
+                    property real zoom: fitZoom
+                    property bool poseRestored: false
+                    property bool restoringPose: false
+                    function restorePose() {
+                        if (width <= 24 || height <= 24) return
+                        restoringPose = true
+                        zoom = Qt.binding(function() { return chartViewport.fitZoom })
+                        const pose = radar.initialPose
+                        if (pose.zoom > 0) zoom = Math.max(fitZoom, Math.min(3, pose.zoom))
+                        contentX = Math.max(0, Math.min(contentWidth - width, pose.x || 0))
+                        contentY = Math.max(0, Math.min(contentHeight - height, pose.y || 0))
+                        poseRestored = true
+                        restoringPose = false
+                    }
+                    function rememberPose() {
+                        if (poseRestored && !restoringPose && radar.visible)
+                            workspace.rememberTechnologyView({x: contentX, y: contentY, zoom: zoom})
+                    }
+                    Component.onCompleted: Qt.callLater(restorePose)
+                    onWidthChanged: if (!poseRestored) Qt.callLater(restorePose)
+                    onHeightChanged: if (!poseRestored) Qt.callLater(restorePose)
+                    onZoomChanged: rememberPose()
+                    onContentXChanged: rememberPose()
+                    onContentYChanged: rememberPose()
                     function focusMarker(index) {
                         const marker = markers.itemAt(index)
                         if (!marker) return
-                        contentX = Math.max(0, Math.min(contentWidth - width, marker.x + marker.width / 2 - width / 2))
-                        contentY = Math.max(0, Math.min(contentHeight - height, marker.y + marker.height / 2 - height / 2))
+                        contentX = Math.max(0, Math.min(contentWidth - width,
+                            plot.x + (marker.x + marker.width / 2) * zoom - width / 2))
+                        contentY = Math.max(0, Math.min(contentHeight - height,
+                            plot.y + (marker.y + marker.height / 2) * zoom - height / 2))
                     }
                     function zoomBy(factor, x, y) {
-                        const next = Math.max(0.65, Math.min(3, zoom * factor))
+                        const next = Math.max(fitZoom, Math.min(3, zoom * factor))
                         if (next === zoom) return
-                        const previousWidth = plot.width
-                        const previousHeight = plot.height
-                        const fractionX = (contentX + x) / previousWidth
-                        const fractionY = (contentY + y) / previousHeight
+                        const anchorX = (contentX + x - plot.x) / zoom
+                        const anchorY = (contentY + y - plot.y) / zoom
                         zoom = next
-                        contentX = Math.max(0, Math.min(contentWidth - width, fractionX * plot.width - x))
-                        contentY = Math.max(0, Math.min(contentHeight - height, fractionY * plot.height - y))
+                        contentX = Math.max(0, Math.min(contentWidth - width, plot.x + anchorX * zoom - x))
+                        contentY = Math.max(0, Math.min(contentHeight - height, plot.y + anchorY * zoom - y))
                     }
                     WheelHandler {
                         target: null
@@ -167,10 +197,14 @@ Pane {
                 Item {
                     id: plot
                     readonly property real extent: (160 + Math.max(Math.sqrt(radar.matches.length) * 170,
-                        radar.matches.length * 47)) * chartViewport.zoom
-                    width: Math.max(chartViewport.width, extent)
-                    height: Math.max(chartViewport.height, extent)
-                    readonly property real diameter: Math.max(80, Math.min(width, height) - 24 * chartViewport.zoom)
+                        radar.matches.length * 47))
+                    width: extent
+                    height: extent
+                    x: Math.max(0, (chartViewport.width - width * chartViewport.zoom) / 2)
+                    y: Math.max(0, (chartViewport.height - height * chartViewport.zoom) / 2)
+                    transformOrigin: Item.TopLeft
+                    scale: chartViewport.zoom
+                    readonly property real diameter: Math.max(80, extent - 24)
                     readonly property int most: radar.matches.length ? radar.matches[0].count : 0
                     readonly property int least: radar.matches.length ? radar.matches[radar.matches.length - 1].count : 0
                     Repeater {
@@ -201,7 +235,7 @@ Pane {
                         height: width
                         radius: width / 2
                         color: "transparent"
-                        border.width: Math.max(1, chartViewport.zoom)
+                        border.width: 1
                         border.color: workspace.appearanceColors.accent
                         opacity: 0
                         scale: 0.1
@@ -230,14 +264,14 @@ Pane {
                             readonly property real distance: plot.diameter * (0.43 - 0.25 * frequency)
                             readonly property bool selected: radar.selectedKey === modelData.key
                             objectName: "technologyMarker_" + index
-                            width: 30 * chartViewport.zoom; height: width
+                            width: 30; height: width
                             x: plot.width / 2 + Math.cos(angle) * distance - width / 2
                             y: plot.height / 2 + Math.sin(angle) * distance - height / 2
                             text: String(modelData.count)
                             Accessible.name: radar.titleFor(modelData)
                             onClicked: radar.openItem(modelData)
                             background: Rectangle {
-                                radius: 4 * chartViewport.zoom
+                                radius: 4
                                 color: marker.down || marker.selected
                                     ? workspace.appearanceColors.selection : workspace.appearanceColors.raised
                                 border.width: marker.activeFocus || marker.modelData.severity > 0 ? 2 : 1
@@ -253,21 +287,21 @@ Pane {
                                 objectName: "technologyMarkerLabel_" + marker.index
                                 anchors.verticalCenter: parent.verticalCenter
                                 readonly property bool onRight: {
-                                    const gap = 5 * chartViewport.zoom
-                                    const right = marker.x + marker.width + gap + width
-                                    const left = marker.x - gap - width
+                                    const gap = 5
+                                    const right = plot.x + (marker.x + marker.width + gap + width) * chartViewport.zoom
+                                    const left = plot.x + (marker.x - gap - width) * chartViewport.zoom
                                     if (right > chartViewport.contentX + chartViewport.width) return false
                                     if (left < chartViewport.contentX) return true
                                     return Math.cos(marker.angle) >= 0
                                 }
-                                x: onRight ? parent.width + 5 * chartViewport.zoom : -width - 5 * chartViewport.zoom
-                                width: 150 * chartViewport.zoom
-                                height: 40 * chartViewport.zoom
+                                x: onRight ? parent.width + 5 : -width - 5
+                                width: 150
+                                height: 40
                                 horizontalAlignment: onRight ? Text.AlignLeft : Text.AlignRight
                                 wrapMode: TextEdit.Wrap
                                 text: radar.titleFor(marker.modelData)
                                 color: marker.resourceColor
-                                font.pixelSize: workspace.textSizes.caption * chartViewport.zoom
+                                font.pixelSize: workspace.textSizes.caption
                             }
                         }
                     }

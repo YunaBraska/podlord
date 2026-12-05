@@ -2281,6 +2281,16 @@ bool Workspace::rememberRadarView(const QVariantMap& view) {
     if (active_.isEmpty() || !RadarIsland::validPose(view)) return false;
     navigation_[active_].radarView = view; return true;
 }
+bool Workspace::rememberTechnologyView(const QVariantMap& view) {
+    bool xValid = false, yValid = false, zoomValid = false;
+    const double x = view.value("x").toDouble(&xValid);
+    const double y = view.value("y").toDouble(&yValid);
+    const double zoom = view.value("zoom").toDouble(&zoomValid);
+    if (active_.isEmpty() || view.size() != 3 || !xValid || !yValid || !zoomValid
+        || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(zoom)
+        || x < 0 || y < 0 || zoom <= 0 || zoom > 3) return false;
+    navigation_[active_].technologyView = view; return true;
+}
 bool Workspace::inspectPath(const QString& path) {
     if (path.isEmpty()) return false;
     for (int index = 0; index < rows_.rowCount(); ++index)

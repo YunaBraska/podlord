@@ -256,6 +256,7 @@ class Workspace final : public QObject {
     Q_PROPERTY(QString dashboardSummary READ dashboardSummary NOTIFY dashboardChanged)
     Q_PROPERTY(QVariantList pulseMetrics READ pulseMetrics NOTIFY dashboardChanged)
     Q_PROPERTY(QVariantMap radarView READ radarView NOTIFY changed)
+    Q_PROPERTY(QVariantMap technologyView READ technologyView NOTIFY changed)
     Q_PROPERTY(bool radarWaterEnabled READ radarWaterEnabled NOTIFY changed)
     Q_PROPERTY(int radarWaterSpeedPercent READ radarWaterSpeedPercent NOTIFY changed)
     Q_PROPERTY(int musicVolumePercent READ musicVolumePercent NOTIFY audioVolumesChanged)
@@ -595,6 +596,7 @@ public:
             : category == "apis" ? technologyInventory_->apiResources.value(key) : QVariantList{};
     }
     QVariantMap radarView() const { return currentNavigation().radarView; }
+    QVariantMap technologyView() const { return currentNavigation().technologyView; }
     bool mapOverview() const;
     QVariantList mapContexts() const { return mapContexts_; }
     QString mapContextCaption() const;
@@ -608,6 +610,7 @@ public:
     Q_INVOKABLE bool showMapOverview();
     Q_INVOKABLE bool setWorkspacePage(const QString& page);
     Q_INVOKABLE bool rememberRadarView(const QVariantMap& view);
+    Q_INVOKABLE bool rememberTechnologyView(const QVariantMap& view);
     int sortColumnIndex() const;
     QString sortDirection() const;
     QString inspected() const;
@@ -910,6 +913,7 @@ private:
         Qt::SortOrder order = Qt::AscendingOrder;
         QString inspected, terminalError, page = "overview", workspace = "map";
         QVariantMap radarView;
+        QVariantMap technologyView;
         QString eventFilter, portFilter;
         int eventColumn = 0, portColumn = -1, inspectorEventColumn = 0, inspectorLinkColumn = -1, valueColumn = -1;
         Qt::SortOrder eventOrder = Qt::DescendingOrder, portOrder = Qt::AscendingOrder,
