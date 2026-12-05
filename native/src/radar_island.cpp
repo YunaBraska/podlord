@@ -864,7 +864,7 @@ RadarWater::~RadarWater() {
 }
 void RadarWater::setViewPose(const QVariantMap& pose) {
     if (!RadarIsland::validPose(pose) || pose_==pose) return;
-    pose_=pose; interactionUntil_=clock_.elapsed()+200; syncTimer(); update(); emit viewPoseChanged();
+    pose_=pose; interactionUntil_=clock_.elapsed()+200; syncTimer(); emit viewPoseChanged();
 }
 void RadarWater::setColor(const QColor& color) { if (!color.isValid() || color_==color) return; color_=color; update(); emit colorChanged(); }
 void RadarWater::setPlaying(bool playing) { if (playing_==playing) return; playing_=playing; syncTimer(); emit playingChanged(); }

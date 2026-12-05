@@ -29,7 +29,7 @@ Pane {
     function itemBorderColor(item) {
         return item.severity > 1 ? workspace.appearanceColors.danger
             : item.severity > 0 ? workspace.appearanceColors.warning
-            : identityColor(item)
+            : workspace.appearanceColors.success
     }
     function referenceColor(reference) {
         return reference.severity > 1 ? workspace.appearanceColors.danger
@@ -157,16 +157,17 @@ Pane {
                     contentHeight: Math.max(height, plot.height * zoom) + panMarginY * 2
                     boundsBehavior: Flickable.StopAtBounds
                     readonly property real fitZoom: width > 24 && height > 24
-                        ? Math.min(1, Math.min(width, height) * 0.78 / plot.extent) : 1
-                    property real zoom: fitZoom
+                        ? Math.min(2.4, Math.min(height * 0.78,
+                            Math.max(120, width - 2 * (plot.labelWidthPixels + plot.markerPixels + 16))) / plot.extent) : 1
+                    property real zoomRatio: 1
+                    readonly property real zoom: fitZoom * zoomRatio
                     property bool poseRestored: false
                     property bool restoringPose: false
                     function restorePose() {
                         if (width <= 24 || height <= 24) return
                         restoringPose = true
-                        zoom = Qt.binding(function() { return chartViewport.fitZoom })
                         const pose = radar.initialPose
-                        if (pose.zoom > 0) zoom = Math.max(fitZoom, Math.min(3, pose.zoom))
+                        zoomRatio = pose.zoom > 0 ? Math.max(1, Math.min(3, pose.zoom / fitZoom)) : 1
                         contentX = Math.max(0, Math.min(contentWidth - width, panMarginX + (pose.x || 0)))
                         contentY = Math.max(0, Math.min(contentHeight - height, panMarginY + (pose.y || 0)))
                         poseRestored = true
@@ -202,17 +203,17 @@ Pane {
                             plot.y + (marker.y + marker.height / 2) * zoom - height / 2))
                     }
                     function zoomBy(factor, x, y) {
-                        const next = Math.max(fitZoom, Math.min(3, zoom * factor))
+                        const next = Math.max(fitZoom, Math.min(fitZoom * 3, zoom * factor))
                         if (next === zoom) return
                         if (next === fitZoom) {
-                            zoom = next
+                            zoomRatio = 1
                             contentX = panMarginX
                             contentY = panMarginY
                             return
                         }
                         const anchorX = (contentX + x - plot.x) / zoom
                         const anchorY = (contentY + y - plot.y) / zoom
-                        zoom = next
+                        zoomRatio = next / fitZoom
                         contentX = Math.max(0, Math.min(contentWidth - width, plot.x + anchorX * zoom - x))
                         contentY = Math.max(0, Math.min(contentHeight - height, plot.y + anchorY * zoom - y))
                     }
@@ -239,6 +240,11 @@ Pane {
                 Item {
                     id: plot
                     readonly property real extent: Math.max(680, radar.matches.length * 15)
+                    readonly property real density: Math.min(1, Math.sqrt(20 / Math.max(20, radar.matches.length)))
+                    readonly property real available: Math.min(chartViewport.width, chartViewport.height)
+                    readonly property real labelPixels: Math.max(12, Math.min(22, available / 38) * density)
+                    readonly property real markerPixels: Math.max(22, Math.min(36, available / 25) * density)
+                    readonly property real labelWidthPixels: Math.max(116, Math.min(220, available * 0.16) * density)
                     width: extent
                     height: extent
                     x: chartViewport.panMarginX + Math.max(0, (chartViewport.width - width * chartViewport.zoom) / 2)
@@ -293,7 +299,7 @@ Pane {
                         SequentialAnimation {
                             id: changePulse
                             ParallelAnimation {
-                                NumberAnimation { target: changeWave; property: "progress"; from: 0; to: 1; duration: 1400; easing.type: Easing.Linear }
+                                NumberAnimation { target: changeWave; property: "progress"; from: 0; to: 1; duration: 4000; easing.type: Easing.Linear }
                                 NumberAnimation { target: changeWave; property: "scale"; from: 0.02; to: 1; duration: 1400; easing.type: Easing.Linear }
                                 SequentialAnimation {
                                     NumberAnimation { target: changeWave; property: "opacity"; from: 0; to: 0.9; duration: 120 }
@@ -325,13 +331,17 @@ Pane {
                             readonly property real frequency: radar.matches.length === 1 ? 1 : plot.most === plot.least ? 0
                                 : (Math.log(modelData.count) - Math.log(plot.least)) / (Math.log(plot.most) - Math.log(plot.least))
                             readonly property real distance: plot.diameter * (0.43 - 0.25 * frequency)
-                            readonly property bool sweepHit: changePulse.running
-                                && changeWave.progress >= distance / (plot.diameter * 0.43)
-                                && changeWave.progress < distance / (plot.diameter * 0.43) + 0.16
-                                && (modelData.severity > 0 || radar.changedKeys.indexOf(modelData.key) >= 0)
+                            readonly property real sweepGlow: {
+                                if (!changePulse.running || (modelData.severity <= 0
+                                        && radar.changedKeys.indexOf(modelData.key) < 0)) return 0
+                                const since = changeWave.progress * 4000 - distance / (plot.diameter * 0.43) * 1400
+                                return since <= 0 || since >= 2500 ? 0
+                                    : since < 100 ? since / 100 : 1 - (since - 100) / 2400
+                            }
+                            readonly property bool sweepHit: sweepGlow > 0.02
                             readonly property bool selected: radar.selectedKey === modelData.key
                             objectName: "technologyMarker_" + index
-                            width: Math.max(22, 18 / chartViewport.zoom); height: width
+                            width: plot.markerPixels / chartViewport.fitZoom; height: width
                             x: plot.width / 2 + Math.cos(angle) * distance - width / 2
                             y: plot.height / 2 + Math.sin(angle) * distance - height / 2
                             text: String(modelData.count)
@@ -341,7 +351,7 @@ Pane {
                                 radius: 4
                                 color: marker.down || marker.selected
                                     ? workspace.appearanceColors.selection : workspace.appearanceColors.raised
-                                border.width: marker.sweepHit ? 4 : marker.activeFocus || marker.modelData.severity > 0 ? 2 : 1
+                                border.width: marker.sweepHit ? 4 : marker.activeFocus || marker.selected ? 3 : 2
                                 border.color: marker.severityColor
                                 Rectangle {
                                     anchors.fill: parent
@@ -350,8 +360,7 @@ Pane {
                                     color: "transparent"
                                     border.width: 3
                                     border.color: marker.severityColor
-                                    opacity: marker.sweepHit ? 0.8 : 0
-                                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                                    opacity: marker.sweepGlow * 0.8
                                 }
                             }
                             contentItem: KindGlyph {
@@ -372,13 +381,16 @@ Pane {
                                     return Math.cos(marker.angle) >= 0
                                 }
                                 x: onRight ? parent.width + 5 : -width - 5
-                                width: Math.max(120, 120 / chartViewport.zoom)
-                                height: Math.max(40, 42 / chartViewport.zoom)
+                                width: plot.labelWidthPixels / chartViewport.fitZoom
+                                height: Math.max(20, plot.labelPixels * 1.4) / chartViewport.fitZoom
                                 horizontalAlignment: onRight ? Text.AlignLeft : Text.AlignRight
-                                wrapMode: TextEdit.Wrap
+                                wrapMode: TextEdit.NoWrap
+                                clip: true
                                 text: radar.titleFor(marker.modelData)
-                                color: marker.sweepHit ? workspace.appearanceColors.text : marker.resourceColor
-                                font.pixelSize: Math.max(workspace.textSizes.caption, 14 / chartViewport.zoom)
+                                color: Qt.rgba(marker.resourceColor.r * (1 - marker.sweepGlow) + workspace.appearanceColors.text.r * marker.sweepGlow,
+                                    marker.resourceColor.g * (1 - marker.sweepGlow) + workspace.appearanceColors.text.g * marker.sweepGlow,
+                                    marker.resourceColor.b * (1 - marker.sweepGlow) + workspace.appearanceColors.text.b * marker.sweepGlow, 1)
+                                font.pixelSize: Math.max(workspace.textSizes.caption, plot.labelPixels) / chartViewport.fitZoom
                             }
                         }
                     }

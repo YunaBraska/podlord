@@ -287,6 +287,18 @@ public:
                             }
                             document["items"] = observed;
                         }
+                        if (scenario == "technology_responsive") {
+                            QJsonArray observed;
+                            for (int index = second ? 10 : 0; index < (second ? 20 : 10); ++index) {
+                                auto value = pod(QString("sample-%1").arg(index));
+                                value["spec"] = QJsonObject{{"containers", QJsonArray{QJsonObject{
+                                    {"name", "app"}, {"image", QString("registry.example/app-%1:v1").arg(index)}}}}};
+                                value["status"] = QJsonObject{{"phase", "Running"}, {"containerStatuses", QJsonArray{
+                                    QJsonObject{{"name", "app"}, {"ready", true}, {"restartCount", 0}}}}};
+                                observed.append(value);
+                            }
+                            document["items"] = observed;
+                        }
                         if (scenario.startsWith("shell_source_rebind") && authorization == "Bearer replacement-token")
                             document = {{"metadata", QJsonObject{}}, {"items", QJsonArray{pod("replacement")}}};
                         if (scenario == "invalid_list") document["items"] = QJsonArray{QJsonObject{{"kind", "Pod"}, {"metadata", QJsonObject{{"name", "../escape"}}}}};
@@ -2052,7 +2064,15 @@ bool execute(const QString& requestedScenario) {
                 auto* marker = item(window, "technologyMarker_" + QString::number(index));
                 if (marker && marker->property("sweepHit").toBool()) return true;
             } return false; }, 2000)) return false;
-        return waitFor([&] { return !workspace.syncLoading() && wave->property("opacity").toReal() == 0; }, 5000);
+        if (!waitFor([&] { return wave->property("opacity").toReal() == 0; }, 3000)) return false;
+        auto* changed = item(window, "technologyMarker_0");
+        if (!changed || changed->property("sweepGlow").toReal() <= 0.15) return false;
+        const auto glow = changed->property("sweepGlow").toReal();
+        QTest::qWait(800);
+        if (changed->property("sweepGlow").toReal() <= 0
+            || changed->property("sweepGlow").toReal() >= glow) return false;
+        return waitFor([&] { return !workspace.syncLoading()
+            && changed->property("sweepGlow").toReal() == 0; }, 5000);
     }
     if (scenario == "technology_map_focus") {
         if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 5
@@ -2184,6 +2204,50 @@ bool execute(const QString& requestedScenario) {
         const bool inspected = waitFor([&] { return !workspace.inspectorPath().isEmpty(); });
         if (!inspected) qWarning() << "Technology reference did not inspect";
         return inspected;
+    }
+    if (scenario == "technology_responsive") {
+        if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 20
+                && !workspace.syncLoading(); }, 15000)) {
+            qWarning() << "Responsive inventory" << workspace.technologyReady() << workspace.technologySoftware().size()
+                << workspace.syncLoading();
+            return false;
+        }
+        if (!click(window, item(window, "technologyWorkspaceButton"))) return false;
+        auto* viewport = item(window, "technologyViewport");
+        auto* marker = item(window, "technologyMarker_0");
+        auto* label = item(window, "technologyMarkerLabel_0");
+        auto* ring = item(window, "technologyRing_0");
+        if (!viewport || !marker || !label || !ring) return false;
+        const auto healthy = workspace.appearanceColors().value("success").value<QColor>();
+        if (marker->property("severityColor").value<QColor>() != healthy) {
+            qWarning() << "Responsive health border" << marker->property("severityColor") << healthy
+                << workspace.technologySoftware().first().toMap();
+            return false;
+        }
+        window->resize(1920, 1200);
+        if (!waitFor([&] { return viewport->width() > 1400 && viewport->property("fitZoom").toReal() > 1; })) {
+            qWarning() << "Responsive fit" << viewport->width() << viewport->height() << viewport->property("fitZoom");
+            return false;
+        }
+        const auto largeMarker = marker->mapRectToScene(QRectF(0, 0, marker->width(), marker->height())).width();
+        const auto largeFont = label->property("font").value<QFont>().pixelSize() * viewport->property("zoom").toReal();
+        const auto largeRing = ring->mapRectToScene(QRectF(0, 0, ring->width(), ring->height())).width();
+        if (largeMarker < 30 || largeFont < 18 || largeRing < viewport->height() * 0.55) {
+            qWarning() << "Responsive large geometry" << largeMarker << largeFont << largeRing << viewport->height();
+            return false;
+        }
+        if (!saveShellFrame(window, "technology-responsive-large")) return false;
+        for (int step = 0; step < 6; ++step)
+            if (!click(window, item(window, "technologyZoomIn"))) return false;
+        if (viewport->property("zoom").toReal() <= 3
+            || workspace.technologyView().value("zoom").toReal() <= 3) return false;
+        for (int step = 0; step < 8; ++step)
+            if (!click(window, item(window, "technologyZoomOut"))) return false;
+        window->resize(900, 700);
+        if (!waitFor([&] { return viewport->width() < 700; })) return false;
+        const auto smallMarker = marker->mapRectToScene(QRectF(0, 0, marker->width(), marker->height())).width();
+        if (largeMarker <= smallMarker * 1.15) qWarning() << "Responsive small geometry" << largeMarker << smallMarker;
+        return largeMarker > smallMarker * 1.15 && saveShellFrame(window, "technology-responsive-small");
     }
     if (scenario == "technology_many") {
         if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 47; }, 15000)) {

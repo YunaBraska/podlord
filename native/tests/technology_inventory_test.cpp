@@ -47,6 +47,14 @@ int main(int argc, char** argv) {
     CHECK(worker.value("severity") == 2 && worker.value("type") == "image");
     CHECK(inventory.softwareResources.value(worker.value("key").toString()).size() == 2);
     CHECK(inventory.softwareResources.value(worker.value("key").toString()).first().toMap().value("severity") == 2);
+    const auto groupHealth = podlord::technologyInventory(QJsonArray{
+        QJsonObject{{"apiVersion", "v1"}, {"kind", "Pod"}, {"path", "/pods/healthy"},
+            {"problemSeverity", 0}, {"podImages", QJsonArray{"registry.example/shared:v1"}}},
+        QJsonObject{{"apiVersion", "v1"}, {"kind", "Pod"}, {"path", "/pods/warning"},
+            {"problemSeverity", 1}, {"podImages", QJsonArray{"registry.example/shared:v2"}}}});
+    CHECK(groupHealth.software.size() == 1);
+    CHECK(groupHealth.software.first().toMap().value("severity") == 1);
+    CHECK(groupHealth.software.first().toMap().value("count") == 2);
     CHECK(std::any_of(inventory.software.cbegin(), inventory.software.cend(), [](const QVariant& value) {
         const auto item = value.toMap();
         return item.value("name") == "redis" && item.value("versions").toList().first().toMap().value("version") == "sha256:abc";
