@@ -1,16 +1,16 @@
 #!/bin/sh
 set -eu
 umask 077
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 BUILD=${1:?Usage: measure-native-performance.sh BUILD_DIRECTORY FRESH_EVIDENCE_DIRECTORY [--background-metal-diagnostic]}
 OUT=${2:?A fresh evidence directory is required}
 MODE=${3:-}
-[ "$#" -le 3 ] && { [ -z "$MODE" ] || [ "$MODE" = --background-metal-diagnostic ]; } || {
+if [ "$#" -gt 3 ] || { [ -n "$MODE" ] && [ "$MODE" != --background-metal-diagnostic ]; }; then
     printf '%s\n' 'Unsupported performance mode. Use --background-metal-diagnostic or omit the mode.' >&2
     exit 2
-}
+fi
 NODE=${PODLORD_NODE:-node}
-BUILD=$(CDPATH= cd -- "$BUILD" && pwd)
+BUILD=$(CDPATH='' cd -- "$BUILD" && pwd)
 BIN="$BUILD/performance-ui-test"
 BUNDLE=
 if [ -x "$BUILD/performance-ui-test.app/Contents/MacOS/performance-ui-test" ]; then
@@ -26,11 +26,13 @@ if [ "$MODE" = --background-metal-diagnostic ]; then
 fi
 [ ! -e "$OUT" ] || { printf '%s\n' 'Evidence output already exists; refusing to replace it.' >&2; exit 2; }
 mkdir -p "$OUT"
-OUT=$(CDPATH= cd -- "$OUT" && pwd)
+OUT=$(CDPATH='' cd -- "$OUT" && pwd)
 RUN=$(mktemp -d "${TMPDIR:-/tmp}/podlord-performance.XXXXXX")
 mkdir "$RUN/tmp"
 TMPDIR="$RUN/tmp"
 export TMPDIR
+LLVM_PROFILE_FILE="$RUN/tmp/performance-%p.profraw"
+export LLVM_PROFILE_FILE
 SERVER=
 APP=
 LAUNCHER=
@@ -39,6 +41,7 @@ owned_app_pid() {
         { pid=$1; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "") }
         $0 == binary " " config (mode == "" ? "" : " " mode) { print pid }'
 }
+# shellcheck disable=SC2329 # Invoked by the exit trap.
 cleanup() {
     if [ -z "$APP" ] && [ -n "$LAUNCHER" ]; then APP=$(owned_app_pid); fi
     if [ -n "$APP" ]; then kill "$APP" 2>/dev/null || :; fi
@@ -67,7 +70,7 @@ while [ ! -f "$RUN/ready" ]; do
 done
 cp "$RUN/kubeconfig" "$OUT/fixture-kubeconfig.yaml"
 cp "$RUN/kubeconfig.fixture.json" "$OUT/fixture.json"
-export QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-cocoa} QT_QUICK_CONTROLS_STYLE=Fusion
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-cocoa}" QT_QUICK_CONTROLS_STYLE=Fusion
 export PODLORD_DISABLE_AUDIO=1 PODLORD_DISABLE_UPDATE_CHECK=1
 if [ "$QT_QPA_PLATFORM" = offscreen ]; then
     QT_QUICK_BACKEND=software; export QT_QUICK_BACKEND
@@ -82,6 +85,7 @@ if [ "$QT_QPA_PLATFORM" = cocoa ] && [ -n "$BUNDLE" ]; then
         --env PODLORD_DISABLE_AUDIO=1 --env PODLORD_DISABLE_UPDATE_CHECK=1 \
         --env "PODLORD_PERFORMANCE_IDLE_REFRESH_DIAGNOSTIC=${PODLORD_PERFORMANCE_IDLE_REFRESH_DIAGNOSTIC:-}" \
         --env "DYLD_LIBRARY_PATH=${DYLD_LIBRARY_PATH:-}" --env "TMPDIR=$TMPDIR" \
+        --env "LLVM_PROFILE_FILE=$LLVM_PROFILE_FILE" \
         --env QSG_INFO=1 --args "$RUN/kubeconfig" ${MODE:+"$MODE"} > "$OUT/launch.log" 2>&1 &
     LAUNCHER=$!
     attempt=0

@@ -675,7 +675,7 @@ ApplicationWindow {
                     NavButton { id: settingsControl; objectName: "settingsWorkspaceButton"; glyph: "Settings"; action: settingsCommand; text: workspace.uiText["nav.settings"]; visible: navigationRow.fits(this) }
                     IconButton {
                         id: musicControl
-                        readonly property bool available: !sidebar.visible
+                        readonly property bool available: !sidebar.visible && workspace.workspacePage !== "technology"
                         objectName: "workspaceMusicFallbackButton"
                         glyph: workspace.music.playing ? "Pause" : "Play"
                         action: musicCommand

@@ -2036,6 +2036,22 @@ bool execute(const QString& requestedScenario) {
         if (!wave || wave->property("opacity").toReal() > 0
             || !workspace.refresh() || !waitFor([&] { return server.refresh > initialCalls; }, 15000)
             || !waitFor([&] { return wave->property("opacity").toReal() > 0; }, 15000)) return false;
+        bool sawHit = false;
+        if (qEnvironmentVariableIsSet("PODLORD_TECH_PULSE_FRAMES")) {
+            for (int frame = 0; frame < 16; ++frame) {
+                for (int index = 0; index < 4; ++index) {
+                    auto* marker = item(window, "technologyMarker_" + QString::number(index));
+                    sawHit = sawHit || (marker && marker->property("sweepHit").toBool());
+                }
+                if (!saveShellFrame(window, QStringLiteral("technology-pulse-%1").arg(frame, 2, 10, QChar('0'))))
+                    return false;
+                QTest::qWait(70);
+            }
+        }
+        if (!sawHit && !waitFor([&] { for (int index = 0; index < 4; ++index) {
+                auto* marker = item(window, "technologyMarker_" + QString::number(index));
+                if (marker && marker->property("sweepHit").toBool()) return true;
+            } return false; }, 2000)) return false;
         return waitFor([&] { return !workspace.syncLoading() && wave->property("opacity").toReal() == 0; }, 5000);
     }
     if (scenario == "technology_map_focus") {
@@ -2190,6 +2206,10 @@ bool execute(const QString& requestedScenario) {
                 << (crowdedLabel ? crowdedLabel->property("text") : QVariant{});
             return false;
         }
+        const auto font = crowdedLabel->property("font").value<QFont>();
+        if (font.pixelSize() * viewport->property("zoom").toReal() < 12
+            || !item(window, "technologyAudioMute") || !item(window, "technologyMusicButton")) return false;
+        if (!saveShellFrame(window, "technology-many-initial")) return false;
         if (!complete || !viewport || !click(window, item(window, "technologyZoomIn"))
             || !click(window, item(window, "technologyZoomIn"))) return false;
         auto* chart = item(window, "technologyChart");
@@ -2209,7 +2229,20 @@ bool execute(const QString& requestedScenario) {
             && workspace.radarView() == mapPose;
         if (!fit) qWarning() << "Technology zoom did not fit independently of map" << visibleRingWidth
             << chart->height() << viewport->property("zoom") << workspace.radarView() << mapPose;
-        if (!fit || !saveShellFrame(window, "technology-many-fit")
+        if (!fit || !saveShellFrame(window, "technology-many-fit")) return false;
+        const auto beforeDrag = QPointF(viewport->property("contentX").toReal(), viewport->property("contentY").toReal());
+        const auto dragFrom = viewport->mapToScene(QPointF(viewport->width() * .5, viewport->height() * .5)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, dragFrom);
+        for (int step = 1; step <= 6; ++step) {
+            QTest::mouseMove(window, dragFrom + QPoint(step * 15, step * 8));
+            QTest::qWait(10);
+        }
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, dragFrom + QPoint(90, 45));
+        const bool dragged = waitFor([&] { return QPointF(viewport->property("contentX").toReal(),
+            viewport->property("contentY").toReal()) != beforeDrag; });
+        if (!dragged) qWarning() << "Technology chart cannot be dragged at fit zoom" << beforeDrag
+            << viewport->property("contentX") << viewport->property("contentY");
+        if (!dragged || !saveShellFrame(window, "technology-many-dragged")
             || !click(window, item(window, "technologyZoomIn"))) return false;
         const auto rememberedZoom = viewport->property("zoom").toReal();
         if (!click(window, item(window, "mapWorkspaceButton"))) return false;

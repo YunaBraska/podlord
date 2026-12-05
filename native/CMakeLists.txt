@@ -605,7 +605,7 @@ foreach(file IN LISTS dependency_notice_files)
 endforeach()
 set(workspace_qml_files
     ui/${distribution_channel}/AboutQuotes.js
-    ui/Main.qml ui/IconButton.qml ui/FlatButton.qml ui/DialogHeader.qml ui/ModalDialog.qml ui/WorkspaceTab.qml ui/WrappingCheckBox.qml ui/ResourceSidebar.qml ui/HealthStrip.qml ui/PulseStrip.qml
+    ui/Main.qml ui/IconButton.qml ui/FlatButton.qml ui/AudioControls.qml ui/DialogHeader.qml ui/ModalDialog.qml ui/WorkspaceTab.qml ui/WrappingCheckBox.qml ui/ResourceSidebar.qml ui/HealthStrip.qml ui/PulseStrip.qml
     ui/ConnectionsView.qml ui/SettingsView.qml ui/AboutView.qml
     ui/PasteSourceDialog.qml ui/AwsProfileDialog.qml ui/FieldFilterEditor.qml
     ui/PodLogsView.qml ui/ContainerFilesView.qml ui/ResourceInspector.qml ui/ResourceValuesView.qml

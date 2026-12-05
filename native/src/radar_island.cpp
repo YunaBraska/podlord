@@ -836,7 +836,12 @@ void RadarIsland::paint(QPainter* painter) {
 }
 
 RadarWater::RadarWater(QQuickItem* parent) : QQuickPaintedItem(parent) {
-    setAntialiasing(false); clock_.start();
+    setAntialiasing(false); setOpaquePainting(true); setSmooth(false); clock_.start();
+    const auto resizeTexture=[this] {
+        setTextureSize(QSize(std::max(1,qCeil(width()/2)),std::max(1,qCeil(height()/2))));
+    };
+    connect(this,&QQuickItem::widthChanged,this,resizeTexture);
+    connect(this,&QQuickItem::heightChanged,this,resizeTexture);
     connect(this,&QQuickItem::visibleChanged,this,&RadarWater::syncTimer);
     const auto bindWindow=[this](QQuickWindow* window) {
         disconnect(exposureConnection_);
@@ -849,7 +854,7 @@ RadarWater::RadarWater(QQuickItem* parent) : QQuickPaintedItem(parent) {
     connect(&timer_,&QTimer::timeout,this,[this] {
         syncTimer();
         if (!timer_.isActive() || clock_.elapsed() < interactionUntil_) return;
-        phase_=(phase_+1)&1023; update();
+        animationMs_+=interval(); update();
     });
 }
 RadarWater::~RadarWater() {
@@ -874,7 +879,7 @@ bool RadarWater::noteRequest() {
 }
 int RadarWater::interval() {
     while (!requests_.isEmpty() && requests_.head()<=clock_.elapsed()-60000) requests_.dequeue();
-    return std::clamp(qRound(1400-speed_*.01*1320-requests_.size()/240.*40),60,1400);
+    return std::clamp(qRound(110-speed_*.55-requests_.size()/240.*15),45,110);
 }
 void RadarWater::syncTimer() {
     if (!playing_ || !isVisible() || !window() || !window()->isExposed() || speed_<=0) { timer_.stop(); return; }
@@ -886,18 +891,23 @@ void RadarWater::paint(QPainter* painter) {
     if (speed_<=0) return;
     const double zoom=pose_["zoom"].toDouble(), panX=pose_["x"].toDouble(), panY=pose_["y"].toDouble();
     painter->fillRect(boundingRect(),QColor("#15071C27"));
-    const double drift=phase_*(.08+speed_*.01*.38)*(.65+requests_.size()/240.*.8);
+    const double seconds=animationMs_/1000.;
+    const double drift=seconds*(.6+speed_*.025)*(1+requests_.size()/240.*.4);
     const auto mod=[](double value) { const auto result=std::fmod(value,18.); return result<0 ? result+18 : result; };
-    const double offsetX=mod(panX*zoom*.65+drift), offsetY=mod(panY*zoom*.35+drift*.45);
+    const double originX=panX*zoom*.65+drift, originY=panY*zoom*.35+drift*.45;
+    const double offsetX=mod(originX), offsetY=mod(originY);
+    const int baseColumn=int(std::floor(originX/18.)), baseRow=int(std::floor(originY/18.));
     static const QColor shades[]{QColor("#302E7282"),QColor("#2A205766"),QColor("#36359394")};
     for (int row=0;row<int(std::ceil(height()/18))+2;++row) for (int column=0;column<int(std::ceil(width()/18))+2;++column) {
         const double x=column*18+offsetX-18,y=row*18+offsetY-18;
-        const int worldColumn=int(std::floor(((x-width()/2)/zoom-panX)/18)), worldRow=int(std::floor(((y-height()/2)/zoom-panY)/18));
-        const int value=(quint32(worldColumn)*17+quint32(worldRow)*29+quint32(phase_)*3)&63;
-        const int shade=value==0 ? 0 : value==11 || value==37 ? 1 : (worldColumn+phase_+(worldRow%5)*2)%17==0 ? 2 : -1;
+        const int worldColumn=column+baseColumn, worldRow=row+baseRow;
+        const int value=(quint32(worldColumn)*17+quint32(worldRow)*29)&63;
+        const int shade=value==0 ? 0 : value==11 || value==37 ? 1 : (worldColumn+(worldRow%5)*2)%17==0 ? 2 : -1;
         if (shade<0) continue;
         const double inset=shade==2 ? 6.1 : 5.2;
+        painter->setOpacity(.22+.78*(.5+.5*std::sin(seconds*(1.1+speed_*.015)+value*.63)));
         painter->fillRect(QRectF(x+inset,y+inset,18-inset*2,18-inset*2),shades[shade]);
     }
+    painter->setOpacity(1);
 }
 }

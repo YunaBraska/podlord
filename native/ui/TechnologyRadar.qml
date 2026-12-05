@@ -12,6 +12,7 @@ Pane {
     property string selectedKey: ""
     property string observedSignature: ""
     property string observedSession: ""
+    property var changedKeys: []
     readonly property var initialPose: workspace.technologyView
     property bool hasObservedInventory: false
     property double lastPulseAt: 0
@@ -48,30 +49,39 @@ Pane {
         search.text = ""
         selectedKey = ""
         hasObservedInventory = false
+        changedKeys = []
         changePulse.stop()
         changeWave.opacity = 0
+        Qt.callLater(chartViewport.centerView)
         Qt.callLater(recordInventory)
     }
-    onSearchOpenChanged: if (!searchOpen) search.text = ""
+    onSearchOpenChanged: if (!searchOpen) {
+        search.text = ""
+        Qt.callLater(chartViewport.centerView)
+    }
     function focusSearch() { if (searchOpen) search.forceActiveFocus() }
     function recordInventory() {
         if (observedSession !== workspace.currentSession) {
             observedSession = workspace.currentSession
             hasObservedInventory = false
+            changedKeys = []
             selectedKey = ""
             detail.close()
             chartViewport.poseRestored = false
             Qt.callLater(chartViewport.restorePose)
         }
         if (!workspace.technologyReady || (!hasObservedInventory && workspace.syncLoading)) return
-        const signature = JSON.stringify(items.map(item => [item.key,
-            item.versions.map(version => [version.version, version.image])]))
+        const observations = items.map(item => [item.key, item.count, item.severity,
+            item.versions.map(version => [version.version, version.image])])
+        const signature = JSON.stringify(observations)
         if (hasObservedInventory && signature !== observedSignature && radar.visible) {
+            const previous = new Map(JSON.parse(observedSignature).map(item => [item[0], JSON.stringify(item)]))
+            changedKeys = observations.filter(item => previous.get(item[0]) !== JSON.stringify(item)).map(item => item[0])
             const now = Date.now()
             if (now - lastPulseAt >= 5000) {
                 lastPulseAt = now
                 if (!workspace.alerts.reducedMotion) changePulse.restart()
-                workspace.alerts.previewSound("new-activity")
+                workspace.alerts.previewSound("radar-sweep")
             }
         }
         observedSignature = signature
@@ -140,11 +150,14 @@ Pane {
                     objectName: "technologyViewport"
                     anchors.fill: parent
                     clip: true
-                    contentWidth: Math.max(width, plot.width * zoom)
-                    contentHeight: Math.max(height, plot.height * zoom)
+                    interactive: false
+                    readonly property real panMarginX: Math.max(120, width / 2)
+                    readonly property real panMarginY: Math.max(120, height / 2)
+                    contentWidth: Math.max(width, plot.width * zoom) + panMarginX * 2
+                    contentHeight: Math.max(height, plot.height * zoom) + panMarginY * 2
                     boundsBehavior: Flickable.StopAtBounds
                     readonly property real fitZoom: width > 24 && height > 24
-                        ? Math.min(1, (Math.min(width, height) - 24) / plot.extent) : 1
+                        ? Math.min(1, Math.min(width, height) * 0.78 / plot.extent) : 1
                     property real zoom: fitZoom
                     property bool poseRestored: false
                     property bool restoringPose: false
@@ -154,18 +167,29 @@ Pane {
                         zoom = Qt.binding(function() { return chartViewport.fitZoom })
                         const pose = radar.initialPose
                         if (pose.zoom > 0) zoom = Math.max(fitZoom, Math.min(3, pose.zoom))
-                        contentX = Math.max(0, Math.min(contentWidth - width, pose.x || 0))
-                        contentY = Math.max(0, Math.min(contentHeight - height, pose.y || 0))
+                        contentX = Math.max(0, Math.min(contentWidth - width, panMarginX + (pose.x || 0)))
+                        contentY = Math.max(0, Math.min(contentHeight - height, panMarginY + (pose.y || 0)))
                         poseRestored = true
                         restoringPose = false
                     }
                     function rememberPose() {
                         if (poseRestored && !restoringPose && radar.visible)
-                            workspace.rememberTechnologyView({x: contentX, y: contentY, zoom: zoom})
+                            workspace.rememberTechnologyView({x: contentX - panMarginX, y: contentY - panMarginY, zoom: zoom})
+                    }
+                    function centerView() {
+                        if (!poseRestored) return
+                        contentX = panMarginX
+                        contentY = panMarginY
                     }
                     Component.onCompleted: Qt.callLater(restorePose)
-                    onWidthChanged: if (!poseRestored) Qt.callLater(restorePose)
-                    onHeightChanged: if (!poseRestored) Qt.callLater(restorePose)
+                    onWidthChanged: Qt.callLater(function() {
+                        if (!poseRestored) restorePose()
+                        else if (zoom <= fitZoom + 0.001) centerView()
+                    })
+                    onHeightChanged: Qt.callLater(function() {
+                        if (!poseRestored) restorePose()
+                        else if (zoom <= fitZoom + 0.001) centerView()
+                    })
                     onZoomChanged: rememberPose()
                     onContentXChanged: rememberPose()
                     onContentYChanged: rememberPose()
@@ -180,6 +204,12 @@ Pane {
                     function zoomBy(factor, x, y) {
                         const next = Math.max(fitZoom, Math.min(3, zoom * factor))
                         if (next === zoom) return
+                        if (next === fitZoom) {
+                            zoom = next
+                            contentX = panMarginX
+                            contentY = panMarginY
+                            return
+                        }
                         const anchorX = (contentX + x - plot.x) / zoom
                         const anchorY = (contentY + y - plot.y) / zoom
                         zoom = next
@@ -194,14 +224,25 @@ Pane {
                             event.accepted = true
                         }
                     }
+                    DragHandler {
+                        target: null
+                        property point previous: Qt.point(0, 0)
+                        onActiveChanged: if (active) previous = Qt.point(0, 0)
+                        onActiveTranslationChanged: if (active) {
+                            chartViewport.contentX = Math.max(0, Math.min(chartViewport.contentWidth - chartViewport.width,
+                                chartViewport.contentX - activeTranslation.x + previous.x))
+                            chartViewport.contentY = Math.max(0, Math.min(chartViewport.contentHeight - chartViewport.height,
+                                chartViewport.contentY - activeTranslation.y + previous.y))
+                            previous = activeTranslation
+                        }
+                    }
                 Item {
                     id: plot
-                    readonly property real extent: (160 + Math.max(Math.sqrt(radar.matches.length) * 170,
-                        radar.matches.length * 47))
+                    readonly property real extent: Math.max(680, radar.matches.length * 15)
                     width: extent
                     height: extent
-                    x: Math.max(0, (chartViewport.width - width * chartViewport.zoom) / 2)
-                    y: Math.max(0, (chartViewport.height - height * chartViewport.zoom) / 2)
+                    x: chartViewport.panMarginX + Math.max(0, (chartViewport.width - width * chartViewport.zoom) / 2)
+                    y: chartViewport.panMarginY + Math.max(0, (chartViewport.height - height * chartViewport.zoom) / 2)
                     transformOrigin: Item.TopLeft
                     scale: chartViewport.zoom
                     readonly property real diameter: Math.max(80, extent - 24)
@@ -235,15 +276,29 @@ Pane {
                         height: width
                         radius: width / 2
                         color: "transparent"
-                        border.width: 1
-                        border.color: workspace.appearanceColors.accent
+                        border.width: 3
+                        border.color: workspace.appearanceColors.text
                         opacity: 0
                         scale: 0.1
+                        property real progress: 0
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: -5
+                            radius: width / 2
+                            color: "transparent"
+                            border.width: 9
+                            border.color: Qt.rgba(workspace.appearanceColors.accent.r,
+                                workspace.appearanceColors.accent.g, workspace.appearanceColors.accent.b, 0.16)
+                        }
                         SequentialAnimation {
                             id: changePulse
                             ParallelAnimation {
-                                NumberAnimation { target: changeWave; property: "scale"; from: 0.1; to: 1; duration: 1400; easing.type: Easing.OutQuad }
-                                NumberAnimation { target: changeWave; property: "opacity"; from: 0.5; to: 0; duration: 1400 }
+                                NumberAnimation { target: changeWave; property: "progress"; from: 0; to: 1; duration: 1400; easing.type: Easing.Linear }
+                                NumberAnimation { target: changeWave; property: "scale"; from: 0.02; to: 1; duration: 1400; easing.type: Easing.Linear }
+                                SequentialAnimation {
+                                    NumberAnimation { target: changeWave; property: "opacity"; from: 0; to: 0.9; duration: 120 }
+                                    NumberAnimation { target: changeWave; property: "opacity"; from: 0.9; to: 0; duration: 1280 }
+                                }
                             }
                         }
                     }
@@ -258,13 +313,25 @@ Pane {
                                 : modelData.type === "kubelet" ? "Node" : modelData.name
                             readonly property color resourceColor: radar.identityColor(modelData)
                             readonly property color severityColor: radar.itemBorderColor(modelData)
-                            readonly property real angle: -Math.PI / 2 + index * 2.399963229728653
+                            readonly property real angle: {
+                                if (plot.most !== plot.least || radar.matches.length <= 10)
+                                    return -Math.PI / 2 + index * 2.399963229728653
+                                const side = index % 2
+                                const row = Math.floor(index / 2)
+                                const rows = Math.ceil((radar.matches.length - side) / 2)
+                                const vertical = -0.9 + 1.8 * (row + 0.5) / rows
+                                return side ? Math.PI - Math.asin(vertical) : Math.asin(vertical)
+                            }
                             readonly property real frequency: radar.matches.length === 1 ? 1 : plot.most === plot.least ? 0
                                 : (Math.log(modelData.count) - Math.log(plot.least)) / (Math.log(plot.most) - Math.log(plot.least))
                             readonly property real distance: plot.diameter * (0.43 - 0.25 * frequency)
+                            readonly property bool sweepHit: changePulse.running
+                                && changeWave.progress >= distance / (plot.diameter * 0.43)
+                                && changeWave.progress < distance / (plot.diameter * 0.43) + 0.16
+                                && (modelData.severity > 0 || radar.changedKeys.indexOf(modelData.key) >= 0)
                             readonly property bool selected: radar.selectedKey === modelData.key
                             objectName: "technologyMarker_" + index
-                            width: 30; height: width
+                            width: Math.max(22, 18 / chartViewport.zoom); height: width
                             x: plot.width / 2 + Math.cos(angle) * distance - width / 2
                             y: plot.height / 2 + Math.sin(angle) * distance - height / 2
                             text: String(modelData.count)
@@ -274,8 +341,18 @@ Pane {
                                 radius: 4
                                 color: marker.down || marker.selected
                                     ? workspace.appearanceColors.selection : workspace.appearanceColors.raised
-                                border.width: marker.activeFocus || marker.modelData.severity > 0 ? 2 : 1
+                                border.width: marker.sweepHit ? 4 : marker.activeFocus || marker.modelData.severity > 0 ? 2 : 1
                                 border.color: marker.severityColor
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: -5
+                                    radius: parent.radius + 5
+                                    color: "transparent"
+                                    border.width: 3
+                                    border.color: marker.severityColor
+                                    opacity: marker.sweepHit ? 0.8 : 0
+                                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                                }
                             }
                             contentItem: KindGlyph {
                                 kind: marker.resourceKind
@@ -295,13 +372,13 @@ Pane {
                                     return Math.cos(marker.angle) >= 0
                                 }
                                 x: onRight ? parent.width + 5 : -width - 5
-                                width: 150
-                                height: 40
+                                width: Math.max(120, 120 / chartViewport.zoom)
+                                height: Math.max(40, 42 / chartViewport.zoom)
                                 horizontalAlignment: onRight ? Text.AlignLeft : Text.AlignRight
                                 wrapMode: TextEdit.Wrap
                                 text: radar.titleFor(marker.modelData)
-                                color: marker.resourceColor
-                                font.pixelSize: workspace.textSizes.caption
+                                color: marker.sweepHit ? workspace.appearanceColors.text : marker.resourceColor
+                                font.pixelSize: Math.max(workspace.textSizes.caption, 14 / chartViewport.zoom)
                             }
                         }
                     }
@@ -330,7 +407,7 @@ Pane {
             Item {
                 SplitView.fillWidth: radar.width < 720
                 SplitView.fillHeight: true
-                SplitView.preferredWidth: radar.width >= 720 ? Math.min(400, radar.width * 0.4) : radar.width
+                SplitView.preferredWidth: radar.width >= 720 ? Math.min(392, radar.width * 0.35) : radar.width
                 SplitView.minimumWidth: 220
                 SplitView.minimumHeight: 130
                 HealthStrip {
@@ -350,6 +427,11 @@ Pane {
                             color: workspace.appearanceColors.muted
                             wrapMode: TextEdit.NoWrap
                         }
+                        AudioControls { prefix: "technology" }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Item { Layout.fillWidth: true }
                         FlatButton {
                             objectName: "technologySoftware"
                             text: workspace.uiText["tech.software"]

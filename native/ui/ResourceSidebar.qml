@@ -185,14 +185,7 @@ Pane {
             RowLayout {
                 Layout.fillWidth: true
                 SelectableText { objectName: "filterTitle"; text: workspace.uiText["filters.title"]; font.bold: true; Layout.fillWidth: true }
-                IconButton { objectName: "masterAudioMute"; glyph: workspace.alerts.muted ? "Mute" : "Volume"; text: workspace.uiText[workspace.alerts.muted ? "music.unmuteAlerts" : "music.muteAlerts"]; enabled: !workspace.alerts.busy; onClicked: workspace.alerts.setPreferences(!workspace.alerts.muted, workspace.alerts.reducedMotion) }
-                IconButton {
-                    objectName: "workspaceMusicButton"
-                    glyph: workspace.music.playing ? "Pause" : "Play"
-                    text: workspace.uiText[workspace.music.playing ? "music.pause" : "music.play"]
-                    activeIndicator: workspace.music.playing
-                    onClicked: workspace.music.playing ? workspace.music.pause() : workspace.music.play()
-                }
+                AudioControls { prefix: "workspace" }
                 IconButton { objectName: "saveFilterPreset"; glyph: "Save"; text: workspace.uiText["action.save"]; enabled: !workspace.filterPresetsBusy && workspace.currentSession !== ""; onClicked: {
                     sidebar.presetsExpanded = true
                     if (!sidebar.namingPreset) {

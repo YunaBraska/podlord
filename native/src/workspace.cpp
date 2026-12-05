@@ -2288,7 +2288,7 @@ bool Workspace::rememberTechnologyView(const QVariantMap& view) {
     const double zoom = view.value("zoom").toDouble(&zoomValid);
     if (active_.isEmpty() || view.size() != 3 || !xValid || !yValid || !zoomValid
         || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(zoom)
-        || x < 0 || y < 0 || zoom <= 0 || zoom > 3) return false;
+        || std::abs(x) > 100000 || std::abs(y) > 100000 || zoom <= 0 || zoom > 3) return false;
     navigation_[active_].technologyView = view; return true;
 }
 bool Workspace::inspectPath(const QString& path) {

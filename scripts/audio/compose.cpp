@@ -152,7 +152,7 @@ public:
         } while (take(','));
         expect('}'); take(' ');
         require(at == text.size() && fields.size() == 4, "Incomplete catalog or trailing content");
-        require(out.sounds.size() == 20 && out.tracks.size() == 10, "Catalog must contain 20 sounds and 10 tracks");
+        require(out.sounds.size() == 21 && out.tracks.size() == 10, "Catalog must contain 21 sounds and 10 tracks");
         return out;
     }
 };
@@ -258,6 +258,8 @@ std::vector<Cue> cues() {
         {"complete",1.02,2,{{0,.46,55,T::Warm,.3,0},{.07,.35,67,T::Felt,.55,-.22},{.29,.35,71,T::Felt,.5,.1},{.52,.45,74,T::Glass,.42,.24}}},
         {"soft-warning",.78,1,{{0,.32,60,T::Hollow,.6},{.12,.3,61,T::Warm,.23},{.43,.3,59,T::Felt,.47}}},
         {"new-activity",.69,2,{{0,.26,71,T::Pluck,.48,-.3},{.21,.24,67,T::Felt,.4,.3},{.39,.27,69,T::Hollow,.48,0}}},
+        {"radar-sweep",1.4,2,{{0,1.35,43,T::Sub,.19,0},{.04,.2,67,T::Hollow,.28,-.35},
+            {.44,.18,69,T::Hollow,.24,0},{.88,.18,72,T::Hollow,.23,.35}}},
         {"panel-tick",.17,1,{{0,.15,62,T::Metal,.52}}},
         {"radar-ready",1.15,2,{{0,.7,48,T::Veil,.27,-.18},{.09,.35,60,T::Hollow,.5,-.45},{.36,.35,67,T::Felt,.46,.45},{.68,.42,72,T::Glass,.4,0}}},
         {"critical",1.04,2,{{0,.3,65,T::Warm,.55,-.18},{.08,.3,66,T::Hollow,.22,.18},{.44,.33,65,T::Warm,.58,.18},{.55,.38,60,T::Felt,.36,-.18}}},
@@ -283,7 +285,7 @@ std::string contour(const std::vector<Note>& notes) {
 }
 
 void validate(const Catalog& catalog,const std::vector<Song>& music,const std::vector<Cue>& sounds) {
-    require(music.size()==9 && sounds.size()==20, "Expected nine scored songs, Forge and twenty cues");
+    require(music.size()==9 && sounds.size()==21, "Expected nine scored songs, Forge and twenty-one cues");
     std::set<std::string> songIds{"forge"}, cueIds, themes;
     for (const auto& song:music) {
         require(songIds.insert(song.id).second, "Duplicate song ID: "+song.id);
