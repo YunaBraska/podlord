@@ -7,6 +7,7 @@
 #include <QMediaDevices>
 #include <QAudioDevice>
 #include <QRandomGenerator>
+#include <QTimer>
 #include <algorithm>
 
 static void initializeAudio() { Q_INIT_RESOURCE(alert_audio); }
@@ -90,13 +91,38 @@ bool Music::play() {
             }
         });
         connect(player_.get(), &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString&) {
-            pause();
-            error_ = "music.failed";
+            if (!requested_ || outputRecoveryPending_) return;
+            // The old device may fail before Qt reports the new system default.
+            outputRecoveryPending_ = true;
+            QTimer::singleShot(1500, this, [this] {
+                if (!outputRecoveryPending_) return;
+                outputRecoveryPending_ = false;
+                if (!requested_ || QMediaDevices::defaultAudioOutput().isNull() || player_->error() == QMediaPlayer::NoError) return;
+                pause();
+                error_ = "music.failed";
+                emit changed();
+            });
+        });
+        auto* devices = new QMediaDevices(this);
+        connect(devices, &QMediaDevices::audioOutputsChanged, this, [this] {
+            const auto device = QMediaDevices::defaultAudioOutput();
+            if (device.isNull()) {
+                output_->setMuted(true);
+                return;
+            }
+            output_->setDevice(device);
+            if (!requested_) return;
+            outputRecoveryPending_ = false;
+            if (player_->error() != QMediaPlayer::NoError) {
+                player_->stop();
+                player_->setSource({});
+                player_->setSource(QUrl(tracks_[selected_].toMap()["asset"].toString()));
+            }
+            player_->play();
+            output_->setMuted(muted_);
+            error_.clear();
             emit changed();
         });
-        connect(output_.get(), &QAudioOutput::deviceChanged, this, [this] { pause(); });
-        auto* devices = new QMediaDevices(this);
-        connect(devices, &QMediaDevices::audioOutputsChanged, this, [this] { pause(); });
     }
     if (!platform_->activate(tracks_[selected_].toMap()["name"].toString())) {
         error_ = "music.unavailable";
@@ -114,6 +140,7 @@ bool Music::play() {
 }
 bool Music::pause() {
     requested_ = false;
+    outputRecoveryPending_ = false;
     transition_.stop();
     if (transitionPending_ && player_) {
         transitionPending_ = false;

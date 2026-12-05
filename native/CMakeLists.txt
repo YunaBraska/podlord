@@ -1940,6 +1940,10 @@ if(BUILD_TESTING)
         set_tests_properties(native.music.playback_muted PROPERTIES TIMEOUT 30 RESOURCE_LOCK native_audio_output
             ENVIRONMENT "QT_QPA_PLATFORM=cocoa;QT_MEDIA_BACKEND=ffmpeg;QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM=1"
             ENVIRONMENT_MODIFICATION "PODLORD_DISABLE_AUDIO=unset:")
+        add_test(NAME native.music.output_change COMMAND music-test output_change)
+        set_tests_properties(native.music.output_change PROPERTIES TIMEOUT 30 RESOURCE_LOCK native_audio_output
+            ENVIRONMENT "QT_QPA_PLATFORM=cocoa;QT_MEDIA_BACKEND=ffmpeg;QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM=1"
+            ENVIRONMENT_MODIFICATION "PODLORD_DISABLE_AUDIO=unset:")
     endif()
 endif()
 
