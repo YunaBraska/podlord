@@ -15,10 +15,10 @@ export function assessPerformance(records, diagnostic = false) {
         || records.some(r => r.diagnosticOnly !== diagnostic || r.renderingBoundary !== result.renderingBoundary || r.type === 'failure'))
         return invalid('Wrong measurement boundary or a recorded functional failure.');
     const metrics = records.filter(r => ['interaction', 'frameWork', 'memory', 'idle'].includes(r.type));
-    const expected = ['filter', 'sort', 'cached-session-tab', 'cached-inspector'].map(name => `interaction:${name}`);
+    const expected = ['filter', 'sort', 'cached-session-tab', 'technology-view-switch', 'cached-inspector'].map(name => `interaction:${name}`);
     expected.push('memory:', 'idle:');
     if (result.renderingBoundary !== 'headless-software') {
-        expected.push(...['filter', 'sort', 'cached-session-tab', 'cached-inspector', 'scroll'].map(name => `frameWork:${name}`));
+        expected.push(...['filter', 'sort', 'cached-session-tab', 'technology-view-switch', 'cached-inspector', 'scroll'].map(name => `frameWork:${name}`));
         const calibration = records.filter(r => r.type === 'frameClockCalibration');
         if (calibration.length !== 1 || calibration[0].passed !== true) return invalid('Frame-clock calibration is missing or invalid.');
     }

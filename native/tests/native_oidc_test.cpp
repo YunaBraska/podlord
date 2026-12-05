@@ -1,6 +1,7 @@
 #include "native_oidc.h"
 #include "kubernetes_auth_boundary.h"
 #include "workspace.h"
+#include "ui_input.h"
 #include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QElapsedTimer>
@@ -607,10 +608,23 @@ bool workspaceOidc(const QString& scenario) {
     };
     auto* button = find(find, window->contentItem(), "authenticationButton");
     if (!button) return false;
-    if (scenario == "workspace_confirmation")
-        return waitFor([&] { return !workspace.busy() && workspace.authenticationRequired(); })
-            && !workspace.authenticationRunning() && identity.requests == 0 && browser.opened == 0
-            && cluster.calls == 0 && button->isVisible();
+    if (scenario == "workspace_confirmation") {
+        if (!waitFor([&] { return !workspace.busy() && workspace.authenticationRequired(); })
+            || workspace.authenticationRunning() || identity.requests != 0 || browser.opened != 0
+            || cluster.calls != 0 || !button->isVisible() || workspace.authenticationNeedsReview()) {
+            std::fprintf(stderr, "OIDC before click: busy=%d required=%d running=%d identity=%d browser=%d cluster=%d visible=%d review=%d error=%s\n",
+                workspace.busy(), workspace.authenticationRequired(), workspace.authenticationRunning(), identity.requests,
+                browser.opened, cluster.calls, button->isVisible(), workspace.authenticationNeedsReview(), qPrintable(workspace.error()));
+            return false;
+        }
+        if (!podlord::test::clickVisible(window, "authenticationButton")) return false;
+        auto* confirm = find(find, window->contentItem(), "authenticationAccept");
+        const bool started = waitFor([&] { return browser.opened == 1 && workspace.authenticationRunning(); });
+        if (!started || (confirm && confirm->isVisible()))
+            std::fprintf(stderr, "OIDC after click: confirm=%d visible=%d browser=%d running=%d error=%s\n",
+                confirm != nullptr, confirm && confirm->isVisible(), browser.opened, workspace.authenticationRunning(), qPrintable(workspace.error()));
+        return started && (!confirm || !confirm->isVisible());
+    }
     if (scenario == "workspace_auto_failure") {
         if (!waitFor([&] { return !workspace.busy() && workspace.authenticationRequired()
                 && !workspace.authenticationRunning() && !workspace.error().isEmpty(); })

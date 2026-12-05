@@ -87,36 +87,10 @@ Pane {
     contentItem: RowLayout {
         id: sidebarLayout
         spacing: 6
-        Rectangle {
+        HealthStrip {
             id: healthStrip
             objectName: "sessionHealthStrip"
             Layout.preferredWidth: 6; Layout.fillHeight: true
-            color: workspace.appearanceColors.inset
-            Column {
-                objectName: "sessionHealthSegments"
-                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                height: parent.height * (workspace.initialSyncComplete ? 1 : Math.max(0, Math.min(0.99, workspace.loadingProgress)))
-                Repeater {
-                    model: [{name: "critical", count: workspace.healthSummary.critical || 0, color: "#FF5C5C"},
-                        {name: "warning", count: workspace.healthSummary.warning || 0, color: "#FFE866"},
-                        {name: "healthy", count: workspace.healthSummary.healthy || 0, color: "#7DFFC3"}]
-                    Rectangle {
-                        required property var modelData
-                        objectName: "sessionHealth_" + modelData.name
-                        width: parent.width
-                        height: workspace.healthSummary.total > 0 ? parent.height * modelData.count / workspace.healthSummary.total : 0
-                        color: modelData.color
-                    }
-                }
-            }
-            readonly property bool initiallyLoading: !workspace.initialSyncComplete && workspace.syncLoading
-            Accessible.role: Accessible.StaticText
-            Accessible.name: initiallyLoading
-                ? workspace.uiText["status.loadingResources"] + " " + Math.round(workspace.loadingProgress * 100) + "%"
-                : "Context health: " + (workspace.healthSummary.healthy || 0) + " healthy, "
-                    + (workspace.healthSummary.warning || 0) + " warnings, " + (workspace.healthSummary.critical || 0) + " errors"
-            PlainToolTip { target: healthStrip; visible: healthHover.hovered; text: workspace.authenticationRunning ? "Authentication in progress." : healthStrip.Accessible.name }
-            HoverHandler { id: healthHover }
         }
         ScrollView {
             id: sidebarViewport
@@ -211,14 +185,7 @@ Pane {
             RowLayout {
                 Layout.fillWidth: true
                 SelectableText { objectName: "filterTitle"; text: workspace.uiText["filters.title"]; font.bold: true; Layout.fillWidth: true }
-                IconButton { objectName: "masterAudioMute"; glyph: workspace.alerts.muted ? "Mute" : "Volume"; text: workspace.uiText[workspace.alerts.muted ? "music.unmuteAlerts" : "music.muteAlerts"]; enabled: !workspace.alerts.busy; onClicked: workspace.alerts.setPreferences(!workspace.alerts.muted, workspace.alerts.reducedMotion) }
-                IconButton {
-                    objectName: "workspaceMusicButton"
-                    glyph: workspace.music.playing ? "Pause" : "Play"
-                    text: workspace.uiText[workspace.music.playing ? "music.pause" : "music.play"]
-                    activeIndicator: workspace.music.playing
-                    onClicked: workspace.music.playing ? workspace.music.pause() : workspace.music.play()
-                }
+                AudioControls { prefix: "workspace" }
                 IconButton { objectName: "saveFilterPreset"; glyph: "Save"; text: workspace.uiText["action.save"]; enabled: !workspace.filterPresetsBusy && workspace.currentSession !== ""; onClicked: {
                     sidebar.presetsExpanded = true
                     if (!sidebar.namingPreset) {
