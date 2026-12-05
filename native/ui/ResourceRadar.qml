@@ -459,7 +459,8 @@ Pane {
                         if (next && next.wantsInfo) target = next
                     }
                     function syncTarget() {
-                        if (target && (!target.visible || !target.inViewport || (!target.wantsInfo && !infoPopup.activeFocus))) target = null
+                        if (target && (!target.visible || !target.inViewport || (!target.wantsInfo && !infoPopup.activeFocus)))
+                            target = focusTarget.wantsInfo ? focusTarget : null
                     }
                     function clearClosedTarget() {
                         if (infoPopup && !infoPopup.visible) showInfo(null)

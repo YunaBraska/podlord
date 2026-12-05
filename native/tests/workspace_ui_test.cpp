@@ -6228,6 +6228,9 @@ bool execute(const QString& requestedScenario) {
                 if (!renderedFrame() || !geometryValid(true))
                     return failed("geometry/resource details disappeared after hover");
                 if (!painted(index)) return false;
+                QTest::mouseMove(window, radar->mapToScene(QPointF(16, radar->height() - 16)).toPoint());
+                if (!renderedFrame() || !geometryValid(true))
+                    return failed("geometry/keyboard details disappeared after pointer left resource");
             }
             if (server.requests.size()!=calls || workspace.resourceCount()!=expectedRows || !workspace.inspectorPath().isEmpty())
                 return failed("cached radar composition changed requests, filters or inspector");
