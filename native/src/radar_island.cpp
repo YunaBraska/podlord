@@ -821,7 +821,7 @@ void RadarIsland::paint(QPainter* painter) {
     if (!selectionOutlines.isEmpty()) {
         painter->setBrush(Qt::NoBrush);
         painter->setPen(QPen(QColor("#7DFFC3"), 2));
-        painter->drawRects(selectionOutlines.constData(), selectionOutlines.size());
+        painter->drawRects(selectionOutlines.constData(), static_cast<int>(selectionOutlines.size()));
         painter->setPen(QPen(QColor("#FFFFFF"), 1));
         for (const auto& bounds : selectionOutlines) painter->drawRect(bounds.adjusted(-3,-3,3,3));
     }
