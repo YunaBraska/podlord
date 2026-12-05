@@ -244,7 +244,7 @@ jobs:
     if: needs.mode.outputs.release == 'true' && needs.app_store_package.result == 'success'
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@ae39d5fc06cfe92e903872f97ab96548ddf3736a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@a60d8929f08d36f4909b19823bb8f81ef0e83b66
     with:
       app_name: Podlord
     secrets: inherit
@@ -254,7 +254,7 @@ jobs:
     if: needs.mode.outputs.release == 'true' && needs.ios_store_package.result == 'success'
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@ae39d5fc06cfe92e903872f97ab96548ddf3736a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@a60d8929f08d36f4909b19823bb8f81ef0e83b66
     with:
       app_name: Podlord
       artifact_name: ios-app-store-package
@@ -292,7 +292,7 @@ jobs:
     if: needs.release.result == 'success'
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@c50354ba274461b06a13b961d219629d3bb57ae2
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@a60d8929f08d36f4909b19823bb8f81ef0e83b66
     with:
       package_id: podlord
       display_name: PodLord
