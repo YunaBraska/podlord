@@ -415,7 +415,7 @@ if(NOT IOS)
     add_executable(podlord-source src/source_main.cpp)
     target_link_libraries(podlord-source PRIVATE podlord_sources)
 endif()
-add_library(podlord_workspace STATIC src/read_settings.cpp src/desktop_notifications.cpp src/table_layout.cpp src/workspace_table_layout.cpp src/view_state.cpp  src/workspace_view_state.cpp src/workspace_field_filters.cpp src/appearance.cpp src/workspace_appearance.cpp src/pod_logs.cpp src/resource_client.cpp src/resource_graph.cpp src/container_files.cpp src/resource_port_forward.cpp src/port_forward_transport.cpp src/workspace_port_forward.cpp src/workspace.cpp src/resource_filter.cpp src/kind_glyph.cpp src/radar_island.cpp src/map_previews.cpp src/workspace_map.cpp src/alerts.cpp src/resource_metrics.cpp)
+add_library(podlord_workspace STATIC src/read_settings.cpp src/desktop_notifications.cpp src/table_layout.cpp src/workspace_table_layout.cpp src/view_state.cpp  src/workspace_view_state.cpp src/workspace_field_filters.cpp src/appearance.cpp src/workspace_appearance.cpp src/pod_logs.cpp src/resource_client.cpp src/resource_graph.cpp src/container_files.cpp src/resource_port_forward.cpp src/port_forward_transport.cpp src/workspace_port_forward.cpp src/workspace.cpp src/resource_filter.cpp src/kind_glyph.cpp src/radar_island.cpp src/map_previews.cpp src/workspace_map.cpp src/alerts.cpp src/resource_metrics.cpp src/technology_inventory.cpp)
 if(APPLE)
     target_sources(podlord_workspace PRIVATE src/desktop_notifications_mac.mm)
     target_link_libraries(podlord_workspace PUBLIC "-framework UserNotifications")
@@ -540,6 +540,12 @@ endif()
 if(BUILD_TESTING)
     add_executable(snapshot-preparation-test tests/snapshot_preparation_test.cpp)
     target_link_libraries(snapshot-preparation-test PRIVATE podlord_workspace Qt6::Test)
+    add_executable(technology-inventory-test tests/technology_inventory_test.cpp)
+    target_link_libraries(technology-inventory-test PRIVATE podlord_workspace)
+    add_test(NAME native.technology_inventory.observed COMMAND technology-inventory-test)
+    set_tests_properties(native.technology_inventory.observed PROPERTIES TIMEOUT 15 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_test(NAME native.technology_inventory.large COMMAND technology-inventory-test large)
+    set_tests_properties(native.technology_inventory.large PROPERTIES TIMEOUT 30 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     foreach(scenario values repeat metrics metrics_oldest filter_sort stale recreated schema schema_identity  handoff handoff_raw_grow handoff_raw_shrink handoff_raw_same handoff_prepared_grow handoff_prepared_shrink empty cluster age cancel canceled_entry unchanged metadata canonical)
         add_test(NAME native.snapshot_preparation.${scenario} COMMAND snapshot-preparation-test ${scenario})
         set_tests_properties(native.snapshot_preparation.${scenario} PROPERTIES TIMEOUT 15 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PODLORD_DISABLE_AUDIO=1")
@@ -599,12 +605,12 @@ foreach(file IN LISTS dependency_notice_files)
 endforeach()
 set(workspace_qml_files
     ui/${distribution_channel}/AboutQuotes.js
-    ui/Main.qml ui/IconButton.qml ui/FlatButton.qml ui/DialogHeader.qml ui/ModalDialog.qml ui/WorkspaceTab.qml ui/WrappingCheckBox.qml ui/ResourceSidebar.qml ui/PulseStrip.qml
+    ui/Main.qml ui/IconButton.qml ui/FlatButton.qml ui/AudioControls.qml ui/DialogHeader.qml ui/ModalDialog.qml ui/WorkspaceTab.qml ui/WrappingCheckBox.qml ui/ResourceSidebar.qml ui/HealthStrip.qml ui/PulseStrip.qml
     ui/ConnectionsView.qml ui/SettingsView.qml ui/AboutView.qml
     ui/PasteSourceDialog.qml ui/AwsProfileDialog.qml ui/FieldFilterEditor.qml
     ui/PodLogsView.qml ui/ContainerFilesView.qml ui/ResourceInspector.qml ui/ResourceValuesView.qml
     ui/ContainerTerminalView.qml ui/ContainerTerminalDialog.qml ui/ResourceRadar.qml ui/ResourceGrid.qml
-    ui/TableColumnsDialog.qml ui/AlertView.qml ui/ResourceDashboard.qml
+    ui/TableColumnsDialog.qml ui/AlertView.qml ui/ResourceDashboard.qml ui/TechnologyRadar.qml
     ui/MetricBar.qml ui/MetricGauge.qml ui/PlainToolTip.qml ui/SelectableText.qml ui/AiLinkedText.qml ui/AiReportState.qml ui/CommandPalette.qml
     ui/MapOverview.qml ui/SourceAliasDialog.qml ui/SourceInspector.qml ui/ContextRemovalDialog.qml
 )
@@ -712,6 +718,18 @@ if(BUILD_TESTING OR (IOS AND PODLORD_BUILD_MOBILE_UI_TEST))
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     qt_add_executable(workspace_ui_test tests/workspace_ui_test.cpp)
     target_link_libraries(workspace_ui_test PRIVATE podlord_workspace Qt6::Test)
+    if(MSVC)
+        target_compile_options(workspace_ui_test PRIVATE /bigobj)
+    endif()
+    if(BUILD_TESTING)
+        foreach(style Basic Fusion)
+            foreach(scenario technology_radar technology_empty technology_initial_indexing technology_context_switch technology_responsive technology_many technology_skewed technology_layout technology_map_focus technology_table_focus technology_refresh technology_change_pulse technology_hidden_table_refresh)
+                add_test(NAME native.ui.${scenario}_${style} COMMAND workspace_ui_test ${scenario})
+                set_tests_properties(native.ui.${scenario}_${style} PROPERTIES TIMEOUT 45
+                    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=${style};PODLORD_DISABLE_AUDIO=1")
+            endforeach()
+        endforeach()
+    endif()
     if(IOS)
         if(NOT TARGET native-aws-sso-test)
             qt_add_executable(native-aws-sso-test tests/native_aws_sso_test.cpp tests/browser_boundary.h)
@@ -1087,7 +1105,7 @@ if(BUILD_TESTING)
         endforeach()
     endforeach()
     target_link_libraries(command-palette-ui-test PRIVATE podlord_workspace Qt6::Test)
-    foreach(scenario button keyboard keyboard_meta keyboard_arrows keyboard_default escape close repeat empty resources events sources settings forward problems disabled_forward disabled_problems narrow)
+    foreach(scenario button keyboard keyboard_meta keyboard_arrows keyboard_default escape close repeat empty resources radar events sources settings forward problems disabled_forward disabled_problems narrow)
         foreach(style Basic Fusion)
             add_test(NAME native.commands.${scenario}_${style} COMMAND command-palette-ui-test ${scenario})
             set_tests_properties(native.commands.${scenario}_${style} PROPERTIES TIMEOUT 30 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=${style}")
@@ -1364,7 +1382,7 @@ if(BUILD_TESTING)
         add_test(NAME native.authentication.${scenario} COMMAND authentication_ui_test ${scenario})
         set_tests_properties(native.authentication.${scenario} PROPERTIES TIMEOUT 30 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Basic")
     endforeach()
-    foreach(scenario dock_wide dock_narrow dock_compact dock_resize dock_keyboard dock_page accessibility_empty accessibility_populated accessibility_settings accessibility_dialog gke_prompt view_save_quiet)
+    foreach(scenario dock_wide dock_narrow dock_compact dock_resize dock_keyboard dock_page accessibility_empty accessibility_populated accessibility_settings accessibility_dialog gke_authentication view_save_quiet)
         foreach(style Basic Fusion)
             add_test(NAME native.ui.${scenario}_${style} COMMAND workspace_ui_test ${scenario})
             set_tests_properties(native.ui.${scenario}_${style} PROPERTIES TIMEOUT 45 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=${style}")
@@ -1923,6 +1941,10 @@ if(BUILD_TESTING)
     if(APPLE AND NOT IOS)
         add_test(NAME native.music.playback_muted COMMAND music-test playback)
         set_tests_properties(native.music.playback_muted PROPERTIES TIMEOUT 30 RESOURCE_LOCK native_audio_output
+            ENVIRONMENT "QT_QPA_PLATFORM=cocoa;QT_MEDIA_BACKEND=ffmpeg;QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM=1"
+            ENVIRONMENT_MODIFICATION "PODLORD_DISABLE_AUDIO=unset:")
+        add_test(NAME native.music.output_change COMMAND music-test output_change)
+        set_tests_properties(native.music.output_change PROPERTIES TIMEOUT 30 RESOURCE_LOCK native_audio_output
             ENVIRONMENT "QT_QPA_PLATFORM=cocoa;QT_MEDIA_BACKEND=ffmpeg;QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM=1"
             ENVIRONMENT_MODIFICATION "PODLORD_DISABLE_AUDIO=unset:")
     endif()

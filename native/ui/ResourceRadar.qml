@@ -32,8 +32,16 @@ Pane {
         if (!workspace.mapPreviewNeeded) return
         Qt.callLater(function() { if (radarPane.visible && workspace.mapPreviewNeeded) workspace.captureMapPreview(session, grid.previewImage()) })
     }
-    onVisibleChanged: if (visible) capturePreview(workspace.currentSession); else dismissInfo()
-    Connections { target: workspace; function onMapPreviewRequested(session) { radarPane.capturePreview(session) } }
+    function focusSelectedResource() {
+        if (visible && workspace.mapFocusPath !== "") focusPath(workspace.mapFocusPath, 250)
+    }
+    onVisibleChanged: if (visible) { capturePreview(workspace.currentSession); Qt.callLater(focusSelectedResource) } else dismissInfo()
+    onExpandedChanged: if (expanded) Qt.callLater(focusSelectedResource)
+    Connections {
+        target: workspace
+        function onMapPreviewRequested(session) { radarPane.capturePreview(session) }
+        function onMapFocusChanged() { radarPane.focusSelectedResource() }
+    }
     Connections { target: grid; function onCurrentResourceChanged() {
         if (workspace.mapPreviewNeeded) radarPane.capturePreview(workspace.currentSession)
     } }
@@ -60,6 +68,23 @@ Pane {
     }
     background: Rectangle { color: workspace.appearanceColors.radarGlass; border.width: 0 }
     contentItem: Item {
+        Row {
+            id: mapSelectionLabel
+            objectName: "mapSelectionLabel"
+            anchors.left: parent.left
+            anchors.leftMargin: 8
+            anchors.top: radarNavigation.bottom
+            z: 11
+            spacing: 6
+            visible: workspace.mapFocusLabel !== ""
+            SelectableText {
+                text: workspace.mapFocusLabel
+                color: workspace.appearanceColors.accent
+                font.bold: true
+                wrapMode: TextEdit.NoWrap
+            }
+            IconButton { objectName: "clearMapFocus"; glyph: "Close"; text: workspace.uiText["action.close"]; onClicked: { workspace.clearMapFocus(); grid.selectResource(-1) } }
+        }
         RowLayout {
             id: radarNavigation
             objectName: "radarNavigation"
@@ -96,11 +121,12 @@ Pane {
                 id: grid
                 objectName: "resourceRadar"
                 anchors.fill: parent
-                labelTopInset: radarNavigation.height + 8
+                labelTopInset: radarNavigation.height + 8 + (mapSelectionLabel.visible ? mapSelectionLabel.height + 8 : 0)
                 source: workspace.table
                 alerts: workspace.alerts
                 glyphFill: workspace.appearanceColors.inset
                 inspectedPath: workspace.inspectorPath
+                onInspectedPathChanged: if (inspectedPath === "") grid.selectResource(-1)
                 linkedDepths: workspace.connectedResourceDepths
                 hoveredPath: radarInfo.target && radarInfo.target.hovered && radarInfo.target.wantsInfo ? radarInfo.target.resourcePath : ""
                 focusedPath: {
@@ -166,6 +192,9 @@ Pane {
                 onWidthChanged: Qt.callLater(fitInitialView)
                 onHeightChanged: Qt.callLater(fitInitialView)
                 onCurrentResourceChanged: {
+                    if (workspace.mapFocusPath !== "" && currentIndex >= 0 && shownSession === workspace.currentSession
+                        && !radarPane.pendingFocus && currentIndex !== workspace.alertResourceIndex(workspace.mapFocusPath))
+                        workspace.clearMapFocus()
                     radarPane.applyPendingFocus()
                     Qt.callLater(fitInitialView)
                 }

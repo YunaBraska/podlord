@@ -118,6 +118,17 @@ QJsonObject summary(const QJsonObject& object, const QString& path, const QStrin
         {"uid", metadata["uid"]}, {"resourceVersion", metadata["resourceVersion"]},
         {"createdAt", metadata["creationTimestamp"]}, {"status", status}, {"activity", false}, {"problemSeverity", 0},
         {"node", spec["nodeName"]}, {"image", images.join(", ")}, {"containers", containers}, {"owners", owners}};
+    if (version == "v1" && kind == "Node" && state["nodeInfo"].toObject()["kubeletVersion"].isString())
+        result["kubeletVersion"] = state["nodeInfo"].toObject()["kubeletVersion"];
+    if (version == "v1" && kind == "Pod") {
+        QJsonArray podImages;
+        for (const auto& group : {"containers", "initContainers", "ephemeralContainers"})
+            for (const auto& value : spec[group].toArray()) {
+                const auto image = value.toObject()["image"].toString();
+                if (!image.isEmpty()) podImages.append(image);
+            }
+        result["podImages"] = podImages;
+    }
     if (version == "v1" && (kind == "Pod" || kind == "Service")) {
         const auto ports = kind == "Service" ? spec["ports"].toArray()
             : (spec["containers"].toArray().isEmpty() ? QJsonArray{} : spec["containers"].toArray().first().toObject()["ports"].toArray());

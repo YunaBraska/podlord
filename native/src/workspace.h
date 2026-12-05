@@ -10,6 +10,7 @@
 #include "view_state.h"
 #include "resource_display_model.h"
 #include "resource_metrics.h"
+#include "technology_inventory.h"
 #include "release_updates.h"
 #include <QFuture>
 #include <QFutureWatcher>
@@ -66,6 +67,7 @@ public:
         QList<Row> rows;
         QList<QVariant> sortValues;
         std::shared_ptr<const ResourceGraph> graph;
+        std::shared_ptr<const TechnologyInventory> technology;
         int sortColumn = -1;
     };
     explicit ResourceTable(QObject* parent = nullptr,
@@ -244,10 +246,17 @@ class Workspace final : public QObject {
     Q_PROPERTY(int resourceCount READ resourceCount NOTIFY resourcePresentationChanged)
     Q_PROPERTY(int totalResourceCount READ totalResourceCount NOTIFY resourcePresentationChanged)
     Q_PROPERTY(QVariantMap healthSummary READ healthSummary NOTIFY resourcePresentationChanged)
+    Q_PROPERTY(QVariantList technologySoftware READ technologySoftware NOTIFY technologyInventoryChanged)
+    Q_PROPERTY(QVariantList technologyApis READ technologyApis NOTIFY technologyInventoryChanged)
+    Q_PROPERTY(bool authenticationNeedsReview READ authenticationNeedsReview NOTIFY changed)
+    Q_PROPERTY(QString mapFocusLabel READ mapFocusLabel NOTIFY mapFocusChanged)
+    Q_PROPERTY(QString mapFocusPath READ mapFocusPath NOTIFY mapFocusChanged)
+    Q_PROPERTY(bool technologyReady READ technologyReady NOTIFY technologyInventoryChanged)
     Q_PROPERTY(QAbstractItemModel* dashboardTable READ dashboardTable CONSTANT)
     Q_PROPERTY(QString dashboardSummary READ dashboardSummary NOTIFY dashboardChanged)
     Q_PROPERTY(QVariantList pulseMetrics READ pulseMetrics NOTIFY dashboardChanged)
     Q_PROPERTY(QVariantMap radarView READ radarView NOTIFY changed)
+    Q_PROPERTY(QVariantMap technologyView READ technologyView NOTIFY changed)
     Q_PROPERTY(bool radarWaterEnabled READ radarWaterEnabled NOTIFY changed)
     Q_PROPERTY(int radarWaterSpeedPercent READ radarWaterSpeedPercent NOTIFY changed)
     Q_PROPERTY(int musicVolumePercent READ musicVolumePercent NOTIFY audioVolumesChanged)
@@ -462,6 +471,7 @@ public:
     bool authenticationRequired() const;
     bool authenticationRunning() const;
     QString authenticationPrompt() const;
+    bool authenticationNeedsReview() const;
     QString authenticationInstruction() const;
     bool authenticationBrowserAvailable() const;
     QVariantMap authenticationChallenge() const;
@@ -528,6 +538,7 @@ public:
     Q_INVOKABLE bool filterInspectorField(const QString& field);
     /** Reuse the active theme's identity/status colors for cached inspector metadata. */
     Q_INVOKABLE QColor inspectorFieldColor(const QString& field) const;
+    Q_INVOKABLE QColor resourceIdentityColor(const QString& value) const { return appearanceIdentity(appearance_, value); }
     Q_INVOKABLE bool resetResourceFilters();
     Q_INVOKABLE bool prepareFilterPicker(const QString& field);
     Q_INVOKABLE bool filterValueSelected(const QString& value) const;
@@ -573,7 +584,19 @@ public:
     QString dashboardSummary() const { return dashboardSummary_; }
     QVariantList pulseMetrics() const { return pulseMetrics_; }
     QVariantMap healthSummary() const { return client_.healthSummary(active_); }
+    QVariantList technologySoftware() const { return technologyInventory_ ? technologyInventory_->software : QVariantList{}; }
+    QVariantList technologyApis() const { return technologyInventory_ ? technologyInventory_->apiKinds : QVariantList{}; }
+    QString mapFocusLabel() const { return mapFocusSession_ == active_ ? mapFocusLabel_ : QString{}; }
+    QString mapFocusPath() const { return mapFocusSession_ == active_ ? mapFocusPath_ : QString{}; }
+    Q_INVOKABLE bool showResourceOnMap(const QString& path);
+    Q_INVOKABLE bool clearMapFocus();
+    bool technologyReady() const { return technologyReady_; }
+    Q_INVOKABLE QVariantList technologyResources(const QString& category, const QString& key) const {
+        return !technologyInventory_ ? QVariantList{} : category == "software" ? technologyInventory_->softwareResources.value(key)
+            : category == "apis" ? technologyInventory_->apiResources.value(key) : QVariantList{};
+    }
     QVariantMap radarView() const { return currentNavigation().radarView; }
+    QVariantMap technologyView() const { return currentNavigation().technologyView; }
     bool mapOverview() const;
     QVariantList mapContexts() const { return mapContexts_; }
     QString mapContextCaption() const;
@@ -587,6 +610,7 @@ public:
     Q_INVOKABLE bool showMapOverview();
     Q_INVOKABLE bool setWorkspacePage(const QString& page);
     Q_INVOKABLE bool rememberRadarView(const QVariantMap& view);
+    Q_INVOKABLE bool rememberTechnologyView(const QVariantMap& view);
     int sortColumnIndex() const;
     QString sortDirection() const;
     QString inspected() const;
@@ -820,6 +844,8 @@ signals:
     void catalogsChanged();
     void mapContextsChanged();
     void resourcePresentationChanged();
+    void technologyInventoryChanged();
+    void mapFocusChanged();
     void incidentAiChanged();
     void fieldFiltersChanged();
     void filterPresetsChanged();
@@ -887,6 +913,7 @@ private:
         Qt::SortOrder order = Qt::AscendingOrder;
         QString inspected, terminalError, page = "overview", workspace = "map";
         QVariantMap radarView;
+        QVariantMap technologyView;
         QString eventFilter, portFilter;
         int eventColumn = 0, portColumn = -1, inspectorEventColumn = 0, inspectorLinkColumn = -1, valueColumn = -1;
         Qt::SortOrder eventOrder = Qt::DescendingOrder, portOrder = Qt::AscendingOrder,
@@ -980,6 +1007,10 @@ private:
         QFutureWatcher<ResourceTable::PreparedSnapshot>* watcher;
     };
     std::optional<SnapshotPreparation> snapshotPreparation_;
+    std::shared_ptr<const TechnologyInventory> technologyInventory_;
+    QString technologySession_;
+    bool technologyReady_ = false;
+    QString mapFocusSession_, mapFocusLabel_, mapFocusPath_;
     void prepareSnapshot();
     ResourceFilter table_;
     ResourceDisplayModel visibleTable_{&table_};

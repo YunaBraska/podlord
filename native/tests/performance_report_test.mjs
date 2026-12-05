@@ -8,13 +8,13 @@ import { test } from 'node:test';
 import { assessPerformance } from './performance_report.mjs';
 
 function report(boundary = 'headless-software') {
-    const records = ['filter', 'sort', 'cached-session-tab', 'cached-inspector'].map(name => ({
+    const records = ['filter', 'sort', 'cached-session-tab', 'technology-view-switch', 'cached-inspector'].map(name => ({
         type: 'interaction', name, samples: 30, p95Ms: 10, maxMs: 20, p95LimitMs: 50, maxLimitMs: 100,
         measurementValid: true, targetPolicy: 'advisory', passed: true,
     }));
     if (boundary !== 'headless-software') {
         records.push({ type: 'frameClockCalibration', passed: true });
-        records.push(...['filter', 'sort', 'cached-session-tab', 'cached-inspector', 'scroll'].map(name => ({
+        records.push(...['filter', 'sort', 'cached-session-tab', 'technology-view-switch', 'cached-inspector', 'scroll'].map(name => ({
             type: 'frameWork', name, samples: 90, distinctActions: 30, p95Ms: 5, maxMs: 6,
             actionMaximumP95Ms: 5, p95LimitMs: 8, measurementValid: true, targetPolicy: 'advisory', passed: true,
         })));

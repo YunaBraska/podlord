@@ -18,7 +18,7 @@ ToolButton {
     Accessible.name: text
     property string tipText: text
     property bool wantsTip: !showText && !checked && (iconHover.hovered || visualFocus)
-    HoverHandler { id: iconHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
+    HoverHandler { id: iconHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; cursorShape: control.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
     PlainToolTip { target: control; delay: control.visualFocus ? 0 : 700 }
     background: Rectangle {
         radius: workspace.appearanceColors.controlRadius

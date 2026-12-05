@@ -32,6 +32,8 @@ void ResourceTable::prepare(QPromise<PreparedSnapshot>& promise, QJsonArray sour
     if (promise.isCanceled()) return;
     result.graph = std::make_shared<const ResourceGraph>(result.source);
     if (promise.isCanceled()) return;
+    result.technology = std::make_shared<const TechnologyInventory>(technologyInventory(result.source));
+    if (promise.isCanceled()) return;
     result.rows = std::move(table.rows_); result.sortValues = std::move(table.sortValues_);
     result.sortColumn = table.sortValueColumn_;
     promise.addResult(std::move(result));

@@ -8,6 +8,7 @@ Button {
     implicitHeight: Math.max(Window.window && (Window.window.width < 900 || Window.window.compactLandscape === true) ? 44 : 32,
         implicitContentHeight + topPadding + bottomPadding)
     padding: 6
+    HoverHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; cursorShape: control.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
     background: Rectangle {
         radius: workspace.appearanceColors.controlRadius
         color: control.down || control.checked ? workspace.appearanceColors.selection

@@ -213,7 +213,8 @@ private:
     QQueue<qint64> requests_;
     QMetaObject::Connection exposureConnection_;
     qint64 interactionUntil_ = 0;
-    int speed_ = 45, phase_ = 0;
+    int speed_ = 45;
+    qint64 animationMs_ = 0;
     bool playing_ = false;
     void syncTimer();
     int interval();

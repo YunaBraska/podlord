@@ -1,19 +1,37 @@
 ---
 layout: default
 title: Kubernetes without the tree-walk
-description: Find Kubernetes problems, follow related resources and inspect files in PodLord.
+description: Explore Kubernetes resources, software and problems with PodLord's Map, Radar and inspector.
 ---
 
 <section class="hero">
   <div class="hero-copy">
     <p class="eyebrow">Kubernetes, in view</p>
     <h1>Work the cluster, not the tree.</h1>
-    <p class="lead">See the whole cluster, follow a problem across resources and check the next step in one place.</p>
+    <p class="lead">See the whole cluster on a map, discover its software in the Radar and follow problems across related resources.</p>
     <p class="actions"><a class="button" href="install.html">Get PodLord</a><a class="button secondary" href="documentation.html">Read the documentation</a></p>
   </div>
   <figure class="hero-art">
     <a href="{{ '/assets/screenshots/native-map.png' | relative_url }}" aria-label="View the cluster map at full size"><img src="{{ '/assets/screenshots/native-map.png' | relative_url }}" width="1440" height="920" fetchpriority="high" alt="Cluster map with distinct namespace islands and highlighted problems"></a>
     <figcaption>Map from a disposable demo cluster with 1,845 generated resources. No user cluster data.</figcaption>
+  </figure>
+</section>
+
+<section class="section radar-showcase" id="radar">
+  <div class="showcase-copy">
+    <p class="eyebrow">Radar</p>
+    <h2>See the stack behind the cluster.</h2>
+    <p>PodLord finds container images, Kubelet versions and API kinds in the resources it has loaded. The Radar groups them by technology, shows how often they occur and marks groups with resource problems.</p>
+    <ul class="feature-list">
+      <li>Search or select a point to see its version, image and affected resources.</li>
+      <li>Jump from a technology to its resources in the Map or table.</li>
+      <li>Pan and zoom through dense clusters. A brief sweep highlights changes as they arrive.</li>
+    </ul>
+    <a href="{{ '/help/index.html#radar' | relative_url }}">Explore the Radar</a>
+  </div>
+  <figure class="showcase-art">
+    <a href="{{ '/assets/screenshots/native-radar.png' | relative_url }}" aria-label="View the Radar at full size"><img src="{{ '/assets/screenshots/native-radar.png' | relative_url }}" width="1920" height="1200" loading="lazy" alt="Radar with colored concentric rings, technology points and an image list from a disposable test cluster"></a>
+    <figcaption>Radar from a disposable local test cluster. No user cluster data.</figcaption>
   </figure>
 </section>
 
@@ -75,7 +93,12 @@ description: Find Kubernetes problems, follow related resources and inspect file
 
 <section class="section">
   <h2>More than a single cluster view.</h2>
-  <p class="section-intro">Multiple contexts, saved filters, resource metrics, custom alerts and optional music stay within the same workspace. Secret values remain hidden until you choose to reveal them.</p>
+  <ul class="feature-list more-features">
+    <li><strong>Move between contexts.</strong> Keep several clusters open. When a management cluster reveals its WLCs, their cards appear together.</li>
+    <li><strong>Catch new problems.</strong> Customize alerts and optionally receive desktop notifications that open the affected resource.</li>
+    <li><strong>Keep your tools close.</strong> Reuse saved filters, compare resource usage, browse container files and return to an open shell or port forward.</li>
+  </ul>
+  <p>Secret values stay hidden until you choose to reveal them. Music and alert sounds are optional.</p>
   <p class="section-link"><a href="{{ '/documentation.html' | relative_url }}">Explore the documentation</a> · <a href="{{ '/privacy.html' | relative_url }}">See what AI can receive</a></p>
 </section>
 
