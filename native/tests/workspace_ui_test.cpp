@@ -278,12 +278,17 @@ public:
                             }
                             document["items"] = QJsonArray{observed};
                         }
-                        if (scenario == "technology_many" && !second) {
+                        if ((scenario == "technology_many" || scenario == "technology_skewed") && !second) {
                             QJsonArray observed;
                             for (int index = 0; index < 47; ++index) {
                                 auto value = pod(QString("sample-%1").arg(index));
-                                value["spec"] = QJsonObject{{"containers", QJsonArray{QJsonObject{
-                                    {"name", "app"}, {"image", QString("registry.example/app-%1:v1").arg(index)}}}}};
+                                QJsonArray containers{QJsonObject{{"name", "app"}, {"image", QString("registry.example/app-%1:v1").arg(index)}}};
+                                if (scenario == "technology_skewed") {
+                                    if (index < 30) containers.append(QJsonObject{{"name", "shared-a"}, {"image", "registry.example/shared-a:v1"}});
+                                    if (index < 20) containers.append(QJsonObject{{"name", "shared-b"}, {"image", "registry.example/shared-b:v1"}});
+                                    if (index < 10) containers.append(QJsonObject{{"name", "shared-c"}, {"image", "registry.example/shared-c:v1"}});
+                                }
+                                value["spec"] = QJsonObject{{"containers", containers}};
                                 observed.append(value);
                             }
                             document["items"] = observed;
@@ -2164,6 +2169,14 @@ bool execute(const QString& requestedScenario) {
         }
         const auto first = workspace.technologySoftware().first().toMap();
         const auto images = workspace.technologySoftware();
+        auto* leadingMarker = item(window, "technologyMarker_0");
+        auto* softwareButton = item(window, "technologySoftware");
+        auto* apiButton = item(window, "technologyApis");
+        auto* muteButton = item(window, "technologyAudioMute");
+        if (!leadingMarker || !softwareButton || !apiButton || !muteButton
+            || leadingMarker->property("distance").toReal() > leadingMarker->parentItem()->width() * 0.12
+            || qAbs(softwareButton->mapToScene({0, 0}).y() - muteButton->mapToScene({0, 0}).y()) > 6
+            || qAbs(apiButton->mapToScene({0, 0}).y() - muteButton->mapToScene({0, 0}).y()) > 6) return false;
         const auto hasOne = [&images](const QString& name) { return std::any_of(images.cbegin(), images.cend(), [&name](const QVariant& value) {
             const auto image = value.toMap(); return image.value("name") == name && image.value("count") == 1;
         }); };
@@ -2204,7 +2217,9 @@ bool execute(const QString& requestedScenario) {
         if (!click(window, item(window, "workspaceSearchButton"))
             || !waitFor([&] { return item(window, "technologyList")->property("count").toInt() == 5; })) return false;
         if (!click(window, item(window, "technologyApis"))
-            || !waitFor([&] { return !workspace.technologyApis().isEmpty() && item(window, "technologyCount")->property("text").toString().contains("API"); })) return false;
+            || !waitFor([&] { return !workspace.technologyApis().isEmpty()
+                && item(window, "technologyCount")->property("text").toInt() == workspace.technologyApis().size()
+                && item(window, "technologyApis")->property("checked").toBool(); })) return false;
         if (!click(window, item(window, "technologySoftware"))
             || !click(window, item(window, "workspaceSearchButton"))
             || !type(window, item(window, "technologySearch"), "Kubelet")
@@ -2284,6 +2299,44 @@ bool execute(const QString& requestedScenario) {
         if (largeMarker <= smallMarker * 1.15) qWarning() << "Responsive small geometry" << largeMarker << smallMarker;
         return largeMarker > smallMarker * 1.15 && saveShellFrame(window, "technology-responsive-small");
     }
+    if (scenario == "technology_skewed") {
+        if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 50
+                && !workspace.syncLoading(); }, 15000)
+            || !click(window, item(window, "technologyWorkspaceButton"))) return false;
+        auto* leading = item(window, "technologyMarker_0");
+        auto* second = item(window, "technologyMarker_1");
+        auto* list = item(window, "technologyList");
+        if (!leading || !second || !list || leading->property("distance").toReal() > leading->parentItem()->width() * 0.12
+            || second->property("distance").toReal() > second->parentItem()->width() * 0.15
+            || !saveShellFrame(window, "technology-skewed")) return false;
+        const auto calls = server.requests.size();
+        const auto at = list->mapToScene({list->width() / 2, list->height() / 2});
+        QTest::mouseMove(window, at.toPoint());
+        QList<double> frames;
+        double peakScroll = list->property("contentY").toReal();
+        for (int step = 0; step < 24; ++step) {
+            QElapsedTimer clock; clock.start();
+            QWheelEvent wheel(at, window->mapToGlobal(at.toPoint()), {}, QPoint(0, step < 12 ? -120 : 120),
+                Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(window, &wheel);
+            QCoreApplication::processEvents();
+            if (window->grabWindow().isNull()) return false;
+            frames.append(clock.nsecsElapsed() / 1000000.0);
+            peakScroll = std::max(peakScroll, list->property("contentY").toReal());
+            if (step == 11) {
+                QTest::qWait(100);
+                peakScroll = std::max(peakScroll, list->property("contentY").toReal());
+            }
+        }
+        std::sort(frames.begin(), frames.end());
+        qInfo() << "technology list scroll frame p50/p95/max ms" << frames[12] << frames[22] << frames.last();
+        if (peakScroll <= 0) qWarning() << "Technology list did not scroll" << list->property("contentY")
+            << list->property("contentHeight") << list->height() << at;
+        const auto scrollRequests = server.requests.mid(calls);
+        return std::all_of(scrollRequests.cbegin(), scrollRequests.cend(), [](const QString& path) {
+            return path.startsWith("/api/v1/events?");
+        }) && peakScroll > 0;
+    }
     if (scenario == "technology_many") {
         if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 47; }, 15000)) {
             qWarning() << "Technology data unavailable" << workspace.technologyReady() << workspace.technologySoftware().size();
@@ -2330,18 +2383,27 @@ bool execute(const QString& requestedScenario) {
             << chart->height() << viewport->property("zoom") << workspace.radarView() << mapPose;
         if (!fit || !saveShellFrame(window, "technology-many-fit")) return false;
         const auto beforeDrag = QPointF(viewport->property("contentX").toReal(), viewport->property("contentY").toReal());
+        const auto callsBeforeDrag = server.requests.size();
         const auto dragFrom = viewport->mapToScene(QPointF(viewport->width() * .5, viewport->height() * .5)).toPoint();
         QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, dragFrom);
+        bool nativeDragging = false;
         for (int step = 1; step <= 6; ++step) {
             QTest::mouseMove(window, dragFrom + QPoint(step * 15, step * 8));
             QTest::qWait(10);
+            nativeDragging = nativeDragging || viewport->property("dragging").toBool();
         }
         QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, dragFrom + QPoint(90, 45));
         const bool dragged = waitFor([&] { return QPointF(viewport->property("contentX").toReal(),
             viewport->property("contentY").toReal()) != beforeDrag; });
         if (!dragged) qWarning() << "Technology chart cannot be dragged at fit zoom" << beforeDrag
             << viewport->property("contentX") << viewport->property("contentY");
-        if (!dragged || !saveShellFrame(window, "technology-many-dragged")
+        const auto dragRequests = server.requests.mid(callsBeforeDrag);
+        const bool cacheOnlyDrag = std::all_of(dragRequests.cbegin(), dragRequests.cend(), [](const QString& path) {
+            return path.startsWith("/api/v1/events?");
+        });
+        if (!cacheOnlyDrag) qWarning() << "Technology drag requested resources" << dragRequests;
+        if (!dragged || !nativeDragging || !cacheOnlyDrag
+            || !saveShellFrame(window, "technology-many-dragged")
             || !click(window, item(window, "technologyZoomIn"))) return false;
         const auto rememberedZoom = viewport->property("zoom").toReal();
         if (!click(window, item(window, "mapWorkspaceButton"))) return false;

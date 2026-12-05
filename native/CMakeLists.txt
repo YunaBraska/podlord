@@ -720,7 +720,7 @@ if(BUILD_TESTING OR (IOS AND PODLORD_BUILD_MOBILE_UI_TEST))
     target_link_libraries(workspace_ui_test PRIVATE podlord_workspace Qt6::Test)
     if(BUILD_TESTING)
         foreach(style Basic Fusion)
-            foreach(scenario technology_radar technology_empty technology_initial_indexing technology_context_switch technology_responsive technology_many technology_map_focus technology_table_focus technology_refresh technology_change_pulse technology_hidden_table_refresh)
+            foreach(scenario technology_radar technology_empty technology_initial_indexing technology_context_switch technology_responsive technology_many technology_skewed technology_map_focus technology_table_focus technology_refresh technology_change_pulse technology_hidden_table_refresh)
                 add_test(NAME native.ui.${scenario}_${style} COMMAND workspace_ui_test ${scenario})
                 set_tests_properties(native.ui.${scenario}_${style} PROPERTIES TIMEOUT 45
                     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=${style};PODLORD_DISABLE_AUDIO=1")

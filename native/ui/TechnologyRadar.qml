@@ -151,7 +151,10 @@ Pane {
                     objectName: "technologyViewport"
                     anchors.fill: parent
                     clip: true
-                    interactive: false
+                    interactive: true
+                    flickableDirection: Flickable.HorizontalAndVerticalFlick
+                    flickDeceleration: 3000
+                    maximumFlickVelocity: 1800
                     readonly property real panMarginX: Math.max(120, width / 2)
                     readonly property real panMarginY: Math.max(120, height / 2)
                     contentWidth: Math.max(width, plot.width * zoom) + panMarginX * 2
@@ -226,18 +229,6 @@ Pane {
                             event.accepted = true
                         }
                     }
-                    DragHandler {
-                        target: null
-                        property point previous: Qt.point(0, 0)
-                        onActiveChanged: if (active) previous = Qt.point(0, 0)
-                        onActiveTranslationChanged: if (active) {
-                            chartViewport.contentX = Math.max(0, Math.min(chartViewport.contentWidth - chartViewport.width,
-                                chartViewport.contentX - activeTranslation.x + previous.x))
-                            chartViewport.contentY = Math.max(0, Math.min(chartViewport.contentHeight - chartViewport.height,
-                                chartViewport.contentY - activeTranslation.y + previous.y))
-                            previous = activeTranslation
-                        }
-                    }
                 Item {
                     id: plot
                     readonly property real extent: Math.max(680, radar.matches.length * 15)
@@ -245,7 +236,7 @@ Pane {
                     readonly property real available: Math.min(chartViewport.width, chartViewport.height)
                     readonly property real labelPixels: Math.max(12, Math.min(22, available / 38) * density)
                     readonly property real markerPixels: Math.max(22, Math.min(36, available / 25) * density)
-                    readonly property real labelWidthPixels: Math.max(116, Math.min(220, available * 0.16) * density)
+                    readonly property real labelWidthPixels: Math.max(116, Math.min(300, available * 0.3) * density)
                     width: extent
                     height: extent
                     x: chartViewport.panMarginX + Math.max(0, (chartViewport.width - width * chartViewport.zoom) / 2)
@@ -255,6 +246,8 @@ Pane {
                     readonly property real diameter: Math.max(80, extent - 24)
                     readonly property int most: radar.matches.length ? radar.matches[0].count : 0
                     readonly property int least: radar.matches.length ? radar.matches[radar.matches.length - 1].count : 0
+                    readonly property int outerStart: radar.matches.findIndex(item => item.count === least)
+                    readonly property int outerCount: radar.matches.length - outerStart
                     Repeater {
                         model: radar.matches.length ? 3 : 0
                         delegate: Rectangle {
@@ -321,17 +314,18 @@ Pane {
                             readonly property color resourceColor: radar.identityColor(modelData)
                             readonly property color severityColor: radar.itemBorderColor(modelData)
                             readonly property real angle: {
-                                if (plot.most !== plot.least || radar.matches.length <= 10)
+                                if (modelData.count !== plot.least || plot.outerCount <= 10)
                                     return -Math.PI / 2 + index * 2.399963229728653
-                                const side = index % 2
-                                const row = Math.floor(index / 2)
-                                const rows = Math.ceil((radar.matches.length - side) / 2)
+                                const rank = index - plot.outerStart
+                                const side = rank % 2
+                                const row = Math.floor(rank / 2)
+                                const rows = Math.ceil((plot.outerCount - side) / 2)
                                 const vertical = -0.9 + 1.8 * (row + 0.5) / rows
                                 return side ? Math.PI - Math.asin(vertical) : Math.asin(vertical)
                             }
                             readonly property real frequency: radar.matches.length === 1 ? 1 : plot.most === plot.least ? 0
                                 : (Math.log(modelData.count) - Math.log(plot.least)) / (Math.log(plot.most) - Math.log(plot.least))
-                            readonly property real distance: plot.diameter * (0.43 - 0.25 * frequency)
+                            readonly property real distance: plot.diameter * (0.43 - 0.37 * frequency)
                             readonly property real sweepGlow: {
                                 if (!changePulse.running || (modelData.severity <= 0
                                         && radar.changedKeys.indexOf(modelData.key) < 0)) return 0
@@ -374,14 +368,8 @@ Pane {
                             SelectableText {
                                 objectName: "technologyMarkerLabel_" + marker.index
                                 anchors.verticalCenter: parent.verticalCenter
-                                readonly property bool onRight: {
-                                    const gap = 5
-                                    const right = plot.x + (marker.x + marker.width + gap + width) * chartViewport.zoom
-                                    const left = plot.x + (marker.x - gap - width) * chartViewport.zoom
-                                    if (right > chartViewport.contentX + chartViewport.width) return false
-                                    if (left < chartViewport.contentX) return true
-                                    return Math.cos(marker.angle) >= 0
-                                }
+                                readonly property bool onRight: marker.modelData.count > plot.least && plot.outerCount > 10
+                                    ? Math.cos(marker.angle) < 0 : Math.cos(marker.angle) >= 0
                                 x: onRight ? parent.width + 5 : -width - 5
                                 width: plot.labelWidthPixels / chartViewport.fitZoom
                                 height: Math.max(20, plot.labelPixels * 1.4) / chartViewport.fitZoom
@@ -438,27 +426,26 @@ Pane {
                         SelectableText {
                             objectName: "technologyCount"
                             Layout.fillWidth: true
-                            text: radar.items.length + " " + (radar.category === "software" ? workspace.uiText["tech.software"] : workspace.uiText["tech.apiKinds"])
+                            text: String(radar.items.length)
+                            Accessible.name: text + " " + (radar.category === "software" ? workspace.uiText["tech.software"] : workspace.uiText["tech.apiKinds"])
                             color: workspace.appearanceColors.muted
                             wrapMode: TextEdit.NoWrap
                         }
-                        AudioControls { prefix: "technology" }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Item { Layout.fillWidth: true }
-                        FlatButton {
+                        IconButton {
                             objectName: "technologySoftware"
+                            glyph: "Pod"
                             text: workspace.uiText["tech.software"]
                             checkable: true; checked: radar.category === "software"
                             onClicked: radar.category = "software"
                         }
-                        FlatButton {
+                        IconButton {
                             objectName: "technologyApis"
+                            glyph: "CustomResourceDefinition"
                             text: workspace.uiText["tech.apiKinds"]
                             checkable: true; checked: radar.category === "apis"
                             onClicked: radar.category = "apis"
                         }
+                        AudioControls { prefix: "technology" }
                     }
                     ListView {
                     id: inventoryList
