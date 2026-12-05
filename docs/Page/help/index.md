@@ -29,6 +29,14 @@ Click Map again to return to All Contexts. Context settings are shared when you 
 
 ![Resource table, minimap and filters]({{ '/assets/screenshots/native-resources.png' | relative_url }})
 
+## Radar
+
+Radar groups the container images, Kubelet versions and API kinds found in the current context's loaded resources. Each point shows the number of resources using that technology. Its border reflects the most severe problem among those resources.
+
+Search the alphabetical list or select a point on the rings to inspect its versions and resources. Use the Map or Resources action beside a resource to find it in another view. Drag to pan and use the mouse wheel or zoom buttons to change scale. When the observed stack changes, a short sweep highlights the changed points. Sound follows the existing audio setting.
+
+![Radar with technologies from a disposable test cluster]({{ '/assets/screenshots/native-radar.png' | relative_url }})
+
 ## Inspect and act
 
 Select a resource to inspect its details, events, YAML, logs and supported actions. ConfigMap and Secret keys are listed separately. Secret values stay hidden until you explicitly reveal or copy them.

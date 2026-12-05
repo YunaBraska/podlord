@@ -14,6 +14,7 @@ description: Help for importing clusters, exploring resources and acting safely.
   <ul class="doc-list">
     <li><a href="{{ '/help/index.html' | relative_url }}">Use PodLord</a><p>Import a kubeconfig and choose a context.</p></li>
     <li><a href="{{ '/help/index.html#explore' | relative_url }}">Explore resources</a><p>Search across namespaces and narrow the view with filters.</p></li>
+    <li><a href="{{ '/help/index.html#radar' | relative_url }}">Radar</a><p>See images, Kubelet versions and API kinds found in the current context.</p></li>
     <li><a href="{{ '/help/index.html#inspect-and-act' | relative_url }}">Inspect and act</a><p>Read details and linked resources before changing anything.</p></li>
     <li><a href="{{ '/help/index.html#ai-analysis' | relative_url }}">AI analysis</a><p>Choose a model, see what it receives and inspect a structured answer.</p></li>
     <li><a href="{{ '/help/index.html#container-files' | relative_url }}">Container files</a><p>Browse and download files from a supported Pod or workload.</p></li>
