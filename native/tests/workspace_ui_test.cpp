@@ -894,7 +894,7 @@ bool execute(const QString& requestedScenario) {
         credentials = "tokenFile: token";
     }
     if (scenario == "plugin") credentials = "exec: {command: /must-not-execute, apiVersion: client.authentication.k8s.io/v1}";
-    if (scenario == "gke_prompt") credentials = "exec: {command: gke-gcloud-auth-plugin, apiVersion: client.authentication.k8s.io/v1beta1}";
+    if (scenario == "gke_authentication") credentials = "exec: {command: gke-gcloud-auth-plugin, apiVersion: client.authentication.k8s.io/v1beta1}";
     if (scenario == "basic") credentials = "username: local-user\n    password: local-password";
     if (scenario == "invalid_ca") credentials = "token: local-test-token";
     auto yaml = "apiVersion: v1\nkind: Config\nclusters:\n- name: local\n  cluster:\n    server: http://127.0.0.1:" + QByteArray::number(server.serverPort())
@@ -1227,7 +1227,7 @@ bool execute(const QString& requestedScenario) {
         return workspace.contexts().size() == 1 && workspace.tabs().isEmpty() && workspace.currentSession().isEmpty()
             && server.requests.isEmpty();
     }
-    if (workspace.appStore() || scenario == "gke_prompt") {
+    if (workspace.appStore() || scenario == "gke_authentication") {
         if (!click(window, item(window, "settingsWorkspaceButton"))
             || !waitFor([&] { auto* section = item(window, "settingsSourcesSection"); return section && section->isVisible(); })
             || !click(window, item(window, "settingsSourcesSection"))
@@ -1905,7 +1905,7 @@ bool execute(const QString& requestedScenario) {
     }
     if (scenario == "settings_invalid") return waitFor([&] { return !workspace.error().isEmpty() && !workspace.busy(); })
         && workspace.currentSession().isEmpty() && workspace.tabs().isEmpty() && server.requests.isEmpty();
-    const auto openAction=scenario.startsWith("map_") || scenario=="gke_prompt" || workspace.appStore() ? "contextMapCard_"+workspace.contexts().first().toMap()["id"].toString() : "contextMapCard_"+workspace.contexts().first().toMap()["id"].toString();
+    const auto openAction="contextMapCard_"+workspace.contexts().first().toMap()["id"].toString();
     if (!workspace.setWorkspacePage("map")) return false;
     QElapsedTimer loadClock;
     qint64 lastLoadTick = 0, longestLoadGap = 0;
@@ -3121,19 +3121,25 @@ bool execute(const QString& requestedScenario) {
         }
         return false;
     }
-    if (scenario == "gke_prompt") {
+    if (scenario == "gke_authentication") {
         window->resize(320, 640);
         if (!waitFor([&] { return window->contentItem()->width() == 320 && window->contentItem()->height() == 640; })) return false;
-        if (!waitFor([&] { return workspace.authenticationRequired(); }) || !click(window, item(window, "authenticationButton"))) return false;
+        if (!waitFor([&] { return workspace.authenticationRequired(); })) return false;
+        auto* button = item(window, "authenticationButton");
         auto* accept = item(window, "authenticationAccept");
+        const bool native = workspace.appStore() || QGuiApplication::platformName() == "ios" || QGuiApplication::platformName() == "android";
+        if (native)
+            return button && button->isVisible() && button->property("text").toString() == "Authenticate"
+                && !workspace.authenticationNeedsReview() && accept && !accept->isVisible()
+                && workspace.authenticationPrompt().contains("native Google authorization")
+                && server.requests.isEmpty();
+        if (!button || button->property("text").toString() != "Review sign-in" || !click(window, button)) return false;
         if (!accept || !waitFor([&] { return accept->isVisible(); })) return false;
         const auto evidence = qEnvironmentVariable("PODLORD_SHELL_EVIDENCE");
         if (!evidence.isEmpty() && (!QDir().mkpath(evidence)
             || !window->grabWindow().save(evidence + "/gke-confirmation-" + qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE") + ".png"))) return false;
         const auto prompt = workspace.authenticationPrompt();
-        const bool native = workspace.appStore() || QGuiApplication::platformName() == "ios" || QGuiApplication::platformName() == "android";
-        const bool correct = native ? prompt.contains("native Google authorization") && prompt.contains("No imported command runs")
-            : prompt.contains("gke-gcloud-auth-plugin") && prompt.contains("This runs the imported configuration");
+        const bool correct = prompt.contains("gke-gcloud-auth-plugin") && prompt.contains("This runs the imported configuration");
         const bool fits = waitFor([&] {
             for (auto* label : window->findChildren<QQuickItem*>())
                 if (label->isVisible() && label->property("text").toString() == prompt)
