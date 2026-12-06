@@ -2515,6 +2515,9 @@ bool execute(const QString& requestedScenario) {
         if (!fit) qWarning() << "Technology zoom did not fit independently of map" << visibleRingWidth
             << chart->height() << viewport->property("zoom") << workspace.radarView() << mapPose;
         if (!fit || !saveShellFrame(window, "technology-many-fit")) return false;
+        // Finish a normal refresh before measuring drag traffic, so its periodic follow-up
+        // cannot be mistaken for a request caused by moving the chart.
+        if (!workspace.refresh() || !waitFor([&] { return !workspace.loading(); }, 15000)) return false;
         const auto beforeDrag = QPointF(viewport->property("contentX").toReal(), viewport->property("contentY").toReal());
         const auto callsBeforeDrag = server.requests.size();
         const auto dragFrom = viewport->mapToScene(QPointF(viewport->width() * .5, viewport->height() * .5)).toPoint();
@@ -6225,6 +6228,9 @@ bool execute(const QString& requestedScenario) {
                 if (!renderedFrame() || !geometryValid(true))
                     return failed("geometry/resource details disappeared after hover");
                 if (!painted(index)) return false;
+                QTest::mouseMove(window, radar->mapToScene(QPointF(16, radar->height() - 16)).toPoint());
+                if (!renderedFrame() || !geometryValid(true))
+                    return failed("geometry/keyboard details disappeared after pointer left resource");
             }
             if (server.requests.size()!=calls || workspace.resourceCount()!=expectedRows || !workspace.inspectorPath().isEmpty())
                 return failed("cached radar composition changed requests, filters or inspector");
