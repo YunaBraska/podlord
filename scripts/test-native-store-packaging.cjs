@@ -368,8 +368,18 @@ test('pull requests and snapshots reuse the same native qualification', async ()
     assert.match(ciJob(request, 'build'), /uses: \.\/\.github\/workflows\/ci\.yml/);
     assert.match(ciJob(snapshot, 'build'), /uses: \.\/\.github\/workflows\/ci\.yml/);
     assert.match(ciJob(workflow, 'native-preflight'), /uses: \.\/\.github\/workflows\/native-qualify\.yml/);
-    assert.match(ciJob(workflow, 'build'), /if: \$\{\{ always\(\) \}\}/);
+    assert.match(ciJob(workflow, 'build'), /if: always\(\) && !inputs\.preview_ios_build_number/);
     assert.match(ciJob(workflow, 'build'), /needs: native-preflight/);
+});
+
+test('a signed iOS preview builds only the device package without a Store upload', async () => {
+    const workflow = await fs.readFile(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+    const preview = ciJob(workflow, 'ios-package');
+    assert.match(preview, /if: inputs\.preview_ios_build_number/);
+    assert.match(preview, /uses: \.\/\.github\/workflows\/native-ios\.yml/);
+    assert.match(preview, /store_package: true/);
+    assert.match(ciJob(workflow, 'native-preflight'), /if: \$\{\{ !inputs\.preview_ios_build_number \}\}/);
+    assert.doesNotMatch(workflow, /app_store_upload|altool|upload-package/);
 });
 
 for (const result of ['success', 'failure', 'cancelled', 'skipped']) {
@@ -658,8 +668,10 @@ test('iOS Store package signs and validates final embedded frameworks', async ()
     assert.match(workflow, /TeamIdentifier=\$SIGNING_TEAM/);
     assert.match(workflow, /--preserve-metadata=identifier,entitlements,flags,runtime/);
     assert.match(workflow, /codesign --verify --deep --strict "\$app"/);
-    assert.match(workflow, /for forbidden_domain in github\.com\/sponsors buymeacoffee\.com ko-fi\.com liberapay\.com; do/);
-    assert.match(workflow, /Store app must not contain %s/);
+    const policy = workflow.indexOf('uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@');
+    assert.ok(policy > workflow.indexOf('codesign --verify --deep --strict "$app"'));
+    assert.ok(policy < workflow.indexOf('name: Upload signed iOS Store package'));
+    assert.match(workflow, /package: \$\{\{ steps\.app\.outputs\.package \}\}/);
     assert.match(privacyInstaller, /Run before\n# embedding frameworks so their final contents can be signed without mutation/);
 });
 

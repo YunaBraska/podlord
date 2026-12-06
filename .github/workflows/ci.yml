@@ -8,6 +8,10 @@ on:
         required: false
         default: 0.1.0
         type: string
+      preview_ios_build_number:
+        description: Optional Apple build number for a signed IPA artifact. CI never uploads to Apple.
+        required: false
+        type: string
   workflow_call:
     inputs:
       version:
@@ -29,14 +33,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  ios-package:
+    if: inputs.preview_ios_build_number
+    uses: ./.github/workflows/native-ios.yml
+    with:
+      version: ${{ inputs.version || '0.1.0' }}
+      store_package: true
+      build_number: ${{ inputs.preview_ios_build_number }}
+    secrets: inherit
+
   native-preflight:
+    if: ${{ !inputs.preview_ios_build_number }}
     uses: ./.github/workflows/native-qualify.yml
     with:
       version: ${{ inputs.version || '0.1.0' }}
       ios_store_build_number: ${{ inputs.ios_store_build_number }}
     secrets: inherit
   build:
-    if: ${{ always() }}
+    if: always() && !inputs.preview_ios_build_number
     needs: native-preflight
     runs-on: ubuntu-24.04
     steps:
