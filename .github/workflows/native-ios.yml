@@ -39,6 +39,10 @@ jobs:
       PODLORD_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7
+      - name: Select latest stable Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: latest-stable
       - name: Require iOS device SDK 27 or later
         run: |
           set -eu
@@ -241,7 +245,7 @@ jobs:
           printf 'package=%s\n' "$package" >> "$GITHUB_OUTPUT"
           printf 'iPhoneOS arm64 compile and iPhone/iPad bundle checks passed. Device runtime was not tested.\n' | tee -a "$log"
       - name: Check Apple Store bundle policy
-        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@7c2233ec9293a2ba5763290da254b4adac340b7f
+        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@3101bdf00720d0a9fe92b36473ee02fd13c8e771
         with:
           package: ${{ steps.app.outputs.package }}
       - name: Upload signed iOS Store package
