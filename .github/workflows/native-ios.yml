@@ -30,22 +30,22 @@ permissions:
 jobs:
   build:
     name: Native iOS ARM64 build and bundle checks
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 120
     defaults:
       run:
         shell: sh
     env:
       PODLORD_VERSION: ${{ inputs.version }}
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
-      - name: Require Xcode 26 and the current iOS SDK
+      - name: Require iOS device SDK 27 or later
         run: |
           set -eu
           xcodebuild -version
           sdk_version=$(xcrun --sdk iphoneos --show-sdk-version)
-          [ "${sdk_version%%.*}" -ge 26 ] || { printf 'iOS SDK 26 or newer is required.\n' >&2; exit 1; }
+          printf 'iPhoneOS SDK: %s\n' "$sdk_version"
+          test "${sdk_version%%.*}" -ge 27
       - name: Install public iOS build dependencies
         run: brew install cmake ninja python
       - name: Verify iOS installer contracts before building the SDK
@@ -162,6 +162,7 @@ jobs:
             printf 'profile_uuid=%s\n' "$profile_uuid"
           } >> "$GITHUB_OUTPUT"
       - name: Build iPhone and iPad application
+        id: app
         env:
           PODLORD_GKE_IOS_CLIENT_ID: ${{ vars.PODLORD_GKE_IOS_CLIENT_ID }}
           STORE_PACKAGE: ${{ inputs.store_package }}
@@ -200,6 +201,12 @@ jobs:
           [ "$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$plist")" = 17.0 ]
           [ "$(/usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily:0' "$plist")" = 1 ]
           [ "$(/usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily:1' "$plist")" = 2 ]
+          sdk_name=$(/usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$plist")
+          printf 'Packaged SDK: %s\n' "$sdk_name"
+          test "${sdk_name#iphoneos}" != "$sdk_name"
+          sdk_version=${sdk_name#iphoneos}
+          test "${sdk_version%%.*}" -ge 27
+          /usr/bin/vtool -show-build "$app/podlord-native"
           if [ -n "$PODLORD_GKE_IOS_CLIENT_ID" ]; then
             [ "$(/usr/libexec/PlistBuddy -c 'Print :GIDClientID' "$plist")" = "$PODLORD_GKE_IOS_CLIENT_ID" ]
             prefix=${PODLORD_GKE_IOS_CLIENT_ID%.apps.googleusercontent.com}
@@ -207,6 +214,7 @@ jobs:
           fi
           for library in libavcodec libavformat libavutil libswresample libswscale; do test -f "$app/Frameworks/$library.framework/$library"; done
           node scripts/check-native-ios-privacy.cjs "$app" >> "$log" 2>&1 || { tail -40 "$log"; exit 1; }
+          package="$app"
           if [ "$STORE_PACKAGE" = true ]; then
             find "$app/Frameworks" -type d -name '*.framework' -print > "$RUNNER_TEMP/podlord-ios-frameworks.txt"
             test -s "$RUNNER_TEMP/podlord-ios-frameworks.txt"
@@ -221,21 +229,21 @@ jobs:
             codesign --verify --deep --strict "$app"
             codesign -d --entitlements :- "$app" 2>/dev/null | /usr/bin/plutil -extract application-identifier raw -o - - | grep -Fx "$SIGNING_TEAM.berlin.yuna.podlord"
             test -f "$app/embedded.mobileprovision"
-            for forbidden_domain in github.com/sponsors buymeacoffee.com ko-fi.com liberapay.com; do
-              if find "$app" -type f ! -path '*/_CodeSignature/*' ! -name embedded.mobileprovision -exec strings {} + | grep -Fq "$forbidden_domain"; then
-                printf 'Store app must not contain %s.\n' "$forbidden_domain" >&2
-                exit 1
-              fi
-            done
             stage=$(mktemp -d "$RUNNER_TEMP/podlord-ios-package.XXXXXX")
             mkdir -p "$stage/Payload"
             ditto "$app" "$stage/Payload/Podlord.app"
-            (cd "$stage" && ditto -c -k --sequesterRsrc --keepParent Payload "$RUNNER_TEMP/Podlord.ipa")
-            unzip -Z1 "$RUNNER_TEMP/Podlord.ipa" | grep -Fx 'Payload/Podlord.app/Info.plist'
+            package="$RUNNER_TEMP/Podlord.ipa"
+            (cd "$stage" && ditto -c -k --sequesterRsrc --keepParent Payload "$package")
+            unzip -Z1 "$package" | grep -Fx 'Payload/Podlord.app/Info.plist'
             printf 'Signed iPhone and iPad IPA %s (%s) built from %s.\n' \
               "$PODLORD_VERSION" "${BUILD_NUMBER:-$PODLORD_VERSION}" "$GITHUB_SHA" | tee "$RUNNER_TEMP/ios-store-evidence.txt"
           fi
+          printf 'package=%s\n' "$package" >> "$GITHUB_OUTPUT"
           printf 'iPhoneOS arm64 compile and iPhone/iPad bundle checks passed. Device runtime was not tested.\n' | tee -a "$log"
+      - name: Check Apple Store bundle policy
+        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@7c2233ec9293a2ba5763290da254b4adac340b7f
+        with:
+          package: ${{ steps.app.outputs.package }}
       - name: Upload signed iOS Store package
         if: inputs.store_package == true
         uses: actions/upload-artifact@v7

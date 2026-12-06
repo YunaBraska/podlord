@@ -1966,6 +1966,11 @@ and signs it. Its file-timestamp declarations cover bundled audio files only.
 There is no tracking or developer-side data collection. This records existing
 behavior, not a new permission or a relaxation of the privacy policy.
 
+The static Qt Multimedia runtime supplies playback for alarms and music and
+also links video-capture APIs into the iOS executable. The final iPhone and
+iPad bundle declares that Podlord does not access the camera. Do not remove
+that purpose string until a packaged build no longer links those APIs.
+
 The source-built iOS SDK cache includes this metadata and is invalidated when
 its installation inputs change. Package qualification checks the actual built
 application, including missing, malformed and unexpected declarations, rather
