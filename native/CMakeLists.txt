@@ -707,6 +707,12 @@ if(PODLORD_MAC_APP_STORE AND BUILD_TESTING)
 endif()
 if(IOS)
     set_target_properties(podlord-native PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in")
+    # Let Xcode disclose Qt Multimedia's transitive camera imports without
+    # making Qt's plist finalizer link an unused camera permission plugin.
+    set_target_properties(podlord-native PROPERTIES
+        XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE YES
+        XCODE_ATTRIBUTE_INFOPLIST_KEY_NSCameraUsageDescription
+        "Podlord uses its media library to play alerts and music. Podlord does not access the camera.")
     set_target_properties(podlord-native PROPERTIES XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
     set_target_properties(podlord-native PROPERTIES XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon)
     target_sources(podlord-native PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ios/Assets.xcassets")
