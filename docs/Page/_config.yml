@@ -1,6 +1,6 @@
 title: PodLord
 product: PodLord
-description: Desktop Kubernetes control center.
+description: Find a failing Kubernetes pod, inspect its events and read its container logs in one app.
 repository: https://github.com/YunaBraska/podlord
 support: https://github.com/YunaBraska/podlord/issues
 accent: "#f2b84b"

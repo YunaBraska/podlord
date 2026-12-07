@@ -6,7 +6,7 @@ description: Help for importing clusters, exploring resources and acting safely.
 
 <header class="page-heading">
   <p class="eyebrow">Documentation</p>
-  <h1>Know what PodLord does with a cluster.</h1>
+  <h1>Connect a cluster and inspect a workload.</h1>
   <p>Import a cluster, find a resource quickly and inspect it before taking an action.</p>
 </header>
 
