@@ -13,6 +13,7 @@
 #include <QWebSocketHandshakeOptions>
 #include <QStringDecoder>
 #include <algorithm>
+#include <functional>
 #ifdef Q_OS_ANDROID
 #include <QJniEnvironment>
 #include <QJniObject>
@@ -112,9 +113,14 @@ bool ContainerFiles::open(QNetworkRequest request) {
         ? "[ -f \"$1\" ] && [ ! -L \"$1\" ] && exec cat \"$1\""
         : mode_ == ReadMode::Preview
         ? "[ -f \"$1\" ] && [ ! -L \"$1\" ] && exec dd if=\"$1\" bs=65537 count=1 2>/dev/null"
-        : "for f in \"$1\"/* \"$1\"/.[!.]* \"$1\"/..?*; do [ -e \"$f\" ] || [ -L \"$f\" ] || continue; "
+        : "statMode=; if stat -c '%s:%Y' \"$1\" >/dev/null 2>&1; then statMode=c; "
+          "elif stat -f '%z:%m' \"$1\" >/dev/null 2>&1; then statMode=f; fi; "
+          "for f in \"$1\"/* \"$1\"/.[!.]* \"$1\"/..?*; do [ -e \"$f\" ] || [ -L \"$f\" ] || continue; "
           "if [ -L \"$f\" ]; then t=l; elif [ -d \"$f\" ]; then t=d; elif [ -f \"$f\" ]; then t=f; else t=o; fi; "
-          "printf '%s\\000%s\\000' \"$t\" \"${f##*/}\"; done");
+          "if [ \"$statMode\" = c ]; then meta=$(stat -c '%s:%Y' \"$f\" 2>/dev/null) || meta=; "
+          "elif [ \"$statMode\" = f ]; then meta=$(stat -f '%z:%m' \"$f\" 2>/dev/null) || meta=; else meta=; fi; "
+          "case \"$meta\" in *:*) size=${meta%%:*}; modified=${meta#*:};; *) size=; modified=;; esac; "
+          "printf '%s\\000%s\\000%s\\000%s\\000' \"$t\" \"${f##*/}\" \"$size\" \"$modified\"; done");
     add("command", "sh"); add("command", pendingPath_);
     url.setQuery(query); request.setUrl(url); request.setRawHeader("Accept", "*/*");
     auto tls = request.sslConfiguration(); tls.setAllowedNextProtocols({QSslConfiguration::NextProtocolHttp1_1});
@@ -131,22 +137,71 @@ bool ContainerFiles::browse(const QString& name) {
     }
     return request(ReadMode::Listing, name.isEmpty() ? directory_ : directory_ == "/" ? "/" + name : directory_ + '/' + name);
 }
+QString ContainerFiles::listedType(const QString& path) const {
+    const auto separator = path.lastIndexOf('/');
+    if (separator < 0 || !validName(path.mid(separator + 1))) return {};
+    const auto parent = separator == 0 ? QStringLiteral("/") : path.left(separator);
+    for (const auto& value : listings_.value(parent)) {
+        const auto entry = value.toMap();
+        if (entry.value("name") == path.mid(separator + 1)) return entry.value("type").toString();
+    }
+    return {};
+}
+void ContainerFiles::rebuildTree() {
+    treeEntries_.clear();
+    const std::function<void(const QString&, int)> append = [this, &append](const QString& parent, int depth) {
+        for (const auto& value : listings_.value(parent)) {
+            auto entry = value.toMap();
+            const auto path = parent == "/" ? "/" + entry.value("name").toString() : parent + '/' + entry.value("name").toString();
+            entry.insert("path", path);
+            entry.insert("depth", depth);
+            entry.insert("expanded", expanded_.contains(path));
+            treeEntries_.append(entry);
+            if (entry.value("type") == "directory" && expanded_.contains(path)) append(path, depth + 1);
+        }
+    };
+    append("/", 0);
+}
+bool ContainerFiles::activate(const QString& path) {
+    if (busy_) return false;
+    const auto type = listedType(path);
+    const auto separator = path.lastIndexOf('/');
+    const auto parent = separator == 0 ? QStringLiteral("/") : path.left(separator);
+    if (type == "file") {
+        directory_ = parent; entries_ = listings_.value(parent);
+        return request(ReadMode::Preview, path);
+    }
+    if (type != "directory") return false;
+    if (expanded_.contains(path)) {
+        expanded_.remove(path);
+        if (directory_ == path || directory_.startsWith(path + '/')) {
+            directory_ = parent; entries_ = listings_.value(parent);
+        }
+        rebuildTree(); emit changed(); return true;
+    }
+    if (listings_.contains(path)) {
+        directory_ = path; entries_ = listings_.value(path); expanded_.insert(path);
+        rebuildTree(); emit changed(); return true;
+    }
+    return request(ReadMode::Listing, path);
+}
 bool ContainerFiles::up() {
     if (directory_ == "/") return false;
     return request(ReadMode::Listing, directory_.section('/', 0, -2).isEmpty() ? "/" : directory_.section('/', 0, -2));
 }
 bool ContainerFiles::refresh() { return request(ReadMode::Listing, directory_); }
 bool ContainerFiles::download(const QString& name) {
-    if (!validName(name)) return false;
-    bool listedFile = false;
-    for (const auto& value : entries_) if (value.toMap().value("name") == name && value.toMap().value("type") == "file") listedFile = true;
-    return listedFile && request(ReadMode::Download, directory_ == "/" ? "/" + name : directory_ + '/' + name);
+    return validName(name) && downloadPath(directory_ == "/" ? "/" + name : directory_ + '/' + name);
+}
+bool ContainerFiles::downloadPath(const QString& path) {
+    if (busy_ || listedType(path) != "file") return false;
+    const auto separator = path.lastIndexOf('/');
+    const auto parent = separator == 0 ? QStringLiteral("/") : path.left(separator);
+    directory_ = parent; entries_ = listings_.value(parent);
+    return request(ReadMode::Download, path);
 }
 bool ContainerFiles::preview(const QString& name) {
-    if (!validName(name)) return false;
-    bool listedFile = false;
-    for (const auto& value : entries_) if (value.toMap().value("name") == name && value.toMap().value("type") == "file") listedFile = true;
-    return listedFile && request(ReadMode::Preview, directory_ == "/" ? "/" + name : directory_ + '/' + name);
+    return validName(name) && activate(directory_ == "/" ? "/" + name : directory_ + '/' + name);
 }
 void ContainerFiles::closePreview() {
     if (busy_) return;
@@ -183,6 +238,7 @@ void ContainerFiles::reject(const QString& message) { fail(message); }
 void ContainerFiles::fail(const QString& message, bool authenticationRequired) {
     timeout_.stop();
     busy_ = false; output_.clear(); remoteStatus_.clear(); downloadName_.clear(); status_ = message;
+    if (message == "files.targetChanged") { entries_.clear(); treeEntries_.clear(); listings_.clear(); expanded_.clear(); }
     if (!reported_) { reported_ = true; emit handshakeFinished(false, authenticationRequired); }
     socket_.abort(); emit changed();
 }
@@ -220,19 +276,26 @@ void ContainerFiles::finish() {
         output_.clear();
     } else {
         const auto parts = output_.split('\0');
-        if (!output_.isEmpty() && (parts.size() < 3 || !parts.last().isEmpty() || (parts.size() - 1) % 2 != 0)) { fail("files.execFailed"); return; }
+        if (!output_.isEmpty() && (parts.size() < 5 || !parts.last().isEmpty() || (parts.size() - 1) % 4 != 0)) { fail("files.execFailed"); return; }
         QVariantList entries;
-        for (int i = 0; i + 1 < parts.size() - 1; i += 2) {
+        for (int i = 0; i + 3 < parts.size() - 1; i += 4) {
             const auto name = QString::fromUtf8(parts[i + 1]);
             if (!validName(name) || !QByteArrayList{"d", "f", "l", "o"}.contains(parts[i]) || entries.size() >= 1000) { fail("files.execFailed"); return; }
-            entries.append(QVariantMap{{"name", name}, {"type", parts[i] == "d" ? "directory" : parts[i] == "f" ? "file" : parts[i] == "l" ? "link" : "other"}});
+            QVariantMap entry{{"name", name}, {"type", parts[i] == "d" ? "directory" : parts[i] == "f" ? "file" : parts[i] == "l" ? "link" : "other"}};
+            bool sizeValid = false, modifiedValid = false;
+            const auto size = parts[i + 2].toLongLong(&sizeValid);
+            const auto modified = parts[i + 3].toLongLong(&modifiedValid);
+            if (sizeValid && size >= 0) entry.insert("size", size);
+            if (modifiedValid) entry.insert("modified", modified);
+            entries.append(entry);
         }
         std::sort(entries.begin(), entries.end(), [](const QVariant& a, const QVariant& b) {
             const auto left = a.toMap(), right = b.toMap();
             if ((left.value("type") == "directory") != (right.value("type") == "directory")) return left.value("type") == "directory";
             return left.value("name").toString().compare(right.value("name").toString(), Qt::CaseInsensitive) < 0;
         });
-        entries_ = std::move(entries); directory_ = pendingPath_; output_.clear(); status_.clear();
+        entries_ = std::move(entries); directory_ = pendingPath_; listings_.insert(directory_, entries_);
+        expanded_.insert(directory_); rebuildTree(); output_.clear(); status_.clear();
     }
     busy_ = false; remoteStatus_.clear(); socket_.abort(); emit changed();
     if (mode_ == ReadMode::Download) emit downloadReady();

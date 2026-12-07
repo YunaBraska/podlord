@@ -3,6 +3,8 @@
 #include <QNetworkRequest>
 #include <QTimer>
 #include <QVariantList>
+#include <QHash>
+#include <QSet>
 
 namespace podlord {
 class ResourceClient;
@@ -10,6 +12,7 @@ class ResourceClient;
 class ContainerFiles final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
+    Q_PROPERTY(QVariantList treeEntries READ treeEntries NOTIFY changed)
     Q_PROPERTY(QString directory READ directory NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -21,6 +24,7 @@ public:
     ContainerFiles(ResourceClient& client, QString session, QString podPath, QString container, QObject* parent = nullptr);
     ~ContainerFiles() override;
     QVariantList entries() const { return entries_; }
+    QVariantList treeEntries() const { return treeEntries_; }
     QString directory() const { return directory_; }
     QString status() const { return status_; }
     bool busy() const { return busy_; }
@@ -32,9 +36,11 @@ public:
     QString podUid() const { return podUid_; }
     QString container() const { return container_; }
     Q_INVOKABLE bool browse(const QString& name = {});
+    Q_INVOKABLE bool activate(const QString& path);
     Q_INVOKABLE bool up();
     Q_INVOKABLE bool refresh();
     Q_INVOKABLE bool download(const QString& name);
+    Q_INVOKABLE bool downloadPath(const QString& path);
     Q_INVOKABLE bool preview(const QString& name);
     Q_INVOKABLE void closePreview();
     Q_INVOKABLE bool save(const QUrl& destination);
@@ -48,6 +54,8 @@ signals:
 private:
     enum class ReadMode { Listing, Download, Preview };
     bool request(ReadMode mode, const QString& target);
+    void rebuildTree();
+    QString listedType(const QString& path) const;
     void fail(const QString& message, bool authenticationRequired = false);
     void finish();
     ResourceClient& client_;
@@ -57,6 +65,9 @@ private:
     QString directory_ = "/", pendingPath_, downloadName_, previewName_, previewText_, status_;
     QByteArray output_, remoteStatus_;
     QVariantList entries_;
+    QVariantList treeEntries_;
+    QHash<QString, QVariantList> listings_;
+    QSet<QString> expanded_;
     ReadMode mode_ = ReadMode::Listing;
     bool busy_ = false, negotiated_ = false, stdoutClosed_ = false, statusClosed_ = false, reported_ = false;
 };

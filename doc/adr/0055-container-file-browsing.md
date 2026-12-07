@@ -14,6 +14,8 @@ The Files inspector tab is available on a Pod or workload with a linked running 
 
 Listings are limited to 1 MiB and 1,000 entries. Files are limited to 32 MiB in memory and saved atomically where the platform supports local files. Symlinks are listed but cannot be followed or downloaded. Exec stderr is discarded. File bytes, names and paths are not sent to AI or written to application logs. Closing the tab cancels its pending operation. Missing exec permission, Pod replacement, missing container tools and failed streams produce a short error without retries. The tab has no write, edit or upload action.
 
+The inspector presents an outline of folders opened in this tab. Expanding one folder reads only that folder and keeps its listing in memory until the tab closes. Collapsing and reopening a cached folder does not trigger another request; Refresh reads the selected folder again. A best-effort `stat` in the same exec command adds file size and modification time. If the container has no compatible `stat`, those cells stay empty. The outline never follows symlinks or recursively scans the container.
+
 ## Consequences
 
 Listing requires `/bin/sh` and its `printf` and test commands. Download also requires `cat`. Distroless containers may not support browsing. A running Pod can still change after verification, so the UI never claims the saved copy is a stable cluster snapshot. The selected Pod and container remain visible above the listing.

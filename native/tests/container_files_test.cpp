@@ -21,10 +21,14 @@ bool waitFor(const std::function<bool()>& ready) { return QTest::qWaitFor(ready,
 bool run(const QString& scenario) {
     QTemporaryDir containerRoot;
     REQUIRE(containerRoot.isValid());
-    if (scenario == "local_shell") {
+    if (scenario.startsWith("local_shell")) {
         REQUIRE(QDir().mkpath(containerRoot.filePath("sub")));
         QFile file(containerRoot.filePath("hello+world.txt"));
         REQUIRE(file.open(QIODevice::WriteOnly) && file.write("hello from pod\n") == 15);
+        if (scenario == "local_shell_many") for (int i = 0; i < 998; ++i) {
+            QFile extra(containerRoot.filePath(QString("file-%1").arg(i, 4, 10, QChar('0'))));
+            REQUIRE(extra.open(QIODevice::WriteOnly) && extra.write("x") == 1);
+        }
     }
     QTcpServer api;
     QWebSocketServer streams("Kubernetes files boundary", QWebSocketServer::NonSecureMode);
@@ -88,8 +92,8 @@ bool run(const QString& scenario) {
             return;
         }
         QByteArray output;
-        if (scenario == "local_shell") {
-            if (listing) output = QByteArray("d\0fixture\0", 10);
+        if (scenario.startsWith("local_shell")) {
+            if (listing) output = QByteArray("d\0fixture\0\0\0", 12);
             else {
                 const auto target = commands.last();
                 if (commands.size() != 5 || (target != "/fixture" && !target.startsWith("/fixture/"))) {
@@ -101,10 +105,12 @@ bool run(const QString& scenario) {
                 output = shell.readAllStandardOutput();
             }
         } else if (listing) {
-            output.append("d", 1); output.append('\0'); output.append("sub", 3); output.append('\0');
+            output.append("d", 1); output.append('\0'); output.append("sub", 3); output.append("\0\0\0", 3);
             output.append("f", 1); output.append('\0'); output.append("hello.txt", 9); output.append('\0');
+            if (scenario == "metadata_invalid") { output.append("invalid"); output.append('\0'); output.append("invalid"); output.append('\0'); }
+            else output.append("\0\0", 2);
             if (scenario.startsWith("preview_")) for (const auto& name : {"unicode.txt", "binary.dat", "large.txt", "empty.txt"}) {
-                output.append("f", 1); output.append('\0'); output.append(name); output.append('\0');
+                output.append("f", 1); output.append('\0'); output.append(name); output.append("\0\0\0", 3);
             }
         } else if (scenario.startsWith("preview_")) {
             const auto target = commands.last();
@@ -153,11 +159,25 @@ bool run(const QString& scenario) {
         REQUIRE(files.status().isEmpty() && upgrades == 1);
         return true;
     }
-    if (scenario == "local_shell") {
+    if (scenario.startsWith("local_shell")) {
         REQUIRE(files.entries().size() == 1 && files.entries().first().toMap().value("name") == "fixture");
+        REQUIRE(files.treeEntries().size() == 1 && files.treeEntries().first().toMap().value("path") == "/fixture");
         REQUIRE(files.browse("fixture") && waitFor([&] { return !files.busy(); }));
+        if (scenario == "local_shell_many") {
+            REQUIRE(files.entries().size() == 1000 && files.treeEntries().size() == 1001 && files.status().isEmpty());
+            return true;
+        }
         REQUIRE(files.entries().size() == 2 && files.directory() == "/fixture");
         REQUIRE(files.entries().first().toMap().value("name") == "sub");
+        REQUIRE(files.treeEntries().size() == 3 && files.treeEntries().at(1).toMap().value("depth") == 1
+            && files.treeEntries().at(2).toMap().value("path") == "/fixture/hello+world.txt");
+        REQUIRE(files.activate("/fixture") && files.treeEntries().size() == 1 && files.directory() == "/");
+        REQUIRE(files.activate("/fixture") && files.treeEntries().size() == 3 && files.directory() == "/fixture"
+            && upgrades == 2);
+        REQUIRE(!files.activate("/fixture/../etc") && !files.downloadPath("/fixture/unlisted.txt"));
+        const auto fileEntry = files.entries().last().toMap();
+        REQUIRE(fileEntry.value("name") == "hello+world.txt" && fileEntry.value("size").toLongLong() == 15
+            && fileEntry.value("modified").toLongLong() > 0);
         REQUIRE(files.preview("hello+world.txt") && waitFor([&] { return !files.busy(); }));
         REQUIRE(files.previewText() == "hello from pod\n" && files.status().isEmpty());
         files.closePreview();
@@ -184,6 +204,8 @@ bool run(const QString& scenario) {
     }
     REQUIRE(upgrades == 1 && files.status().isEmpty() && files.entries().size() == (scenario.startsWith("preview_") ? 6 : 2));
     REQUIRE(files.entries().first().toMap().value("name") == "sub");
+    if (scenario == "metadata_invalid") REQUIRE(!files.entries().last().toMap().contains("size")
+        && !files.entries().last().toMap().contains("modified"));
     if (scenario.startsWith("preview_")) {
         const auto name = scenario == "preview_unicode" ? "unicode.txt" : scenario == "preview_binary" ? "binary.dat" : scenario == "preview_large" ? "large.txt"
             : scenario == "preview_empty" ? "empty.txt" : "hello.txt";
