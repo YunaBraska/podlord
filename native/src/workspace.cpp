@@ -767,6 +767,8 @@ QString Workspace::yamlDraftStatus() const {
 }
 bool Workspace::discardPending() const { return pendingLeave_.has_value(); }
 QString Workspace::discardPrompt() const {
+    if (pendingLeave_ && files_ && files_->dirty())
+        return uiText().value("files.discardPrompt").toString();
     if (pendingLeave_ && sourceInspection_ && sourceInspection_->editing)
         return "Discard unapplied kubeconfig edits for "+sourceInspection_->metadata.value("name").toString()
             +"?\nStay keeps your draft. Discard continues without importing it.";
@@ -812,9 +814,10 @@ bool Workspace::clearYamlDraft() {
 }
 bool Workspace::allowLeave(Leave action, const QString& target, int historyIndex) {
     if (sourceInspection_ && busy_) return false;
+    if (files_ && files_->writing()) return false;
     if (pendingLeave_) return false;
     cancelPendingDeletion();
-    if (!yamlDirty()) return clearYamlDraft();
+    if (!yamlDirty() && !(files_ && files_->dirty())) return clearYamlDraft();
     pendingLeave_ = PendingLeave{action, target, active_, historyIndex}; emit changed(); return false;
 }
 bool Workspace::leaveYamlEdit() { return allowLeave(Leave::Draft) && clearYamlDraft(); }
@@ -838,6 +841,7 @@ bool Workspace::confirmDiscard(bool discard) {
         if (pending.action == Leave::Window) emit windowCloseCancelled();
         error_ = "The context changed. Your draft is preserved. Try again."; emit changed(); return false;
     }
+    if (files_ && files_->dirty()) files_->discardEdit();
     clearYamlDraft(); emit changed();
     switch (pending.action) {
     case Leave::Resource: return inspectResource(pending.target);
@@ -847,6 +851,7 @@ bool Workspace::confirmDiscard(bool discard) {
     case Leave::ContextTab: return openContext(pending.target, false, true);
     case Leave::Tab: return close(pending.target);
     case Leave::Inspector: return closeInspector();
+    case Leave::InspectorPage: return setInspectorPage(pending.target);
     case Leave::Window: emit windowCloseApproved(); return true;
     case Leave::Detach: return detachSession(pending.target);
     case Leave::Draft: return true;
@@ -920,7 +925,7 @@ bool Workspace::publishInspector(bool revealChanged, bool resourcesChanged) {
     emit inspectorPresentationChanging();
     if (scopeChanged) {
         yamlFresh_ = false;
-        auto* previousFiles = files_; files_ = nullptr; delete previousFiles;
+        if (!files_ || !files_->dirty()) { auto* previousFiles = files_; files_ = nullptr; delete previousFiles; }
     }
     if (yamlDraft_ && (yamlDraft_->session != active_ || yamlDraft_->path != path)) clearYamlDraft();
     if (scopeChanged || document.isEmpty()) revealedValues_.clear();
@@ -1012,7 +1017,7 @@ bool Workspace::publishRelated() {
     }
     const bool podsChanged = pods != filePods_;
     if (podsChanged) filePods_ = std::move(pods);
-    if (files_ && (inspectorPage() != "files" || !std::any_of(filePods_.cbegin(), filePods_.cend(), [&](const QVariant& value) {
+    if (files_ && !files_->dirty() && (inspectorPage() != "files" || !std::any_of(filePods_.cbegin(), filePods_.cend(), [&](const QVariant& value) {
         const auto pod = value.toMap();
         return pod.value("path") == files_->podPath() && pod.value("uid") == files_->podUid();
     }))) {
@@ -1105,6 +1110,8 @@ bool Workspace::setInspectorPage(const QString& page) {
     if (page == "files" && !filesSupported()) return false;
     if (page == "values" && !valuesAvailable()) return false;
     if (currentNavigation().page == page) return true;
+    if (files_ && files_->writing()) return false;
+    if (files_ && files_->dirty()) return allowLeave(Leave::InspectorPage, page);
     if (page != "files") { auto* previousFiles = files_; files_ = nullptr; delete previousFiles; }
     client_.hideLogs(viewId_); navigation_[active_].page = page;
     if (page == "ai") {
@@ -1276,11 +1283,11 @@ QStringList Workspace::fileContainers(const QString& podPath) const {
 }
 bool Workspace::openContainerFiles(const QString& podPath, const QString& container) {
     if (inspectorPage() != "files" || !fileContainers(podPath).contains(container)) return false;
+    if (files_ && (files_->dirty() || files_->writing())) return false;
     if (files_ && files_->podPath() == podPath && files_->container() == container
         && files_->podUid() == client_.resource(active_, podPath)["uid"]) return true;
     auto* previousFiles = files_; files_ = nullptr; delete previousFiles;
     files_ = new ContainerFiles(client_, active_, podPath, container, this);
-    connect(files_, &ContainerFiles::changed, this, &Workspace::changed);
     emit changed();
     return files_->refresh();
 }
@@ -1335,6 +1342,8 @@ bool Workspace::publishLogs() {
     emit logViewChanged(); return true;
 }
 bool Workspace::setLogsVisible(bool visible) {
+    if (files_ && files_->writing()) return false;
+    if (files_ && files_->dirty()) return allowLeave(Leave::InspectorPage, visible ? "logs" : "overview");
     emit logViewChanging();
     if (visible && (!podInspected() || !client_.showLogs(active_, currentNavigation().inspected, viewId_))) { error_ = "Container details are not available yet."; emit changed(); return false; }
     navigation_[active_].page = visible ? "logs" : "overview";

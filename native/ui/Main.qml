@@ -197,7 +197,8 @@ ApplicationWindow {
     ModalDialog {
         id: discardChanges
         objectName: "discardYamlDialog"
-        title: "Unapplied YAML changes"
+        title: workspace.containerFiles && workspace.containerFiles.dirty
+            ? workspace.uiText["files.discardTitle"] : "Unapplied YAML changes"
         width: Math.min(420, window.width - 32)
         anchors.centerIn: parent
         modal: true
@@ -207,7 +208,8 @@ ApplicationWindow {
             FlatButton {
                 id: discardStayButton
                 objectName: "discardStay"
-                text: "Stay"
+                text: workspace.containerFiles && workspace.containerFiles.dirty
+                    ? workspace.uiText["files.stay"] : "Stay"
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
                 Keys.onReturnPressed: discardChanges.reject()
                 Keys.onEnterPressed: discardChanges.reject()
@@ -215,7 +217,8 @@ ApplicationWindow {
             FlatButton {
                 objectName: "discardAccept"
                 destructive: true
-                text: "Discard changes"
+                text: workspace.containerFiles && workspace.containerFiles.dirty
+                    ? workspace.uiText["files.discard"] : "Discard changes"
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
                 Keys.onReturnPressed: discardChanges.accept()
                 Keys.onEnterPressed: discardChanges.accept()

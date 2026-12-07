@@ -543,7 +543,18 @@
     "files.archiveUnavailable": "Downloading this folder requires tar in the container.",
     "files.tooLarge": "File exceeds 32 MB.",
     "files.saveFailed": "Could not save file.",
-    "files.saved": "Saved."
+    "files.saved": "Saved.",
+    "files.edit": "Edit file",
+    "files.discard": "Discard",
+    "files.discardTitle": "Unsaved file changes",
+    "files.discardPrompt": "Discard changes to this container file? Your draft will be lost.",
+    "files.stay": "Stay",
+    "files.saving": "Saving…",
+    "files.editTooLarge": "Edit limited to 64 KiB.",
+    "files.editInvalid": "Remove unsupported control characters before saving.",
+    "files.editUnavailable": "Editing needs text and standard file tools in the container.",
+    "files.editReadOnly": "File is not writable.",
+    "files.editConflict": "File changed in the container. Your draft is preserved."
   },
   "languages": [
     {
@@ -3706,7 +3717,18 @@
         "files.archiveUnavailable": "Zum Herunterladen dieses Ordners muss tar im Container vorhanden sein.",
         "files.tooLarge": "Datei größer als 32 MB.",
         "files.saveFailed": "Datei konnte nicht gespeichert werden.",
-        "files.saved": "Gespeichert."
+        "files.saved": "Gespeichert.",
+        "files.edit": "Datei bearbeiten",
+        "files.discard": "Verwerfen",
+        "files.discardTitle": "Ungespeicherte Dateiänderungen",
+        "files.discardPrompt": "Änderungen an dieser Containerdatei verwerfen? Dein Entwurf geht verloren.",
+        "files.stay": "Bleiben",
+        "files.saving": "Wird gespeichert…",
+        "files.editTooLarge": "Bearbeitung auf 64 KiB begrenzt.",
+        "files.editInvalid": "Nicht unterstützte Steuerzeichen vor dem Speichern entfernen.",
+        "files.editUnavailable": "Bearbeitung benötigt Text und Standardwerkzeuge im Container.",
+        "files.editReadOnly": "Datei ist nicht beschreibbar.",
+        "files.editConflict": "Datei im Container geändert. Dein Entwurf bleibt erhalten."
       }
     },
     {

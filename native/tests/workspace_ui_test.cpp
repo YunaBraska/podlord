@@ -7734,6 +7734,28 @@ bool execute(const QString& requestedScenario) {
                     && workspace.containerFiles()->previewText() == "file from container\n"
                     && item(window, "filesPreviewText"); })
                 || !saveShellFrame(window, scenario + "-preview", item(window, "workspaceInspector"))
+                || !click(window, item(window, "filesEdit"))) return failed("preview");
+            auto* editor = item(window, "filesEditor");
+            if (!editor || !waitFor([&] { return editor->isVisible() && workspace.containerFiles()->editing(); })
+                || editor->property("readOnly").toBool()) return failed("editor focus");
+            if (!editor->setProperty("text", "modified\n")
+                || !waitFor([&] { return workspace.containerFiles()->dirty(); })
+                || workspace.setInspectorPage("events")
+                || !workspace.discardPending() || !workspace.confirmDiscard(false)
+                || !saveShellFrame(window, scenario + "-edit", item(window, "workspaceInspector"))) return failed("edit");
+            window->setWidth(640);
+            if (!waitFor([&] { return item(window, "filesSaveEdit")->isVisible(); })
+                || !saveShellFrame(window, scenario + "-edit-narrow", item(window, "workspaceInspector"))) return failed("narrow edit");
+            window->setWidth(originalWidth);
+            if (!waitFor([&] { return item(window, "filesSaveEdit")->isVisible(); })
+                || !click(window, item(window, "filesSaveEdit"))
+                || !waitFor([&] { return !workspace.containerFiles()->busy()
+                    && workspace.containerFiles()->status() == "files.saveFailed"
+                    && workspace.containerFiles()->dirty(); })
+                || !saveShellFrame(window, scenario + "-save-failed", item(window, "workspaceInspector"))
+                || !click(window, item(window, "filesDiscardEdit"))
+                || !waitFor([&] { return !workspace.containerFiles()->dirty() && !workspace.containerFiles()->editing()
+                    && workspace.containerFiles()->previewText() == "file from container\n"; })
                 || !click(window, item(window, "filesPreviewDownload"))) return failed("preview");
             if (!dialog || !waitFor([&] { return dialog->property("visible").toBool(); })
                 || workspace.containerFiles()->downloadName() != "readme.txt"
@@ -7755,8 +7777,13 @@ bool execute(const QString& requestedScenario) {
             }
             QFile saved(destination.toLocalFile());
             if (!saved.open(QIODevice::ReadOnly) || saved.readAll() != "file from container\n"
-                || workspace.containerFiles()->status() != "files.saved" || server.fileUpgrades != 9)
+                || workspace.containerFiles()->status() != "files.saved" || server.fileUpgrades != 10)
                 return failed("saved file");
+            if (!workspace.containerFiles()->beginEdit() || !workspace.containerFiles()->setDraftText("another edit\n")
+                || workspace.setInspectorPage("events") || !workspace.discardPending()
+                || !workspace.confirmDiscard(true)
+                || !waitFor([&] { return workspace.inspectorPage() == "events" && !workspace.containerFiles(); }))
+                return failed("discard and leave");
             return true;
         }
         if (scenario == "inspector_related_events" || scenario == "inspector_related_wrong_uid") {

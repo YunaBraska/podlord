@@ -42,6 +42,7 @@ ColumnLayout {
                 textRole: "name"
                 valueRole: "path"
                 Accessible.name: "Pod"
+                enabled: !root.files || (!root.files.dirty && !root.files.busy)
                 onActivated: if (container.currentText !== "") workspace.openContainerFiles(currentValue, container.currentText)
             }
         }
@@ -57,6 +58,7 @@ ColumnLayout {
                 Layout.minimumWidth: 0
                 model: workspace.fileContainers(pod.currentValue || "")
                 Accessible.name: workspace.uiText["logs.container"]
+                enabled: !root.files || (!root.files.dirty && !root.files.busy)
                 onActivated: workspace.openContainerFiles(pod.currentValue, currentText)
             }
         }
@@ -70,7 +72,7 @@ ColumnLayout {
             objectName: "filesUp"
             glyph: "Previous"
             text: root.files && root.files.previewName !== "" ? workspace.uiText["files.back"] : workspace.uiText["files.up"]
-            enabled: root.files && !root.files.busy && (root.files.previewName !== "" || root.files.directory !== "/")
+            enabled: root.files && !root.files.busy && !root.files.dirty && (root.files.previewName !== "" || root.files.directory !== "/")
             onClicked: if (root.files.previewName !== "") root.files.closePreview(); else root.files.up()
         }
         SelectableText {
@@ -81,6 +83,42 @@ ColumnLayout {
             wrapMode: TextEdit.NoWrap
             clip: true
             color: workspace.appearanceColors.accent
+        }
+        IconButton {
+            objectName: "filesEdit"
+            glyph: "Pencil"
+            showText: root.width >= 520
+            text: workspace.uiText["files.edit"]
+            visible: root.files && root.files.previewName !== "" && root.files.previewEditable && !root.files.editing
+            enabled: root.files && !root.files.busy
+            onClicked: root.files.beginEdit()
+        }
+        IconButton {
+            objectName: "filesSaveEdit"
+            glyph: "Save"
+            showText: root.width >= 520
+            text: workspace.uiText["action.save"]
+            visible: root.files && root.files.previewName !== "" && root.files.editing
+            enabled: root.files && root.files.dirty && !root.files.busy
+            onClicked: root.files.saveEdit()
+        }
+        IconButton {
+            objectName: "filesDiscardEdit"
+            glyph: "Close"
+            showText: root.width >= 520
+            text: workspace.uiText["files.discard"]
+            visible: root.files && root.files.previewName !== "" && root.files.editing
+            enabled: root.files && !root.files.busy
+            onClicked: root.files.discardEdit()
+        }
+        IconButton {
+            objectName: "filesPreviewDownload"
+            glyph: "Download"
+            showText: root.width >= 520
+            text: workspace.uiText["files.download"]
+            visible: root.files && root.files.previewName !== "" && !root.files.editing
+            enabled: root.files && !root.files.busy
+            onClicked: root.files.download(root.files.previewName)
         }
         BusyIndicator {
             Layout.preferredWidth: 20
@@ -109,7 +147,10 @@ ColumnLayout {
             : workspace.uiText["files.empty"]
         color: root.files && (root.files.status === "files.execFailed" || root.files.status === "files.archiveUnavailable"
             || root.files.status === "files.targetChanged"
-            || root.files.status === "files.tooLarge" || root.files.status === "files.saveFailed")
+            || root.files.status === "files.tooLarge" || root.files.status === "files.saveFailed"
+            || root.files.status === "files.editConflict" || root.files.status === "files.editUnavailable"
+            || root.files.status === "files.editTooLarge" || root.files.status === "files.editReadOnly"
+            || root.files.status === "files.editInvalid")
             ? workspace.appearanceColors.danger
             : root.files && root.files.status === "files.saved" ? workspace.appearanceColors.success
             : workspace.appearanceColors.muted
@@ -309,26 +350,6 @@ ColumnLayout {
         Layout.minimumHeight: 180
         visible: root.files && root.files.previewName !== ""
         spacing: 8
-        RowLayout {
-            Layout.fillWidth: true
-            SelectableText {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                text: root.files ? root.files.previewName : ""
-                font.bold: true
-                color: workspace.appearanceColors.accent
-                wrapMode: TextEdit.NoWrap
-                clip: true
-            }
-            IconButton {
-                objectName: "filesPreviewDownload"
-                glyph: "Download"
-                showText: root.width >= 520
-                text: workspace.uiText["files.download"]
-                enabled: root.files && !root.files.busy
-                onClicked: root.files.download(root.files.previewName)
-            }
-        }
         ScrollView {
             id: previewScroll
             Layout.fillWidth: true
@@ -336,11 +357,23 @@ ColumnLayout {
             clip: true
             contentWidth: availableWidth
             SelectableText {
-                objectName: "filesPreviewText"
+                objectName: root.files && root.files.editing ? "filesEditor" : "filesPreviewText"
                 width: previewScroll.availableWidth
-                text: root.files ? root.files.previewText : ""
+                height: Math.max(previewScroll.availableHeight, contentHeight)
+                readOnly: !root.files || !root.files.editing
+                text: root.files ? root.files.editing ? root.files.draftText : root.files.previewText : ""
                 wrapMode: TextEdit.WrapAnywhere
                 color: workspace.appearanceColors.text
+                font.family: "monospace"
+                Accessible.name: root.files ? root.files.previewName : ""
+                inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                onTextChanged: if (root.files && root.files.editing) root.files.setDraftText(text)
+                Keys.onPressed: function(event) {
+                    if (root.files && root.files.editing && event.matches(StandardKey.Save)) {
+                        if (root.files) root.files.saveEdit()
+                        event.accepted = true
+                    }
+                }
             }
         }
     }
