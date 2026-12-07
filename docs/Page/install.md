@@ -16,6 +16,7 @@ planned_channels: [apple-store, chocolatey, fdroid, flathub, google-play, micros
   <h3>macOS</h3>
   <pre><code>brew install --cask yunabraska/tap/podlord</code></pre>
   <h3>Linux</h3>
+  <p>PodLord uses your system's OpenGL libraries. On Ubuntu or Debian, install <code>libopengl0</code> if your desktop does not already provide it.</p>
   <pre><code>brew install --formula yunabraska/tap/podlord</code></pre>
 </section>
 
