@@ -106,8 +106,8 @@ description: Find a failing Kubernetes pod, inspect its events and read its cont
   <h2>Get PodLord your way.</h2>
   <p class="section-intro">Install the native desktop app on macOS, Linux or Windows. Choose the package that matches your system and processor.</p>
   <div class="install-options">
-    <article class="install-option"><h3>Homebrew</h3><p>Install the macOS cask with the YunaBraska tap.</p><a href="install.html#homebrew">Install with Homebrew</a></article>
-    <article class="install-option"><h3>GitHub downloads</h3><p>Find stable native packages for macOS, Linux and Windows.</p><a href="https://github.com/YunaBraska/podlord/releases">Browse stable releases</a></article>
-    <article class="install-option"><h3>Mac App Store</h3><p>Not available on the Mac App Store yet.</p></article>
+    <article class="install-option"><h3>{% include distribution-icon.html channel="homebrew" %} Homebrew</h3><p>Install on macOS or Linux with the YunaBraska tap.</p><a href="install.html#homebrew">Install with Homebrew</a></article>
+    <article class="install-option"><h3>{% include distribution-icon.html channel="github" %} GitHub downloads</h3><p>Find stable native packages for macOS, Linux and Windows.</p><a href="https://github.com/YunaBraska/podlord/releases">Browse stable releases</a></article>
   </div>
+  <p><a href="install.html#planned-distribution">Planned distribution</a></p>
 </section>
