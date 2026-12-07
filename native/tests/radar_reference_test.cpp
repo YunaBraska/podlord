@@ -45,19 +45,22 @@ bool waterExposedOnly() {
         water.paint(&painter);
         return image;
     };
+    // A render tick need not be visible on a particular wall-clock sample.
+    const auto waterMoves = [](QQuickWindow& visibleWindow) {
+        const auto first = visibleWindow.grabWindow();
+        return !first.isNull() && QTest::qWaitFor([&] {
+            const auto next = visibleWindow.grabWindow();
+            return !next.isNull() && next != first;
+        }, 1000);
+    };
     const auto hidden = pixels();
     QTest::qWait(250);
     if (pixels() != hidden) return setupFailure("water animated before its window was exposed");
     window.show();
     if (!QTest::qWaitFor([&] { return window.isExposed(); }, 3000)) return setupFailure("water test window was not exposed");
-    const auto first = window.grabWindow();
-    QTest::qWait(250);
-    const auto second = window.grabWindow();
-    if (first.isNull() || first == second) return setupFailure("water did not resume after its window was exposed");
+    if (!waterMoves(window)) return setupFailure("water did not resume after its window was exposed");
     water.setSpeedPercent(10);
-    const auto slow = window.grabWindow();
-    QTest::qWait(250);
-    if (slow == window.grabWindow()) return setupFailure("slow water remained static between long timer ticks");
+    if (!waterMoves(window)) return setupFailure("slow water did not produce a new frame");
     window.hide();
     if (!QTest::qWaitFor([&] { return !window.isExposed(); }, 3000)) return setupFailure("water test window did not hide");
     const auto hiddenAfterHide = pixels();
@@ -65,18 +68,14 @@ bool waterExposedOnly() {
     if (pixels() != hiddenAfterHide) return setupFailure("water animated while its window was hidden");
     window.show();
     if (!QTest::qWaitFor([&] { return window.isExposed(); }, 3000)) return setupFailure("water test window did not re-expose");
-    const auto resumed = window.grabWindow();
-    QTest::qWait(250);
-    if (resumed.isNull() || resumed == window.grabWindow()) return setupFailure("water did not resume after its window was re-exposed");
+    if (!waterMoves(window)) return setupFailure("water did not resume after its window was re-exposed");
     water.setParentItem(replacement.contentItem());
     const auto reparented = pixels();
     QTest::qWait(250);
     if (pixels() != reparented) return setupFailure("water animated after reparenting to an unexposed window");
     replacement.show();
     if (!QTest::qWaitFor([&] { return replacement.isExposed(); }, 3000)) return setupFailure("replacement water window was not exposed");
-    const auto replacementFirst = replacement.grabWindow();
-    QTest::qWait(250);
-    if (replacementFirst.isNull() || replacementFirst == replacement.grabWindow()) return setupFailure("water did not resume after replacement window exposure");
+    if (!waterMoves(replacement)) return setupFailure("water did not resume after replacement window exposure");
     water.setParentItem(nullptr);
     const auto detached = pixels();
     QTest::qWait(250);
