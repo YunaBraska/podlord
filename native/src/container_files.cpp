@@ -60,7 +60,8 @@ ContainerFiles::ContainerFiles(ResourceClient& client, QString session, QString 
         const auto channel = static_cast<quint8>(frame[0]);
         const auto bytes = frame.sliced(1);
         if (channel == 1) {
-            if (output_.size() + bytes.size() > (mode_ == ReadMode::Download ? downloadLimit : mode_ == ReadMode::Preview ? previewLimit + 1 : listingLimit)) {
+            if (output_.size() + bytes.size() > (mode_ == ReadMode::Download || mode_ == ReadMode::Archive
+                    ? downloadLimit : mode_ == ReadMode::Preview ? previewLimit + 1 : listingLimit)) {
                 fail(mode_ == ReadMode::Preview ? "files.previewTooLarge" : "files.tooLarge"); return;
             }
             output_ += bytes;
@@ -90,7 +91,7 @@ QUrl ContainerFiles::suggestedSaveUrl() const {
 bool ContainerFiles::request(ReadMode mode, const QString& target) {
     if (busy_ || target.isEmpty() || !target.startsWith('/')) return false;
     pendingPath_ = target; mode_ = mode; busy_ = true; negotiated_ = false; stdoutClosed_ = false; statusClosed_ = false; reported_ = false;
-    output_.clear(); remoteStatus_.clear(); downloadName_.clear(); status_ = mode == ReadMode::Download ? "files.download" : "files.loading";
+    output_.clear(); remoteStatus_.clear(); downloadName_.clear(); status_ = mode == ReadMode::Download || mode == ReadMode::Archive ? "files.download" : "files.loading";
     if (mode == ReadMode::Listing) { previewName_.clear(); previewText_.clear(); }
     if (mode == ReadMode::Preview) { previewName_ = target.section('/', -1); previewText_.clear(); }
     emit changed();
@@ -99,7 +100,7 @@ bool ContainerFiles::request(ReadMode mode, const QString& target) {
 }
 bool ContainerFiles::open(QNetworkRequest request) {
     if (!busy_ || socket_.state() != QAbstractSocket::UnconnectedState) return false;
-    timeout_.start(mode_ == ReadMode::Download ? 120000 : 20000);
+    timeout_.start(mode_ == ReadMode::Download || mode_ == ReadMode::Archive ? 120000 : 20000);
     auto url = request.url(); url.setScheme(url.scheme() == "https" ? "wss" : "ws");
     QUrlQuery query;
     const auto add = [&query](const QString& key, const QString& value) {
@@ -109,7 +110,12 @@ bool ContainerFiles::open(QNetworkRequest request) {
     add("stdin", "false"); add("stdout", "true");
     add("stderr", "true"); add("tty", "false");
     add("command", "/bin/sh"); add("command", "-c");
-    add("command", mode_ == ReadMode::Download
+    add("command", mode_ == ReadMode::Archive
+        ? "[ -d \"$1\" ] && [ ! -L \"$1\" ] || exit 1; "
+          "command -v tar >/dev/null 2>&1 || { printf '\\001'; exit 0; }; "
+          "parent=${1%/*}; [ -n \"$parent\" ] || parent=/; cd \"$parent\" || exit 1; "
+          "exec tar -cf - \"./${1##*/}\""
+        : mode_ == ReadMode::Download
         ? "[ -f \"$1\" ] && [ ! -L \"$1\" ] && exec cat \"$1\""
         : mode_ == ReadMode::Preview
         ? "[ -f \"$1\" ] && [ ! -L \"$1\" ] && exec dd if=\"$1\" bs=65537 count=1 2>/dev/null"
@@ -200,6 +206,10 @@ bool ContainerFiles::downloadPath(const QString& path) {
     directory_ = parent; entries_ = listings_.value(parent);
     return request(ReadMode::Download, path);
 }
+bool ContainerFiles::downloadFolder(const QString& path) {
+    if (busy_ || listedType(path) != "directory") return false;
+    return request(ReadMode::Archive, path);
+}
 bool ContainerFiles::preview(const QString& name) {
     return validName(name) && activate(directory_ == "/" ? "/" + name : directory_ + '/' + name);
 }
@@ -251,8 +261,9 @@ void ContainerFiles::finish() {
         const auto status = QJsonDocument::fromJson(remoteStatus_, &parse).object();
         if (parse.error != QJsonParseError::NoError || status["status"] != "Success") { fail("files.execFailed"); return; }
     }
-    if (mode_ == ReadMode::Download) {
-        downloadName_ = pendingPath_.section('/', -1);
+    if (mode_ == ReadMode::Download || mode_ == ReadMode::Archive) {
+        if (mode_ == ReadMode::Archive && output_ == QByteArray(1, '\1')) { fail("files.archiveUnavailable"); return; }
+        downloadName_ = pendingPath_.section('/', -1) + (mode_ == ReadMode::Archive ? ".tar" : "");
         status_.clear();
     } else if (mode_ == ReadMode::Preview) {
         if (output_.size() > previewLimit) status_ = "files.previewTooLarge";
@@ -298,6 +309,6 @@ void ContainerFiles::finish() {
         expanded_.insert(directory_); rebuildTree(); output_.clear(); status_.clear();
     }
     busy_ = false; remoteStatus_.clear(); socket_.abort(); emit changed();
-    if (mode_ == ReadMode::Download) emit downloadReady();
+    if (mode_ == ReadMode::Download || mode_ == ReadMode::Archive) emit downloadReady();
 }
 } // namespace podlord

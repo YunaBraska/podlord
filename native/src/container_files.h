@@ -41,6 +41,7 @@ public:
     Q_INVOKABLE bool refresh();
     Q_INVOKABLE bool download(const QString& name);
     Q_INVOKABLE bool downloadPath(const QString& path);
+    Q_INVOKABLE bool downloadFolder(const QString& path);
     Q_INVOKABLE bool preview(const QString& name);
     Q_INVOKABLE void closePreview();
     Q_INVOKABLE bool save(const QUrl& destination);
@@ -52,7 +53,7 @@ signals:
     void downloadReady();
     void handshakeFinished(bool accepted, bool authenticationRequired);
 private:
-    enum class ReadMode { Listing, Download, Preview };
+    enum class ReadMode { Listing, Download, Archive, Preview };
     bool request(ReadMode mode, const QString& target);
     void rebuildTree();
     QString listedType(const QString& path) const;

@@ -137,7 +137,8 @@ public:
                 output.append(type, 1); output.append('\0'); output.append(name); output.append('\0');
                 output.append(size); output.append('\0'); output.append(modified); output.append('\0');
             };
-            if (target == "/") { entry("d", "docs", "4096", "1796600000"); entry("d", "empty"); entry("f", "root.log", "41", "1796600000"); entry("l", "alias"); }
+            if (target == "/docs" && commands.value(2).contains("tar -cf")) output = QByteArray(10240, '\0');
+            else if (target == "/") { entry("d", "docs", "4096", "1796600000"); entry("d", "empty"); entry("f", "root.log", "41", "1796600000"); entry("l", "alias"); }
             else if (target == "/docs") entry("f", "readme.txt", "20", "1796600000");
             else if (target == "/empty") {}
             else if (target == "/docs/readme.txt") output = "file from container\n";
@@ -7716,6 +7717,17 @@ bool execute(const QString& requestedScenario) {
             QFile directSaved(directDestination.toLocalFile());
             if (!directSaved.open(QIODevice::ReadOnly) || directSaved.readAll() != "file from container\n"
                 || !dialog->setProperty("visible", false)
+                || !click(window, item(window, "filesDownload_0"))
+                || !waitFor([&] { return dialog->property("visible").toBool(); })
+                || workspace.containerFiles()->downloadName() != "docs.tar"
+                || !dialog->property("selectedFile").toUrl().toLocalFile().endsWith("/docs.tar")) return failed("folder download");
+            const auto folderDestination = QUrl::fromLocalFile(temporary.filePath("folder.tar"));
+            if (!dialog->setProperty("selectedFile", folderDestination)
+                || !QMetaObject::invokeMethod(dialog, "accepted", Qt::DirectConnection)
+                || !waitFor([&] { return QFileInfo::exists(folderDestination.toLocalFile()); })) return failed("folder save");
+            QFile folderSaved(folderDestination.toLocalFile());
+            if (!folderSaved.open(QIODevice::ReadOnly) || folderSaved.readAll().size() != 10240
+                || !dialog->setProperty("visible", false)
                 || !click(window, item(window, "filesEntry_1"))) return failed("direct save");
             if (!waitFor([&] { return !workspace.containerFiles()->busy()
                     && workspace.containerFiles()->previewName() == "readme.txt"
@@ -7743,7 +7755,7 @@ bool execute(const QString& requestedScenario) {
             }
             QFile saved(destination.toLocalFile());
             if (!saved.open(QIODevice::ReadOnly) || saved.readAll() != "file from container\n"
-                || workspace.containerFiles()->status() != "files.saved" || server.fileUpgrades != 8)
+                || workspace.containerFiles()->status() != "files.saved" || server.fileUpgrades != 9)
                 return failed("saved file");
             return true;
         }

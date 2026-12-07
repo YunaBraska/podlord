@@ -107,7 +107,8 @@ ColumnLayout {
             : root.files && root.files.status === "files.download" ? workspace.uiText["files.download"] + "…"
             : root.files && root.files.status !== "" ? (workspace.uiText[root.files.status] || "")
             : workspace.uiText["files.empty"]
-        color: root.files && (root.files.status === "files.execFailed" || root.files.status === "files.targetChanged"
+        color: root.files && (root.files.status === "files.execFailed" || root.files.status === "files.archiveUnavailable"
+            || root.files.status === "files.targetChanged"
             || root.files.status === "files.tooLarge" || root.files.status === "files.saveFailed")
             ? workspace.appearanceColors.danger
             : root.files && root.files.status === "files.saved" ? workspace.appearanceColors.success
@@ -291,13 +292,14 @@ ColumnLayout {
                 IconButton {
                     objectName: "filesDownload_" + entry.index
                     Layout.preferredWidth: 32
-                    visible: entry.modelData.type === "file"
+                    visible: entry.actionable
                     glyph: "Download"
                     text: workspace.uiText["files.download"] + " " + entry.modelData.name
                     enabled: root.files && !root.files.busy
-                    onClicked: root.files.downloadPath(entry.modelData.path)
+                    onClicked: if (entry.modelData.type === "directory") root.files.downloadFolder(entry.modelData.path)
+                        else root.files.downloadPath(entry.modelData.path)
                 }
-                Item { Layout.preferredWidth: 32; visible: entry.modelData.type !== "file" }
+                Item { Layout.preferredWidth: 32; visible: !entry.actionable }
             }
         }
     }

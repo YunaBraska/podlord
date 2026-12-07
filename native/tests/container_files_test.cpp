@@ -2,10 +2,12 @@
 #include "resource_client.h"
 #include <QCoreApplication>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -22,11 +24,18 @@ bool run(const QString& scenario) {
     QTemporaryDir containerRoot;
     REQUIRE(containerRoot.isValid());
     if (scenario.startsWith("local_shell")) {
-        REQUIRE(QDir().mkpath(containerRoot.filePath("sub")));
-        QFile file(containerRoot.filePath("hello+world.txt"));
+        REQUIRE(QDir().mkpath(containerRoot.filePath("fixture/sub")));
+        QFile file(containerRoot.filePath("fixture/hello+world.txt"));
         REQUIRE(file.open(QIODevice::WriteOnly) && file.write("hello from pod\n") == 15);
+        if (scenario.startsWith("local_shell_archive")) {
+            QFile nested(containerRoot.filePath("fixture/sub/deep.txt"));
+            REQUIRE(nested.open(QIODevice::WriteOnly) && nested.write("nested file\n") == 12);
+            QFile outside(containerRoot.filePath("outside-secret.txt"));
+            REQUIRE(outside.open(QIODevice::WriteOnly) && outside.write("outside\n") == 8);
+            REQUIRE(QFile::link(outside.fileName(), containerRoot.filePath("fixture/sub/external")));
+        }
         if (scenario == "local_shell_many") for (int i = 0; i < 998; ++i) {
-            QFile extra(containerRoot.filePath(QString("file-%1").arg(i, 4, 10, QChar('0'))));
+            QFile extra(containerRoot.filePath(QString("fixture/file-%1").arg(i, 4, 10, QChar('0'))));
             REQUIRE(extra.open(QIODevice::WriteOnly) && extra.write("x") == 1);
         }
     }
@@ -100,7 +109,12 @@ bool run(const QString& scenario) {
                     peer->close(); return;
                 }
                 QProcess shell;
-                shell.start("/bin/sh", {"-c", commands.at(2), "sh", containerRoot.path() + target.mid(8)});
+                if (scenario == "local_shell_archive_missing_tar" && commands.at(2).contains("tar -cf")) {
+                    auto environment = QProcessEnvironment::systemEnvironment();
+                    environment.insert("PATH", "/nonexistent");
+                    shell.setProcessEnvironment(environment);
+                }
+                shell.start("/bin/sh", {"-c", commands.at(2), "sh", containerRoot.path() + target});
                 if (!shell.waitForFinished(3000) || shell.exitCode() != 0) { peer->close(); return; }
                 output = shell.readAllStandardOutput();
             }
@@ -163,8 +177,33 @@ bool run(const QString& scenario) {
         REQUIRE(files.entries().size() == 1 && files.entries().first().toMap().value("name") == "fixture");
         REQUIRE(files.treeEntries().size() == 1 && files.treeEntries().first().toMap().value("path") == "/fixture");
         REQUIRE(files.browse("fixture") && waitFor([&] { return !files.busy(); }));
+        if (scenario.startsWith("local_shell_archive")) {
+            REQUIRE(files.entries().size() == 2);
+            REQUIRE(!files.downloadFolder("/fixture/hello+world.txt") && !files.downloadFolder("/fixture/unlisted"));
+            REQUIRE(files.downloadFolder("/fixture") && waitFor([&] { return !files.busy(); }));
+            if (scenario == "local_shell_archive_missing_tar") {
+                REQUIRE(files.status() == "files.archiveUnavailable" && files.downloadName().isEmpty());
+                return true;
+            }
+            REQUIRE(files.status().isEmpty() && files.downloadName() == "fixture.tar" && upgrades == 3);
+            QTemporaryDir destination; REQUIRE(destination.isValid());
+            const auto archivePath = destination.filePath("fixture.tar");
+            REQUIRE(files.save(QUrl::fromLocalFile(archivePath)));
+            QProcess extraction;
+            extraction.start("tar", {"-xf", archivePath, "-C", destination.path()});
+            REQUIRE(extraction.waitForFinished(3000) && extraction.exitCode() == 0);
+            QFile nested(destination.filePath("fixture/sub/deep.txt"));
+            QFile copied(destination.filePath("fixture/hello+world.txt"));
+            REQUIRE(nested.open(QIODevice::ReadOnly) && nested.readAll() == "nested file\n"
+                && copied.open(QIODevice::ReadOnly) && copied.readAll() == "hello from pod\n"
+                && QFileInfo(destination.filePath("fixture/sub/external")).isSymLink()
+                && !QFileInfo::exists(destination.filePath("fixture/outside-secret.txt")));
+            return true;
+        }
         if (scenario == "local_shell_many") {
             REQUIRE(files.entries().size() == 1000 && files.treeEntries().size() == 1001 && files.status().isEmpty());
+            REQUIRE(files.downloadFolder("/fixture") && waitFor([&] { return !files.busy(); }));
+            REQUIRE(files.downloadName() == "fixture.tar" && files.status().isEmpty() && upgrades == 3);
             return true;
         }
         REQUIRE(files.entries().size() == 2 && files.directory() == "/fixture");

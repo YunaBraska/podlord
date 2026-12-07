@@ -540,6 +540,7 @@
     "files.previewTooLarge": "Preview limited to 64 KiB. Download the file.",
     "files.targetChanged": "Pod changed. Refresh.",
     "files.execFailed": "Could not read files. Check container and exec access.",
+    "files.archiveUnavailable": "Downloading this folder requires tar in the container.",
     "files.tooLarge": "File exceeds 32 MB.",
     "files.saveFailed": "Could not save file.",
     "files.saved": "Saved."
@@ -588,6 +589,7 @@
         "files.previewTooLarge": "Preview limited to 64 KiB. Download the file.",
         "files.targetChanged": "Pod changed. Refresh.",
         "files.execFailed": "Could not read files. Check container and exec access.",
+        "files.archiveUnavailable": "Downloading this folder requires tar in the container.",
         "files.tooLarge": "File exceeds 32 MB.",
         "files.saveFailed": "Could not save file.",
         "files.saved": "Saved."
@@ -889,6 +891,7 @@
         "files.previewTooLarge": "预览限制为 64 KiB。请下载文件。",
         "files.targetChanged": "Pod 已更改。请刷新。",
         "files.execFailed": "无法读取文件。请检查容器和 exec 权限。",
+        "files.archiveUnavailable": "下载此文件夹需要容器内有 tar。",
         "files.tooLarge": "文件超过 32 MB。",
         "files.saveFailed": "无法保存文件。",
         "files.saved": "已保存。"
@@ -1190,6 +1193,7 @@
         "files.previewTooLarge": "पूर्वावलोकन 64 KiB तक सीमित है। फ़ाइल डाउनलोड करें।",
         "files.targetChanged": "Pod बदल गया। रीफ़्रेश करें।",
         "files.execFailed": "फ़ाइलें पढ़ी नहीं जा सकीं। कंटेनर और exec अनुमति जाँचें।",
+        "files.archiveUnavailable": "इस फ़ोल्डर को डाउनलोड करने के लिए कंटेनर में tar आवश्यक है।",
         "files.tooLarge": "फ़ाइल 32 MB से बड़ी है।",
         "files.saveFailed": "फ़ाइल सहेजी नहीं जा सकी।",
         "files.saved": "सहेजा गया।"
@@ -1488,6 +1492,7 @@
         "files.previewTooLarge": "La vista previa se limita a 64 KiB. Descarga el archivo.",
         "files.targetChanged": "El Pod cambió. Actualiza.",
         "files.execFailed": "No se pudieron leer los archivos. Comprueba el contenedor y el acceso exec.",
+        "files.archiveUnavailable": "Para descargar esta carpeta se necesita tar en el contenedor.",
         "files.tooLarge": "El archivo supera 32 MB.",
         "files.saveFailed": "No se pudo guardar el archivo.",
         "files.saved": "Guardado."
@@ -1789,6 +1794,7 @@
         "files.previewTooLarge": "المعاينة محدودة بـ 64 KiB. نزّل الملف.",
         "files.targetChanged": "تغيّر Pod. حدّث العرض.",
         "files.execFailed": "تعذرت قراءة الملفات. تحقق من الحاوية وإذن exec.",
+        "files.archiveUnavailable": "يتطلب تنزيل هذا المجلد وجود tar داخل الحاوية.",
         "files.tooLarge": "الملف أكبر من 32 ميغابايت.",
         "files.saveFailed": "تعذر حفظ الملف.",
         "files.saved": "تم الحفظ."
@@ -2087,6 +2093,7 @@
         "files.previewTooLarge": "পূর্বরূপ 64 KiB-তে সীমিত। ফাইলটি ডাউনলোড করুন।",
         "files.targetChanged": "Pod বদলেছে। রিফ্রেশ করুন।",
         "files.execFailed": "ফাইল পড়া যায়নি। কনটেইনার ও exec অনুমতি দেখুন।",
+        "files.archiveUnavailable": "এই ফোল্ডার ডাউনলোড করতে কনটেইনারে tar থাকতে হবে।",
         "files.tooLarge": "ফাইল ৩২ MB-এর বেশি।",
         "files.saveFailed": "ফাইল সংরক্ষণ করা যায়নি।",
         "files.saved": "সংরক্ষিত।"
@@ -2382,6 +2389,7 @@
         "files.previewTooLarge": "A prévia é limitada a 64 KiB. Baixe o arquivo.",
         "files.targetChanged": "O Pod mudou. Atualize.",
         "files.execFailed": "Não foi possível ler os arquivos. Verifique o contêiner e o acesso exec.",
+        "files.archiveUnavailable": "Para baixar esta pasta, o contêiner precisa ter tar.",
         "files.tooLarge": "O arquivo excede 32 MB.",
         "files.saveFailed": "Não foi possível salvar o arquivo.",
         "files.saved": "Salvo."
@@ -2683,6 +2691,7 @@
         "files.previewTooLarge": "Предпросмотр ограничен 64 КиБ. Скачайте файл.",
         "files.targetChanged": "Pod изменился. Обновите.",
         "files.execFailed": "Не удалось прочитать файлы. Проверьте контейнер и доступ к exec.",
+        "files.archiveUnavailable": "Для скачивания этой папки в контейнере нужен tar.",
         "files.tooLarge": "Файл больше 32 МБ.",
         "files.saveFailed": "Не удалось сохранить файл.",
         "files.saved": "Сохранено."
@@ -2984,6 +2993,7 @@
         "files.previewTooLarge": "プレビューは 64 KiB までです。ファイルをダウンロードしてください。",
         "files.targetChanged": "Pod が変更されました。更新してください。",
         "files.execFailed": "ファイルを読み取れません。コンテナーと exec 権限を確認してください。",
+        "files.archiveUnavailable": "このフォルダーのダウンロードにはコンテナー内の tar が必要です。",
         "files.tooLarge": "ファイルが 32 MB を超えています。",
         "files.saveFailed": "ファイルを保存できません。",
         "files.saved": "保存しました。"
@@ -3282,6 +3292,7 @@
         "files.previewTooLarge": "ਝਲਕ 64 KiB ਤੱਕ ਸੀਮਿਤ ਹੈ। ਫ਼ਾਈਲ ਡਾਊਨਲੋਡ ਕਰੋ।",
         "files.targetChanged": "Pod ਬਦਲ ਗਿਆ। ਤਾਜ਼ਾ ਕਰੋ।",
         "files.execFailed": "ਫ਼ਾਈਲਾਂ ਨਹੀਂ ਪੜ੍ਹ ਸਕੇ। ਕੰਟੇਨਰ ਅਤੇ exec ਪਹੁੰਚ ਜਾਂਚੋ।",
+        "files.archiveUnavailable": "ਇਹ ਫੋਲਡਰ ਡਾਊਨਲੋਡ ਕਰਨ ਲਈ ਕੰਟੇਨਰ ਵਿੱਚ tar ਲੋੜੀਂਦਾ ਹੈ।",
         "files.tooLarge": "ਫ਼ਾਈਲ 32 MB ਤੋਂ ਵੱਡੀ ਹੈ।",
         "files.saveFailed": "ਫ਼ਾਈਲ ਸੰਭਾਲ ਨਹੀਂ ਸਕੇ।",
         "files.saved": "ਸੰਭਾਲਿਆ।"
@@ -3692,6 +3703,7 @@
         "files.previewTooLarge": "Vorschau auf 64 KiB begrenzt. Datei herunterladen.",
         "files.targetChanged": "Pod geändert. Aktualisieren.",
         "files.execFailed": "Dateien nicht lesbar. Container und Exec-Zugriff prüfen.",
+        "files.archiveUnavailable": "Zum Herunterladen dieses Ordners muss tar im Container vorhanden sein.",
         "files.tooLarge": "Datei größer als 32 MB.",
         "files.saveFailed": "Datei konnte nicht gespeichert werden.",
         "files.saved": "Gespeichert."
@@ -3981,6 +3993,7 @@
         "files.previewTooLarge": "Aperçu limité à 64 Kio. Téléchargez le fichier.",
         "files.targetChanged": "Le Pod a changé. Actualisez.",
         "files.execFailed": "Lecture impossible. Vérifiez le conteneur et l’accès exec.",
+        "files.archiveUnavailable": "Le téléchargement de ce dossier nécessite tar dans le conteneur.",
         "files.tooLarge": "Le fichier dépasse 32 Mo.",
         "files.saveFailed": "Enregistrement impossible.",
         "files.saved": "Enregistré."
@@ -4279,6 +4292,7 @@
         "files.previewTooLarge": "پیش منظر 64 KiB تک محدود ہے۔ فائل ڈاؤن لوڈ کریں۔",
         "files.targetChanged": "Pod بدل گیا۔ تازہ کریں۔",
         "files.execFailed": "فائلیں پڑھی نہیں جا سکیں۔ کنٹینر اور exec رسائی جانچیں۔",
+        "files.archiveUnavailable": "اس فولڈر کو ڈاؤن لوڈ کرنے کے لیے کنٹینر میں tar ضروری ہے۔",
         "files.tooLarge": "فائل 32 MB سے بڑی ہے۔",
         "files.saveFailed": "فائل محفوظ نہیں ہو سکی۔",
         "files.saved": "محفوظ ہو گیا۔"
@@ -4574,6 +4588,7 @@
         "files.previewTooLarge": "Pratinjau dibatasi 64 KiB. Unduh berkas.",
         "files.targetChanged": "Pod berubah. Segarkan.",
         "files.execFailed": "Berkas tidak dapat dibaca. Periksa kontainer dan akses exec.",
+        "files.archiveUnavailable": "Mengunduh folder ini memerlukan tar di dalam kontainer.",
         "files.tooLarge": "Berkas melebihi 32 MB.",
         "files.saveFailed": "Berkas tidak dapat disimpan.",
         "files.saved": "Tersimpan."
@@ -4873,6 +4888,7 @@
         "files.previewTooLarge": "Önizleme 64 KiB ile sınırlı. Dosyayı indirin.",
         "files.targetChanged": "Pod değişti. Yenileyin.",
         "files.execFailed": "Dosyalar okunamadı. Kapsayıcıyı ve exec erişimini kontrol edin.",
+        "files.archiveUnavailable": "Bu klasörü indirmek için kapsayıcıda tar gerekir.",
         "files.tooLarge": "Dosya 32 MB sınırını aşıyor.",
         "files.saveFailed": "Dosya kaydedilemedi.",
         "files.saved": "Kaydedildi."
@@ -5174,6 +5190,7 @@
         "files.previewTooLarge": "미리 보기는 64 KiB로 제한됩니다. 파일을 다운로드하세요.",
         "files.targetChanged": "Pod가 변경되었습니다. 새로 고침하세요.",
         "files.execFailed": "파일을 읽을 수 없습니다. 컨테이너와 exec 권한을 확인하세요.",
+        "files.archiveUnavailable": "이 폴더를 다운로드하려면 컨테이너에 tar가 필요합니다.",
         "files.tooLarge": "파일이 32 MB를 초과합니다.",
         "files.saveFailed": "파일을 저장할 수 없습니다.",
         "files.saved": "저장했습니다."
@@ -5474,6 +5491,7 @@
         "files.previewTooLarge": "Bản xem trước giới hạn ở 64 KiB. Hãy tải tệp xuống.",
         "files.targetChanged": "Pod đã thay đổi. Hãy làm mới.",
         "files.execFailed": "Không thể đọc tệp. Kiểm tra container và quyền exec.",
+        "files.archiveUnavailable": "Để tải thư mục này, container cần có tar.",
         "files.tooLarge": "Tệp vượt quá 32 MB.",
         "files.saveFailed": "Không thể lưu tệp.",
         "files.saved": "Đã lưu."
@@ -5770,6 +5788,7 @@
         "files.previewTooLarge": "Anteprima limitata a 64 KiB. Scarica il file.",
         "files.targetChanged": "Il Pod è cambiato. Aggiorna.",
         "files.execFailed": "Impossibile leggere i file. Controlla il container e l’accesso exec.",
+        "files.archiveUnavailable": "Per scaricare questa cartella serve tar nel container.",
         "files.tooLarge": "Il file supera 32 MB.",
         "files.saveFailed": "Impossibile salvare il file.",
         "files.saved": "Salvato."
@@ -6068,6 +6087,7 @@
         "files.previewTooLarge": "Podgląd jest ograniczony do 64 KiB. Pobierz plik.",
         "files.targetChanged": "Pod się zmienił. Odśwież.",
         "files.execFailed": "Nie można odczytać plików. Sprawdź kontener i dostęp exec.",
+        "files.archiveUnavailable": "Pobranie tego folderu wymaga tar w kontenerze.",
         "files.tooLarge": "Plik przekracza 32 MB.",
         "files.saveFailed": "Nie można zapisać pliku.",
         "files.saved": "Zapisano."
@@ -6355,6 +6375,7 @@
         "files.previewTooLarge": "Voorbeeld beperkt tot 64 KiB. Download het bestand.",
         "files.targetChanged": "Pod is gewijzigd. Vernieuw.",
         "files.execFailed": "Kan bestanden niet lezen. Controleer container en exec-toegang.",
+        "files.archiveUnavailable": "Voor het downloaden van deze map is tar in de container nodig.",
         "files.tooLarge": "Bestand is groter dan 32 MB.",
         "files.saveFailed": "Kan bestand niet opslaan.",
         "files.saved": "Opgeslagen."
@@ -6650,6 +6671,7 @@
         "files.previewTooLarge": "Förhandsvisningen är begränsad till 64 KiB. Ladda ner filen.",
         "files.targetChanged": "Pod har ändrats. Uppdatera.",
         "files.execFailed": "Kan inte läsa filer. Kontrollera containern och exec-åtkomst.",
+        "files.archiveUnavailable": "För att ladda ner mappen krävs tar i containern.",
         "files.tooLarge": "Filen är större än 32 MB.",
         "files.saveFailed": "Kunde inte spara filen.",
         "files.saved": "Sparad."
