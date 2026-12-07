@@ -9,6 +9,10 @@ on:
         required: true
         default: false
         type: boolean
+      chocolatey_version:
+        description: Retry Chocolatey for an existing stable GitHub release. Feature branches only test the package.
+        default: ''
+        type: string
 
 permissions: {}
 
@@ -18,6 +22,7 @@ concurrency:
 
 jobs:
   version:
+    if: inputs.chocolatey_version == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -249,17 +254,18 @@ jobs:
 
   chocolatey:
     needs: [version, release]
-    if: needs.release.result == 'success'
+    if: ${{ !cancelled() && (needs.release.result == 'success' || inputs.chocolatey_version != '') }}
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@5ab76d719678fe712530c7bf1a31fdf14d468121
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@57739c73f7bcfbfd16c332e4b0db28ad162cfef8
     with:
       package_id: podlord
       display_name: PodLord
-      version: ${{ needs.version.outputs.version }}
-      release_tag: ${{ needs.version.outputs.version }}
+      version: ${{ inputs.chocolatey_version || needs.version.outputs.version }}
+      release_tag: ${{ inputs.chocolatey_version || needs.version.outputs.version }}
       asset_name: podlord-native-win-x64.zip
       executable_path: podlord-native.exe
       project_url: https://yunabraska.github.io/podlord/
       license_expression: MIT
-    secrets: inherit
+    secrets:
+      CHOCOLATEY_API_KEY: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && secrets.CHOCOLATEY_API_KEY || '' }}
