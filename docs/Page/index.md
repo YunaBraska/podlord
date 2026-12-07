@@ -1,14 +1,14 @@
 ---
 layout: default
-title: Kubernetes without the tree-walk
-description: Explore Kubernetes resources, software and problems with PodLord's Map, Radar and inspector.
+title: Explore your Kubernetes clusters
+description: Find a failing Kubernetes pod, inspect its events and read its container logs in one app.
 ---
 
 <section class="hero">
   <div class="hero-copy">
-    <p class="eyebrow">Kubernetes, in view</p>
-    <h1>Work the cluster, not the tree.</h1>
-    <p class="lead">See the whole cluster on a map, discover its software in the Radar and follow problems across related resources.</p>
+    <p class="eyebrow">Kubernetes clusters</p>
+    <h1>See what’s running in your cluster and what needs attention.</h1>
+    <p class="lead">Import your kubeconfig, choose a namespace and select a workload on the map or in the list. Read its events and container logs without switching tools.</p>
     <p class="actions"><a class="button" href="install.html">Get PodLord</a><a class="button secondary" href="documentation.html">Read the documentation</a></p>
   </div>
   <figure class="hero-art">
@@ -36,7 +36,7 @@ description: Explore Kubernetes resources, software and problems with PodLord's 
 </section>
 
 <section class="section">
-  <h2>Find it. Understand it. Check it.</h2>
+  <h2>Trace a problem from the map to a pod.</h2>
   <p class="section-intro">Map, filters and inspector share the same resource selection.</p>
   <div class="feature-grid">
     <article class="feature"><h3>Keep the cluster in view</h3><p>Spot warnings on the map. Search and filter the same resources in a table.</p></article>
@@ -49,7 +49,7 @@ description: Explore Kubernetes resources, software and problems with PodLord's 
 <section class="section showcase" id="ai">
   <div class="showcase-copy">
     <p class="eyebrow">AI analysis</p>
-    <h2>A warning has more than one resource.</h2>
+    <h2>Investigate a warning across related resources.</h2>
     <p>On desktop, PodLord sends the selected resource and relevant linked facts to your chosen model. The answer separates observation, possible cause and next check.</p>
     <ul class="feature-list">
       <li>Open named resources directly from the answer.</li>
@@ -94,7 +94,7 @@ description: Explore Kubernetes resources, software and problems with PodLord's 
 <section class="section">
   <h2>More than a single cluster view.</h2>
   <ul class="feature-list more-features">
-    <li><strong>Move between contexts.</strong> Keep several clusters open. When a management cluster reveals its WLCs, their cards appear together.</li>
+    <li><strong>Move between contexts.</strong> Keep several clusters open. When a management cluster exposes its workload clusters, you can see them together.</li>
     <li><strong>Catch new problems.</strong> Customize alerts and optionally receive desktop notifications that open the affected resource.</li>
     <li><strong>Keep your tools close.</strong> Reuse saved filters, compare resource usage, browse container files and return to an open shell or port forward.</li>
   </ul>
@@ -106,8 +106,8 @@ description: Explore Kubernetes resources, software and problems with PodLord's 
   <h2>Get PodLord your way.</h2>
   <p class="section-intro">Install the native desktop app on macOS, Linux or Windows. Choose the package that matches your system and processor.</p>
   <div class="install-options">
-    <article class="install-option"><h3>Homebrew</h3><p>Install the macOS cask with the YunaBraska tap.</p><a href="install.html#homebrew">Install with Homebrew</a></article>
-    <article class="install-option"><h3>GitHub downloads</h3><p>Find stable native packages for macOS, Linux and Windows.</p><a href="https://github.com/YunaBraska/podlord/releases">Browse stable releases</a></article>
-    <article class="install-option"><h3>Mac App Store</h3><p>Not available on the Mac App Store yet.</p></article>
+    <article class="install-option"><h3>{% include distribution-icon.html channel="homebrew" %} Homebrew</h3><p>Install on macOS or Linux with the YunaBraska tap.</p><a href="install.html#homebrew">Install with Homebrew</a></article>
+    <article class="install-option"><h3>{% include distribution-icon.html channel="github" %} GitHub downloads</h3><p>Find stable native packages for macOS, Linux and Windows.</p><a href="https://github.com/YunaBraska/podlord/releases">Browse stable releases</a></article>
   </div>
+  <p><a href="install.html#planned-distribution">Planned distribution</a></p>
 </section>
