@@ -461,12 +461,15 @@ for (const [scenario, clock, expected] of [
     });
 }
 
-test('stable releases qualify once, sign direct macOS assets and upload both Store packages', async () => {
+test('stable releases qualify once and publish verified assets independently of Store uploads', async () => {
     const release = await fs.readFile(path.join(root, '.github/workflows/release.yml'), 'utf8');
     const direct = await fs.readFile(path.join(root, 'scripts/package-direct-macos.sh'), 'utf8');
     assert.match(release, /# yuna-release: true/);
     assert.match(release, /github\.event\.repository\.default_branch/);
     assert.doesNotMatch(release, /GITHUB_DEFAULT_BRANCH/);
+    assert.doesNotMatch(release, /semver_strategy|next_patch|next_minor|next_major/);
+    assert.match(ciJob(release, 'version'), /version: \$\{\{ steps\.apple\.outputs\.version \}\}/);
+    assert.match(ciJob(release, 'mode'), /git show-ref --verify --quiet "refs\/tags\/\$VERSION"/);
     assert.match(ciJob(release, 'qualify'), /uses: \.\/\.github\/workflows\/native-qualify\.yml/);
     assert.match(ciJob(release, 'direct_macos'), /SOURCE_COMMIT/);
     assert.match(ciJob(release, 'direct_macos'), /Sign and notarize direct macOS packages/);
@@ -475,10 +478,13 @@ test('stable releases qualify once, sign direct macOS assets and upload both Sto
     assert.match(ciJob(release, 'app_store_upload'), /wc_macos_app_store_upload\.yml@[a-f0-9]{40}/);
     assert.match(ciJob(release, 'ios_store_upload'), /artifact_name: ios-app-store-package/);
     assert.match(ciJob(release, 'ios_store_upload'), /artifact_extension: ipa/);
-    assert.match(ciJob(release, 'release'), /gh release create "\$VERSION" release-assets\/\*/);
-    assert.match(ciJob(release, 'release'), /name: release-assets-podlord-\$\{\{ github\.sha \}\}/);
-    assert.match(ciJob(release, 'release'), /app_store_upload\.result == 'success'/);
-    assert.match(ciJob(release, 'release'), /ios_store_upload\.result == 'success'/);
+    assert.match(ciJob(release, 'direct_macos'), /shasum -a 256 .* > SHA256SUMS/);
+    const publicRelease = ciJob(release, 'release');
+    assert.match(publicRelease, /wc_github_create_release\.yml@[a-f0-9]{40}/);
+    assert.match(publicRelease, /artifact_name: release-assets-podlord-\$\{\{ github\.sha \}\}/);
+    assert.match(publicRelease, /app_store_package\.result == 'success'/);
+    assert.match(publicRelease, /ios_store_package\.result == 'success'/);
+    assert.doesNotMatch(publicRelease, /app_store_upload|ios_store_upload/);
     await assert.rejects(fs.access(path.join(root, '.github/workflows/app-store-upload.yml')), {code: 'ENOENT'});
     for (const command of ['notarytool submit', 'stapler staple', 'spctl --assess', 'podlord-native-macos-$ARCH.dmg'])
         assert.ok(direct.includes(command), `Direct macOS packaging lost ${command}`);
