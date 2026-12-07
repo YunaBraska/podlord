@@ -6,7 +6,7 @@ description: Install PodLord with Homebrew on macOS or download a platform archi
 
 <header class="page-heading">
   <p class="eyebrow">Get PodLord</p>
-  <h1>Choose the build for your desktop.</h1>
+  <h1>Install PodLord on macOS, Windows or Linux.</h1>
   <p>PodLord offers archives for macOS, Linux and Windows. The Homebrew cask is available for macOS.</p>
 </header>
 
