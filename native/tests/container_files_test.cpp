@@ -274,12 +274,14 @@ bool run(const QString& scenario) {
             }
             QFile result(containerRoot.filePath("fixture/hello+world.txt"));
             REQUIRE(result.open(QIODevice::ReadOnly));
-            REQUIRE(result.readAll() == (scenario == "local_shell_edit_conflict" ? "external\n"
-                : scenario == "local_shell_edit_truncated" || scenario == "local_shell_edit_limit"
-                    || scenario == "local_shell_edit_missing_tools" || scenario == "local_shell_edit_readonly" ? "hello from pod\n"
-                : scenario == "local_shell_edit_crlf" ? "edited\r\n"
-                : scenario == "local_shell_edit_bom" ? QByteArray::fromHex("efbbbf") + QByteArray("edited\n")
-                : scenario == "local_shell_edit_empty" ? QByteArray{} : "edited\n"));
+            QByteArray expected = "edited\n";
+            if (scenario == "local_shell_edit_conflict") expected = "external\n";
+            else if (scenario == "local_shell_edit_truncated" || scenario == "local_shell_edit_limit"
+                || scenario == "local_shell_edit_missing_tools" || scenario == "local_shell_edit_readonly") expected = "hello from pod\n";
+            else if (scenario == "local_shell_edit_crlf") expected = "edited\r\n";
+            else if (scenario == "local_shell_edit_bom") expected = QByteArray::fromHex("efbbbf") + QByteArray("edited\n");
+            else if (scenario == "local_shell_edit_empty") expected.clear();
+            REQUIRE(result.readAll() == expected);
             if (scenario != "local_shell_edit" && scenario != "local_shell_edit_crlf" && scenario != "local_shell_edit_bom"
                 && scenario != "local_shell_edit_v4" && scenario != "local_shell_edit_empty")
                 REQUIRE(files.dirty() && files.discardEdit() && !files.dirty());
