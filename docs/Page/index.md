@@ -67,17 +67,18 @@ description: Find a failing Kubernetes pod, inspect its events and read its cont
 <section class="section showcase showcase-reverse" id="files">
   <div class="showcase-copy">
     <p class="eyebrow">Container files</p>
-    <h2>Open a file without leaving the Pod.</h2>
-    <p>Choose a Pod and container, browse directories, preview small text files and download files from the inspector. PodLord uses the Kubernetes connection directly.</p>
+    <h2>Browse and edit files in a running container.</h2>
+    <p>Open a Pod’s Files tab to browse directories, download files or folders, and edit small UTF-8 text files directly. Save checks whether the file changed since you opened it. If it did, your draft stays available.</p>
     <ul class="feature-list">
-      <li>Works for supported Pods and workloads with Pod exec permission.</li>
-      <li>No local <code>kubectl</code> installation is needed.</li>
+      <li>Edit files up to 64 KiB with Pod exec permission and standard file tools in the container.</li>
+      <li>Download a folder as a <code>.tar</code> archive. No local <code>kubectl</code> is needed.</li>
+      <li>Changes to the container’s writable layer may disappear after a restart.</li>
     </ul>
-    <a href="{{ '/help/index.html#container-files' | relative_url }}">File browser requirements</a>
+    <a href="{{ '/help/index.html#container-files' | relative_url }}">How container files work</a>
   </div>
   <figure class="showcase-art">
-    <a href="{{ '/assets/screenshots/demo-files.svg' | relative_url }}" aria-label="View the synthetic file browser example at full size"><img src="{{ '/assets/screenshots/demo-files.svg' | relative_url }}" width="840" height="580" loading="lazy" alt="Illustrative Files inspector with a fictional checkout Pod, app container, directories and downloadable files"></a>
-    <figcaption>Illustrative file list. All paths and filenames are fictional.</figcaption>
+    <a href="{{ '/assets/screenshots/native-files-editor.png' | relative_url }}" aria-label="View the container file editor at full size"><img src="{{ '/assets/screenshots/native-files-editor.png' | relative_url }}" width="1030" height="420" loading="lazy" alt="PodLord Files inspector editing a short text file in a local Kubernetes test fixture, with Save and Discard actions"></a>
+    <figcaption>Native editor with local test data. No user cluster data.</figcaption>
   </figure>
 </section>
 

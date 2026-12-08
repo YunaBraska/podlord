@@ -84,8 +84,9 @@ explicit workflow until the first Store delivery is accepted.
 The [resource explorer](docs/Page/assets/screenshots/native-resources.png) and
 [YAML inspector](docs/Page/assets/screenshots/native-inspector-yaml.png) also
 show the C++ application against disposable local Kubernetes data. The
-[AI report](docs/Page/assets/screenshots/demo-ai.svg) and
-[file browser](docs/Page/assets/screenshots/demo-files.svg) are illustrative
+[container file editor](docs/Page/assets/screenshots/native-files-editor.png)
+uses a local Kubernetes test fixture. The [AI report](docs/Page/assets/screenshots/demo-ai.svg)
+and [file browser](docs/Page/assets/screenshots/demo-files.svg) are illustrative
 examples with fictional resources.
 
 ## Contributing And Security

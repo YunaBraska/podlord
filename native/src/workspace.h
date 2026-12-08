@@ -904,7 +904,7 @@ private:
     bool yamlChecking_ = false;
     QString yamlCheckToken_;
     bool bindYamlApply();
-    enum class Leave { Resource, Source, Session, Context, ContextTab, Tab, Inspector, Window, Draft, Reload, History, Detach };
+    enum class Leave { Resource, Source, Session, Context, ContextTab, Tab, Inspector, InspectorPage, Window, Draft, Reload, History, Detach };
     struct PendingLeave final { Leave action; QString target, origin; int historyIndex = -1; };
     struct Navigation final {
         QString filter, mode;

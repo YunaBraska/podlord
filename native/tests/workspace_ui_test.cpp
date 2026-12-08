@@ -133,11 +133,13 @@ public:
             const auto commands = QUrlQuery(fileExecUrl).allQueryItemValues("command", QUrl::FullyDecoded);
             const auto target = commands.isEmpty() ? QString{} : commands.last();
             QByteArray output;
-            const auto entry = [&output](const char* type, const char* name) {
+            const auto entry = [&output](const char* type, const char* name, const char* size = "", const char* modified = "") {
                 output.append(type, 1); output.append('\0'); output.append(name); output.append('\0');
+                output.append(size); output.append('\0'); output.append(modified); output.append('\0');
             };
-            if (target == "/") { entry("d", "docs"); entry("d", "empty"); entry("f", "root.log"); entry("l", "alias"); }
-            else if (target == "/docs") entry("f", "readme.txt");
+            if (target == "/docs" && commands.value(2).contains("tar -cf")) output = QByteArray(10240, '\0');
+            else if (target == "/") { entry("d", "docs", "4096", "1796600000"); entry("d", "empty"); entry("f", "root.log", "41", "1796600000"); entry("l", "alias"); }
+            else if (target == "/docs") entry("f", "readme.txt", "20", "1796600000");
             else if (target == "/empty") {}
             else if (target == "/docs/readme.txt") output = "file from container\n";
             else { peer->close(); return; }
@@ -7667,22 +7669,26 @@ bool execute(const QString& requestedScenario) {
             };
             if (!waitFor([&] { return workspace.inspectorPage() == "files" && workspace.containerFiles()
                     && !workspace.containerFiles()->busy() && workspace.containerFiles()->entries().size() == 4
+                    && workspace.containerFiles()->treeEntries().size() == 4 && item(window, "filesColumnName")
                     && item(window, "filesPod") && item(window, "filesContainer") && item(window, "filesList"); })
                 || !saveShellFrame(window, scenario + "-root", item(window, "workspaceInspector"))) return failed("root");
             const auto originalWidth = window->width();
             window->setWidth(640);
-            if (!waitFor([&] { auto* list = item(window, "filesList"); return list && list->width() <= 640; })
+            if (!waitFor([&] { auto* list = item(window, "filesList"); return list && list->width() <= 640
+                    && !item(window, "filesColumnModified")->isVisible(); })
                 || !saveShellFrame(window, scenario + "-narrow", item(window, "workspaceInspector"))) return failed("narrow");
             window->setWidth(originalWidth);
             if (!waitFor([&] { auto* list = item(window, "filesList"); return list && list->width() > 640; })
                 || !click(window, item(window, "filesEntry_0"))) return failed("root");
             if (!waitFor([&] { return !workspace.containerFiles()->busy()
-                    && workspace.containerFiles()->directory() == "/docs" && workspace.containerFiles()->entries().size() == 1; })) return failed("open folder");
+                    && workspace.containerFiles()->directory() == "/docs" && workspace.containerFiles()->entries().size() == 1
+                    && workspace.containerFiles()->treeEntries().size() == 5
+                    && text(window, "filesSize_1").contains("B"); })) return failed("open folder");
             if (!saveShellFrame(window, scenario + "-folder", item(window, "workspaceInspector"))
                 || !click(window, item(window, "filesUp"))
                 || !waitFor([&] { return !workspace.containerFiles()->busy()
                     && workspace.containerFiles()->directory() == "/" && workspace.containerFiles()->entries().size() == 4; })
-                || !click(window, item(window, "filesEntry_1"))
+                || !click(window, item(window, "filesEntry_2"))
                 || !waitFor([&] { return !workspace.containerFiles()->busy()
                     && workspace.containerFiles()->directory() == "/empty" && workspace.containerFiles()->entries().isEmpty(); })
                 || !saveShellFrame(window, scenario + "-empty", item(window, "workspaceInspector"))
@@ -7690,16 +7696,67 @@ bool execute(const QString& requestedScenario) {
                 || !waitFor([&] { return !workspace.containerFiles()->busy()
                     && workspace.containerFiles()->directory() == "/" && workspace.containerFiles()->entries().size() == 4; })
                 || !click(window, item(window, "filesEntry_0"))
-                || !waitFor([&] { return !workspace.containerFiles()->busy()
-                    && workspace.containerFiles()->directory() == "/docs" && workspace.containerFiles()->entries().size() == 1; })
-                || !click(window, item(window, "filesEntry_0"))) return failed("download click");
+                || !waitFor([&] { return workspace.containerFiles()->directory() == "/"
+                    && workspace.containerFiles()->treeEntries().size() == 4; })
+                || !click(window, item(window, "filesEntry_0"))
+                || !waitFor([&] { return workspace.containerFiles()->directory() == "/docs"
+                    && workspace.containerFiles()->treeEntries().size() == 5; })) return failed("folder tree");
+            item(window, "filesEntry_0")->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Left);
+            if (!waitFor([&] { return workspace.containerFiles()->treeEntries().size() == 4; })) return failed("keyboard collapse");
+            item(window, "filesEntry_0")->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Right);
+            if (!waitFor([&] { return workspace.containerFiles()->treeEntries().size() == 5; })
+                || !click(window, item(window, "filesDownload_1"))) return failed("keyboard expand and download");
+            auto* dialog = window->findChild<QObject*>("filesSaveDialog");
+            const auto directDestination = QUrl::fromLocalFile(temporary.filePath("direct-download.txt"));
+            if (!dialog || !waitFor([&] { return dialog->property("visible").toBool(); })
+                || !dialog->setProperty("selectedFile", directDestination)
+                || !QMetaObject::invokeMethod(dialog, "accepted", Qt::DirectConnection)
+                || !waitFor([&] { return QFileInfo::exists(directDestination.toLocalFile()); })) return failed("direct download");
+            QFile directSaved(directDestination.toLocalFile());
+            if (!directSaved.open(QIODevice::ReadOnly) || directSaved.readAll() != "file from container\n"
+                || !dialog->setProperty("visible", false)
+                || !click(window, item(window, "filesDownload_0"))
+                || !waitFor([&] { return dialog->property("visible").toBool(); })
+                || workspace.containerFiles()->downloadName() != "docs.tar"
+                || !dialog->property("selectedFile").toUrl().toLocalFile().endsWith("/docs.tar")) return failed("folder download");
+            const auto folderDestination = QUrl::fromLocalFile(temporary.filePath("folder.tar"));
+            if (!dialog->setProperty("selectedFile", folderDestination)
+                || !QMetaObject::invokeMethod(dialog, "accepted", Qt::DirectConnection)
+                || !waitFor([&] { return QFileInfo::exists(folderDestination.toLocalFile()); })) return failed("folder save");
+            QFile folderSaved(folderDestination.toLocalFile());
+            if (!folderSaved.open(QIODevice::ReadOnly) || folderSaved.readAll().size() != 10240
+                || !dialog->setProperty("visible", false)
+                || !click(window, item(window, "filesEntry_1"))) return failed("direct save");
             if (!waitFor([&] { return !workspace.containerFiles()->busy()
                     && workspace.containerFiles()->previewName() == "readme.txt"
                     && workspace.containerFiles()->previewText() == "file from container\n"
                     && item(window, "filesPreviewText"); })
                 || !saveShellFrame(window, scenario + "-preview", item(window, "workspaceInspector"))
+                || !click(window, item(window, "filesEdit"))) return failed("preview");
+            auto* editor = item(window, "filesEditor");
+            if (!editor || !waitFor([&] { return editor->isVisible() && workspace.containerFiles()->editing(); })
+                || editor->property("readOnly").toBool()) return failed("editor focus");
+            if (!editor->setProperty("text", "# Container notes\n\nPort: 8080\nHealth endpoint: /healthz\n")
+                || !waitFor([&] { return workspace.containerFiles()->dirty(); })
+                || workspace.setInspectorPage("events")
+                || !workspace.discardPending() || !workspace.confirmDiscard(false)
+                || !saveShellFrame(window, scenario + "-edit", item(window, "workspaceInspector"))) return failed("edit");
+            window->setWidth(640);
+            if (!waitFor([&] { return item(window, "filesSaveEdit")->isVisible(); })
+                || !saveShellFrame(window, scenario + "-edit-narrow", item(window, "workspaceInspector"))) return failed("narrow edit");
+            window->setWidth(originalWidth);
+            if (!waitFor([&] { return item(window, "filesSaveEdit")->isVisible(); })
+                || !click(window, item(window, "filesSaveEdit"))
+                || !waitFor([&] { return !workspace.containerFiles()->busy()
+                    && workspace.containerFiles()->status() == "files.saveFailed"
+                    && workspace.containerFiles()->dirty(); })
+                || !saveShellFrame(window, scenario + "-save-failed", item(window, "workspaceInspector"))
+                || !click(window, item(window, "filesDiscardEdit"))
+                || !waitFor([&] { return !workspace.containerFiles()->dirty() && !workspace.containerFiles()->editing()
+                    && workspace.containerFiles()->previewText() == "file from container\n"; })
                 || !click(window, item(window, "filesPreviewDownload"))) return failed("preview");
-            auto* dialog = window->findChild<QObject*>("filesSaveDialog");
             if (!dialog || !waitFor([&] { return dialog->property("visible").toBool(); })
                 || workspace.containerFiles()->downloadName() != "readme.txt"
                 || !dialog->property("selectedFile").toUrl().toLocalFile().endsWith("/readme.txt")) {
@@ -7720,8 +7777,13 @@ bool execute(const QString& requestedScenario) {
             }
             QFile saved(destination.toLocalFile());
             if (!saved.open(QIODevice::ReadOnly) || saved.readAll() != "file from container\n"
-                || workspace.containerFiles()->status() != "files.saved" || server.fileUpgrades != 8)
+                || workspace.containerFiles()->status() != "files.saved" || server.fileUpgrades != 10)
                 return failed("saved file");
+            if (!workspace.containerFiles()->beginEdit() || !workspace.containerFiles()->setDraftText("another edit\n")
+                || workspace.setInspectorPage("events") || !workspace.discardPending()
+                || !workspace.confirmDiscard(true)
+                || !waitFor([&] { return workspace.inspectorPage() == "events" && !workspace.containerFiles(); }))
+                return failed("discard and leave");
             return true;
         }
         if (scenario == "inspector_related_events" || scenario == "inspector_related_wrong_uid") {
