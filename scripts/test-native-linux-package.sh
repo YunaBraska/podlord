@@ -54,9 +54,11 @@ if grep 'not found' "$OUTPUT/runtime-dependencies.txt"; then exit 1; fi
 export APP OUTPUT
 for style in Basic Fusion; do
     export STYLE=$style
+    # Keep Xvfb from resetting between the readiness probe and the packaged client.
     # This child shell deliberately expands its own profile and process variables.
     # shellcheck disable=SC2016
-    xvfb-run --auto-servernum --server-args='-screen 0 1024x768x24' sh -eu -c '
+    xvfb-run --auto-servernum --error-file="$OUTPUT/xvfb-$STYLE.log" \
+        --server-args='-screen 0 1024x768x24 -noreset' sh -eu -c '
         PROFILE=$(mktemp -d)
         pid=
         compositor=
