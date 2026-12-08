@@ -7738,7 +7738,7 @@ bool execute(const QString& requestedScenario) {
             auto* editor = item(window, "filesEditor");
             if (!editor || !waitFor([&] { return editor->isVisible() && workspace.containerFiles()->editing(); })
                 || editor->property("readOnly").toBool()) return failed("editor focus");
-            if (!editor->setProperty("text", "modified\n")
+            if (!editor->setProperty("text", "# Container notes\n\nPort: 8080\nHealth endpoint: /healthz\n")
                 || !waitFor([&] { return workspace.containerFiles()->dirty(); })
                 || workspace.setInspectorPage("events")
                 || !workspace.discardPending() || !workspace.confirmDiscard(false)

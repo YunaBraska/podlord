@@ -17,7 +17,7 @@ description: Help for importing clusters, exploring resources and acting safely.
     <li><a href="{{ '/help/index.html#radar' | relative_url }}">Radar</a><p>See images, Kubelet versions and API kinds found in the current context.</p></li>
     <li><a href="{{ '/help/index.html#inspect-and-act' | relative_url }}">Inspect and act</a><p>Read details and linked resources before changing anything.</p></li>
     <li><a href="{{ '/help/index.html#ai-analysis' | relative_url }}">AI analysis</a><p>Choose a model, see what it receives and inspect a structured answer.</p></li>
-    <li><a href="{{ '/help/index.html#container-files' | relative_url }}">Container files</a><p>Browse and download files from a supported Pod or workload.</p></li>
+    <li><a href="{{ '/help/index.html#container-files' | relative_url }}">Container files</a><p>Browse, download and edit small text files in a running container.</p></li>
     <li><a href="{{ '/help/index.html#terminal' | relative_url }}">Container terminal</a><p>Connect to a container and return to its shell from Connections.</p></li>
     <li><a href="{{ '/help/index.html#alerts-and-audio' | relative_url }}">Alerts and audio</a><p>Choose alerts, sounds and optional music.</p></li>
     <li><a href="{{ '/install.html' | relative_url }}">Install PodLord</a><p>Choose the native package for macOS, Linux or Windows.</p></li>
