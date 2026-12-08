@@ -148,7 +148,10 @@ bool run(const QString& scenario) {
                     shell.setProcessEnvironment(environment);
                 }
                 shell.start("/bin/sh", {"-c", commands.at(2), "sh", containerRoot.path() + target});
-                if (!shell.waitForFinished(3000) || shell.exitCode() != 0) { peer->close(); return; }
+                // Listing 1,000 entries starts one stat per entry; a loaded CI runner can exceed three seconds.
+                if (!shell.waitForFinished(scenario == "local_shell_many" ? 15000 : 3000) || shell.exitCode() != 0) {
+                    peer->close(); return;
+                }
                 output = shell.readAllStandardOutput();
             }
         } else if (listing) {
@@ -209,7 +212,8 @@ bool run(const QString& scenario) {
     if (scenario.startsWith("local_shell")) {
         REQUIRE(files.entries().size() == 1 && files.entries().first().toMap().value("name") == "fixture");
         REQUIRE(files.treeEntries().size() == 1 && files.treeEntries().first().toMap().value("path") == "/fixture");
-        REQUIRE(files.browse("fixture") && waitFor([&] { return !files.busy(); }));
+        REQUIRE(files.browse("fixture") && QTest::qWaitFor([&] { return !files.busy(); },
+            scenario == "local_shell_many" ? 18000 : 10000));
         if (scenario.startsWith("local_shell_archive")) {
             REQUIRE(files.entries().size() == 2);
             REQUIRE(!files.downloadFolder("/fixture/hello+world.txt") && !files.downloadFolder("/fixture/unlisted"));
