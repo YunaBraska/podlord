@@ -257,7 +257,7 @@ jobs:
     if: ${{ !cancelled() && (needs.release.result == 'success' || inputs.chocolatey_version != '') }}
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@57739c73f7bcfbfd16c332e4b0db28ad162cfef8
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@cc8efd5863d97df29d3505750257cc9719d7dd16
     with:
       package_id: podlord
       display_name: PodLord
