@@ -692,9 +692,11 @@ test('Store entitlement grants only client networking and selected-file access',
     assert.doesNotMatch(entitlements, /com\.apple\.security\.files\.user-selected\.read-write/);
 });
 
-test('Apple Store channels compile donation links out of the application', async () => {
+test('Apple and Windows Store channels omit direct distribution features', async () => {
+    const cmake = await fs.readFile(path.join(root, 'native/CMakeLists.txt'), 'utf8');
     const workspace = await fs.readFile(path.join(root, 'native/src/workspace.h'), 'utf8');
-    assert.match(workspace, /#if defined\(PODLORD_MAC_APP_STORE\) \|\| defined\(Q_OS_IOS\)\s+return \{\};/);
+    assert.match(cmake, /if\(PODLORD_MAC_APP_STORE OR IOS OR PODLORD_WINDOWS_STORE\)\s+set\(distribution_channel store\)\s+target_compile_definitions\(podlord_workspace PUBLIC PODLORD_STORE_BUILD\)\s+target_sources\(podlord_workspace PRIVATE src\/store_release_updates\.cpp\)\s+else\(\)\s+set\(distribution_channel direct\)/);
+    assert.match(workspace, /#ifdef PODLORD_STORE_BUILD\s+return \{\};/);
 });
 
 test('Android release packaging derives one valid code from the shared release version', async () => {

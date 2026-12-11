@@ -1,0 +1,61 @@
+name: Microsoft Store
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Stable date SemVer from the release coordinator.
+        type: string
+        required: true
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/windows-store.yml
+      - .github/workflows/native.yml
+      - native/CMakeLists.txt
+      - native/src/release_updates.h
+      - native/src/store_release_updates.cpp
+      - native/src/workspace.h
+      - native/tests/store_boundary_test.cpp
+      - scripts/check-native-windows-package.ps1
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      value: ${{ steps.version.outputs.value }}
+    steps:
+      - id: version
+        shell: sh
+        env:
+          STABLE_VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          version=${STABLE_VERSION:-$(date -u +%Y.%-m.%-d)}
+          test "$(date -u -d "$(printf '%s' "$version" | tr . -)" +%Y.%-m.%-d)" = "$version"
+          printf 'value=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    uses: ./.github/workflows/native.yml
+    with:
+      version: ${{ needs.version.outputs.value }}
+      windows_store: true
+
+  package:
+    needs: [version, build]
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_windows_msix.yml@e5f63688370ec00b27c71d8767597fc138f5273f
+    with:
+      version: ${{ needs.version.outputs.value }}
+      source_artifact: store-windows-x64
+      archive: podlord-windows-x64.zip
+      executable: podlord-native.exe
+      icon: native/assets/brand/Icons/podlord-icon-512.png
+      identity: YunaMorgenstern.PodLordCluster
+      publisher: CN=859DF4A8-9F78-43FE-8310-6C08F9FAE067
+      publisher_name: Yuna Morgenstern
+      display_name: PodLord Cluster

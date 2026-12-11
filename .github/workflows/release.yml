@@ -252,6 +252,14 @@ jobs:
       commit_sha: ${{ github.sha }}
       version: ${{ needs.version.outputs.version }}
 
+  windows_store:
+    needs: [version, release]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows-store.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
   chocolatey:
     needs: [version, release]
     if: ${{ !cancelled() && (needs.release.result == 'success' || inputs.chocolatey_version != '') }}

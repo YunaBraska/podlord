@@ -568,7 +568,7 @@ public:
 #endif
     }
     QVariantList donationLinks() const {
-#if defined(PODLORD_MAC_APP_STORE) || defined(Q_OS_IOS)
+#ifdef PODLORD_STORE_BUILD
         return {};
 #else
         return {

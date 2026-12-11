@@ -32,7 +32,7 @@ public:
 signals:
     void changed();
 private:
-#if !defined(PODLORD_MAC_APP_STORE) && !defined(Q_OS_IOS)
+#ifndef PODLORD_STORE_BUILD
     struct Check final {
         QDateTime checkedAt;
         QString currentVersion, latestVersion, releaseUrl, downloadUrl, error;
