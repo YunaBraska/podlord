@@ -12,6 +12,10 @@ on:
         description: Sign the iOS qualification build with this Apple build number.
         type: string
         default: ''
+      windows_store:
+        description: Build only the Windows Store channel.
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       version:
@@ -28,6 +32,7 @@ env:
 
 jobs:
   linux:
+    if: '!inputs.windows_store'
     name: Native Linux ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -140,11 +145,12 @@ jobs:
       - name: Build native Windows application and tests
         env:
           PODLORD_TEST_MACHINE_ROOT: '1'
+          WINDOWS_STORE: ${{ inputs.windows_store && 'ON' || 'OFF' }}
         run: |
           $qt = Join-Path $env:RUNNER_TEMP 'qt\6.11.3\msvc2022_64'
           $yaml = Join-Path $env:RUNNER_TEMP 'yaml-cpp-install'
           $build = Join-Path $env:RUNNER_TEMP 'podlord-windows-build'
-          cmake -S native -B $build -G 'Visual Studio 17 2022' -A x64 -DCMAKE_PREFIX_PATH="$qt;$yaml" -DBUILD_TESTING=ON -DPODLORD_COVERAGE=OFF
+          cmake -S native -B $build -G 'Visual Studio 17 2022' -A x64 -DCMAKE_PREFIX_PATH="$qt;$yaml" -DBUILD_TESTING=ON -DPODLORD_COVERAGE=OFF -DPODLORD_WINDOWS_STORE=$env:WINDOWS_STORE
           if ($LASTEXITCODE -ne 0) { throw 'Could not configure the native Windows app.' }
           # Check the same disposable store fixture before spending time compiling.
           # This does not replace the extracted application's full TLS probes below.
@@ -171,6 +177,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native Windows public smoke tests failed.' }
           ctest --test-dir "$env:RUNNER_TEMP\podlord-windows-build" -C Release --output-on-failure -L 'audio_decode|audio_failure'
           if ($LASTEXITCODE -ne 0) { throw 'Native Windows silent audio tests failed.' }
+      - name: Verify the Store About view and disabled direct updater
+        if: inputs.windows_store
+        run: |
+          $qt = Join-Path $env:RUNNER_TEMP 'qt\6.11.3\msvc2022_64'
+          $env:PATH = "$qt\bin;$env:PATH"
+          ctest --test-dir "$env:RUNNER_TEMP\podlord-windows-build" -C Release --output-on-failure --no-tests=error -L '^store$'
+          if ($LASTEXITCODE -ne 0) { throw 'Windows Store channel tests failed.' }
       - name: Deploy and start isolated native Windows package
         env:
           PODLORD_TEST_MACHINE_ROOT: '1'
@@ -192,7 +205,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: native-windows-x64-${{ github.sha }}
+          name: ${{ inputs.windows_store && 'store-windows-x64' || format('native-windows-x64-{0}', github.sha) }}
           retention-days: 7
           if-no-files-found: ignore
           path: |
@@ -202,6 +215,7 @@ jobs:
             ${{ runner.temp }}/podlord-windows-package-evidence/
             ${{ runner.temp }}/podlord-windows-x64.zip
   macos:
+    if: '!inputs.windows_store'
     name: Native ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -275,6 +289,7 @@ jobs:
             ${{ runner.temp }}/podlord-native-build/coverage/source-benchmark.json
 
   macos-package:
+    if: '!inputs.windows_store'
     name: Native package ${{ matrix.channel }} ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -403,6 +418,7 @@ jobs:
             ${{ runner.temp }}/native-package/podlord-native.zip
 
   ios:
+    if: '!inputs.windows_store'
     uses: ./.github/workflows/native-ios.yml
     with:
       version: ${{ inputs.version || '0.1.0' }}

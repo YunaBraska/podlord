@@ -55,12 +55,14 @@ bool run(const QString& scenario) {
         REQUIRE(cache.open(QIODevice::ReadOnly));
         return cache.readAll() == invalid;
     }
-    if (scenario == "sources" || scenario == "ui") {
+    if (scenario == "sources" || scenario == "ui" || scenario == "about") {
         podlord::Workspace workspace(profile.path());
-        REQUIRE(workspace.appStore());
         REQUIRE(workspace.donationLinks().isEmpty());
-        REQUIRE(!workspace.importHome() && !workspace.refreshSources());
-        REQUIRE(workspace.defaultSourceOrigin().startsWith(profile.path() + '/'));
+        if (scenario != "about") {
+            REQUIRE(workspace.appStore());
+            REQUIRE(!workspace.importHome() && !workspace.refreshSources());
+            REQUIRE(workspace.defaultSourceOrigin().startsWith(profile.path() + '/'));
+        }
         if (scenario == "sources") return true;
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("workspace", &workspace);
@@ -68,19 +70,21 @@ bool run(const QString& scenario) {
         REQUIRE(!engine.rootObjects().isEmpty());
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first()); REQUIRE(window);
         REQUIRE(QTest::qWaitFor([&] { return !workspace.busy(); }, 5000));
-        REQUIRE(!podlord::test::visibleItem(window->contentItem(), "sourcePath"));
-        REQUIRE(!podlord::test::visibleItem(window->contentItem(), "browseSourceFolder"));
         REQUIRE(workspace.setWorkspacePage("settings"));
         QTest::qWait(20);
-        REQUIRE(podlord::test::clickVisible(window, "settingsSourcesSection"));
-        REQUIRE(!podlord::test::visibleItem(window->contentItem(), "settingsSourcePath"));
-        REQUIRE(podlord::test::clickVisible(window, "sourceActionsMenuButton"));
-        REQUIRE(!podlord::test::visibleItem(window->contentItem(), "browseSourceFolder"));
-        REQUIRE(!podlord::test::visibleItem(window->contentItem(), "importHomeButton"));
-        REQUIRE(!podlord::test::visibleItem(window->contentItem(), "refreshSourceFilesButton"));
-        REQUIRE(!podlord::test::visibleItem(window->contentItem(), "browseSourceFile"));
-        REQUIRE(podlord::test::visibleItem(window->contentItem(), "pasteSourceButton"));
-        REQUIRE(podlord::test::visibleItem(window->contentItem(), "importGkeKeyFromSettings"));
+        if (scenario == "ui") {
+            REQUIRE(!podlord::test::visibleItem(window->contentItem(), "sourcePath"));
+            REQUIRE(!podlord::test::visibleItem(window->contentItem(), "browseSourceFolder"));
+            REQUIRE(podlord::test::clickVisible(window, "settingsSourcesSection"));
+            REQUIRE(!podlord::test::visibleItem(window->contentItem(), "settingsSourcePath"));
+            REQUIRE(podlord::test::clickVisible(window, "sourceActionsMenuButton"));
+            REQUIRE(!podlord::test::visibleItem(window->contentItem(), "browseSourceFolder"));
+            REQUIRE(!podlord::test::visibleItem(window->contentItem(), "importHomeButton"));
+            REQUIRE(!podlord::test::visibleItem(window->contentItem(), "refreshSourceFilesButton"));
+            REQUIRE(!podlord::test::visibleItem(window->contentItem(), "browseSourceFile"));
+            REQUIRE(podlord::test::visibleItem(window->contentItem(), "pasteSourceButton"));
+            REQUIRE(podlord::test::visibleItem(window->contentItem(), "importGkeKeyFromSettings"));
+        }
         REQUIRE(podlord::test::clickVisible(window, "settingsAboutSection"));
         REQUIRE(!podlord::test::visibleItem(window->contentItem(), "aboutSponsors"));
         REQUIRE(!podlord::test::visibleItem(window->contentItem(), "aboutCoffee"));
