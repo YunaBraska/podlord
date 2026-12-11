@@ -70,11 +70,13 @@ bool run(const QString& scenario) {
         REQUIRE(!engine.rootObjects().isEmpty());
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first()); REQUIRE(window);
         REQUIRE(QTest::qWaitFor([&] { return !workspace.busy(); }, 5000));
-        REQUIRE(workspace.setWorkspacePage("settings"));
-        QTest::qWait(20);
         if (scenario == "ui") {
             REQUIRE(!podlord::test::visibleItem(window->contentItem(), "sourcePath"));
             REQUIRE(!podlord::test::visibleItem(window->contentItem(), "browseSourceFolder"));
+        }
+        REQUIRE(workspace.setWorkspacePage("settings"));
+        QTest::qWait(20);
+        if (scenario == "ui") {
             REQUIRE(podlord::test::clickVisible(window, "settingsSourcesSection"));
             REQUIRE(!podlord::test::visibleItem(window->contentItem(), "settingsSourcePath"));
             REQUIRE(podlord::test::clickVisible(window, "sourceActionsMenuButton"));
