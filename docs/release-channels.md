@@ -51,8 +51,8 @@ is not safe to infer a successful notarization from local configuration.
 
 The [Snap package workflow](../.github/workflows/snap.yml) wraps the checksum-verified
 Linux archives from one stable GitHub release. The Snap version is that release's
-tag. The workflow installs and starts the strict snap on x64 and arm64 before
-retaining it as an artifact. It does not publish to the Snap Store.
+tag. The workflow checks the installed strict snap on x64 and arm64 under X11
+and Wayland before retaining it as an artifact. It does not publish to the Snap Store.
 
 Snap owns updates and PodLord keeps its profile in the snap's shared user data
 directory across revisions. The pilot covers kubeconfig files selected from

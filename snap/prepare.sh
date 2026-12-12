@@ -32,6 +32,7 @@ test -x "$output/package/podlord/bin/podlord-native"
 # The standalone archive is user-private. Snapd mounts an immutable public tree.
 chmod -R u=rwX,go=rX "$output/package/podlord"
 printf '%s\n' "$version" > "$output/package/version"
+install -Dm755 "$root/snap/snap-desktop" "$output/package/bin/snap-desktop"
 install -m 644 "$root/snap/snapcraft.yaml" "$output/snap/snapcraft.yaml"
 install -m 644 "$root/snap/podlord.desktop" "$output/snap/gui/podlord.desktop"
 install -m 644 "$root/native/assets/brand/Icons/podlord-icon-512.png" "$output/snap/gui/icon.png"

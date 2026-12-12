@@ -63,7 +63,7 @@ jobs:
         run: |
           set -eu
           sudo apt-get -qq update
-          sudo apt-get -qq install --no-install-recommends xvfb xauth x11-utils
+          sudo apt-get -qq install --no-install-recommends xvfb xauth x11-utils weston
           sh snap/test-installed.sh "$SNAP_FILE" "$VERSION"
       - uses: actions/upload-artifact@v7
         with:

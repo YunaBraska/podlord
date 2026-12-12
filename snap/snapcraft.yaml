@@ -17,6 +17,7 @@ confinement: strict
 apps:
   podlord:
     command: podlord/bin/podlord-native
+    command-chain: [bin/snap-desktop]
     environment:
       LD_LIBRARY_PATH: $SNAP/podlord/lib:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/pulseaudio:$SNAP_LIBRARY_PATH
       PODLORD_DISABLE_UPDATE_CHECK: '1'
@@ -24,6 +25,7 @@ apps:
       XDG_DATA_HOME: $SNAP_USER_COMMON/data
       XDG_CONFIG_HOME: $SNAP_USER_COMMON/config
       XDG_CACHE_HOME: $SNAP_USER_DATA/cache
+      XKB_CONFIG_ROOT: $SNAP/usr/share/X11/xkb
     plugs:
       - desktop
       - desktop-legacy
@@ -76,3 +78,4 @@ parts:
       - libxkbcommon-x11-0
       - libxrandr2
       - libxrender1
+      - xkb-data
