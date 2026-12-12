@@ -1,6 +1,7 @@
 {
   "version": 1,
   "english": {
+    "about.installationOptions": "Installation options",
     "about.bmc": "Buy Me a Coffee",
     "about.createIssue": "Create issue",
     "about.githubRepo": "GitHub repository",
@@ -610,6 +611,7 @@
       "code": "zh-Hans",
       "name": "简体中文",
       "text": {
+        "about.installationOptions": "安装方式",
         "inspector.messages": "消息",
         "inspector.resource": "资源",
         "inspector.selected": "所选资源",
@@ -912,6 +914,7 @@
       "code": "hi",
       "name": "हिन्दी",
       "text": {
+        "about.installationOptions": "इंस्टॉलेशन के विकल्प",
         "inspector.messages": "संदेश",
         "inspector.resource": "संसाधन",
         "inspector.selected": "चयनित संसाधन",
@@ -1214,6 +1217,7 @@
       "code": "es",
       "name": "Español",
       "text": {
+        "about.installationOptions": "Opciones de instalación",
         "inspector.messages": "Mensajes",
         "inspector.resource": "Recurso",
         "inspector.selected": "Recurso seleccionado",
@@ -1513,6 +1517,7 @@
       "code": "ar",
       "name": "العربية",
       "text": {
+        "about.installationOptions": "خيارات التثبيت",
         "inspector.messages": "الرسائل",
         "inspector.resource": "المورد",
         "inspector.selected": "المورد المحدد",
@@ -1815,6 +1820,7 @@
       "code": "bn",
       "name": "বাংলা",
       "text": {
+        "about.installationOptions": "ইনস্টল করার বিকল্প",
         "inspector.messages": "বার্তা",
         "inspector.resource": "রিসোর্স",
         "inspector.selected": "নির্বাচিত রিসোর্স",
@@ -2114,6 +2120,7 @@
       "code": "pt-BR",
       "name": "Português do Brasil",
       "text": {
+        "about.installationOptions": "Opções de instalação",
         "inspector.messages": "Mensagens",
         "inspector.resource": "Recurso",
         "inspector.selected": "Recurso selecionado",
@@ -2410,6 +2417,7 @@
       "code": "ru",
       "name": "Русский",
       "text": {
+        "about.installationOptions": "Варианты установки",
         "inspector.messages": "Сообщения",
         "inspector.resource": "Ресурс",
         "inspector.selected": "Выбранный ресурс",
@@ -2712,6 +2720,7 @@
       "code": "ja",
       "name": "日本語",
       "text": {
+        "about.installationOptions": "インストール方法",
         "inspector.messages": "メッセージ",
         "inspector.resource": "リソース",
         "inspector.selected": "選択中のリソース",
@@ -3014,6 +3023,7 @@
       "code": "pa",
       "name": "ਪੰਜਾਬੀ",
       "text": {
+        "about.installationOptions": "ਇੰਸਟਾਲ ਕਰਨ ਦੇ ਵਿਕਲਪ",
         "inspector.messages": "ਸੁਨੇਹੇ",
         "inspector.resource": "ਸਰੋਤ",
         "inspector.selected": "ਚੁਣਿਆ ਸਰੋਤ",
@@ -3313,6 +3323,7 @@
       "code": "de",
       "name": "Deutsch",
       "text": {
+        "about.installationOptions": "Bezugsquellen",
         "settings.desktopNotifications": "Benachrichtigungen",
         "notification.resource": "betroffene Ressource",
         "notification.resources": "betroffene Ressourcen",
@@ -3735,6 +3746,7 @@
       "code": "fr",
       "name": "Français",
       "text": {
+        "about.installationOptions": "Options d’installation",
         "inspector.messages": "Messages",
         "inspector.resource": "Ressource",
         "inspector.selected": "Ressource sélectionnée",
@@ -4025,6 +4037,7 @@
       "code": "ur",
       "name": "اردو",
       "text": {
+        "about.installationOptions": "تنصیب کے اختیارات",
         "inspector.messages": "پیغامات",
         "inspector.resource": "وسیلہ",
         "inspector.selected": "منتخب وسیلہ",
@@ -4324,6 +4337,7 @@
       "code": "id",
       "name": "Bahasa Indonesia",
       "text": {
+        "about.installationOptions": "Pilihan instalasi",
         "inspector.messages": "Pesan",
         "inspector.resource": "Sumber daya",
         "inspector.selected": "Sumber daya terpilih",
@@ -4620,6 +4634,7 @@
       "code": "tr",
       "name": "Türkçe",
       "text": {
+        "about.installationOptions": "Kurulum seçenekleri",
         "inspector.messages": "İletiler",
         "inspector.resource": "Kaynak",
         "inspector.selected": "Seçili kaynak",
@@ -4920,6 +4935,7 @@
       "code": "ko",
       "name": "한국어",
       "text": {
+        "about.installationOptions": "설치 방법",
         "inspector.messages": "메시지",
         "inspector.resource": "리소스",
         "inspector.selected": "선택한 리소스",
@@ -5222,6 +5238,7 @@
       "code": "vi",
       "name": "Tiếng Việt",
       "text": {
+        "about.installationOptions": "Tùy chọn cài đặt",
         "inspector.messages": "Thông báo",
         "inspector.resource": "Tài nguyên",
         "inspector.selected": "Tài nguyên đã chọn",
@@ -5523,6 +5540,7 @@
       "code": "it",
       "name": "Italiano",
       "text": {
+        "about.installationOptions": "Opzioni di installazione",
         "inspector.messages": "Messaggi",
         "inspector.resource": "Risorsa",
         "inspector.selected": "Risorsa selezionata",
@@ -5820,6 +5838,7 @@
       "code": "pl",
       "name": "Polski",
       "text": {
+        "about.installationOptions": "Opcje instalacji",
         "inspector.messages": "Komunikaty",
         "inspector.resource": "Zasób",
         "inspector.selected": "Wybrany zasób",
@@ -6119,6 +6138,7 @@
       "code": "nl",
       "name": "Nederlands",
       "text": {
+        "about.installationOptions": "Installatieopties",
         "inspector.messages": "Meldingen",
         "inspector.resource": "Resource",
         "inspector.selected": "Geselecteerde resource",
@@ -6407,6 +6427,7 @@
       "code": "sv",
       "name": "Svenska",
       "text": {
+        "about.installationOptions": "Installationsalternativ",
         "inspector.messages": "Meddelanden",
         "inspector.resource": "Resurs",
         "inspector.selected": "Vald resurs",
