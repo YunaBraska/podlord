@@ -33,8 +33,8 @@ planned_channels: [apple-store, chocolatey, fdroid, flathub, google-play, winget
 
 <section id="opendmg" class="install-step">
   <h2>{% include distribution-icon.html channel="opendmg" %} OpenDMG for macOS</h2>
-  <p>On macOS 14 or later, open OpenDMG, search for <strong>PodLord</strong>, and choose Get. OpenDMG installs the published GitHub release.</p>
-  <p><a class="button" href="https://opendmg.app/#get">Get OpenDMG</a></p>
+  <p>Use OpenDMG on macOS 14 or later to install PodLord from its official GitHub release.</p>
+  <p><a class="button" href="https://opendmg.app/apps/podlord/">View PodLord on OpenDMG</a></p>
 </section>
 
 {% include distribution-plans.html %}
