@@ -47,6 +47,18 @@ repository secrets already exist:
 The first hosted stable workflow run is the remaining proof for this path. It
 is not safe to infer a successful notarization from local configuration.
 
+## Snap Store qualification
+
+The [Snap package workflow](../.github/workflows/snap.yml) wraps the checksum-verified
+Linux archives from one stable GitHub release. The Snap version is that release's
+tag. The workflow checks the installed strict snap on x64 and arm64 under X11
+and Wayland before retaining it as an artifact. It does not publish to the Snap Store.
+
+Snap owns updates and PodLord keeps its profile in the snap's shared user data
+directory across revisions. The pilot covers kubeconfig files selected from
+readable paths. Import from hidden host paths, use of the host password manager,
+and host authentication helpers are not qualified in this package.
+
 ## Mac App Store
 
 The same stable workflow prepares a Universal2 signed `Podlord.pkg`. It uses
