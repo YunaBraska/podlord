@@ -1,15 +1,20 @@
 ---
 layout: default
 title: Get PodLord
-description: Install PodLord with Homebrew on macOS and Linux or download a platform archive.
-planned_channels: [apple-store, chocolatey, fdroid, flathub, google-play, microsoft-store, winget]
+description: Install PodLord from the Microsoft Store on Windows, with Homebrew on macOS and Linux, or from GitHub.
+planned_channels: [apple-store, chocolatey, fdroid, flathub, google-play, winget]
 ---
 
 <header class="page-heading">
   <p class="eyebrow">Get PodLord</p>
   <h1>Install PodLord on macOS, Windows or Linux.</h1>
-  <p>Install with Homebrew on macOS or Linux, or download a package for macOS, Linux or Windows.</p>
+  <p>Use the Microsoft Store on Windows or Homebrew on macOS and Linux. You can also download a package directly from GitHub.</p>
 </header>
+
+<section id="microsoft-store" class="install-step">
+  <h2>{% include distribution-icon.html channel="microsoft-store" %} Microsoft Store for Windows</h2>
+  <p><a class="button" href="{{ site.microsoft_store_url }}">Get PodLord from the Microsoft Store</a></p>
+</section>
 
 <section id="homebrew" class="install-step">
   <h2>{% include distribution-icon.html channel="homebrew" %} Homebrew</h2>
