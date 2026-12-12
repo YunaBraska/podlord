@@ -8,12 +8,20 @@ planned_channels: [apple-store, chocolatey, fdroid, flathub, google-play, winget
 <header class="page-heading">
   <p class="eyebrow">Get PodLord</p>
   <h1>Install PodLord on macOS, Windows or Linux.</h1>
-  <p>Use the Microsoft Store on Windows or Homebrew on macOS and Linux. You can also download a package directly from GitHub.</p>
+  <p>Use the Microsoft Store or Scoop on Windows, or Homebrew on macOS and Linux. You can also download a package directly from GitHub.</p>
 </header>
 
 <section id="microsoft-store" class="install-step">
   <h2>{% include distribution-icon.html channel="microsoft-store" %} Microsoft Store for Windows</h2>
   <p><a class="button" href="{{ site.microsoft_store_url }}">Get PodLord from the Microsoft Store</a></p>
+</section>
+
+<section id="scoop" class="install-step">
+  <h2>Scoop for Windows</h2>
+  <p>In PowerShell with <a href="https://scoop.sh/">Scoop</a> installed, add the <a href="https://github.com/YunaBraska/scoop-bucket">NanoNative bucket</a> once:</p>
+  <pre><code>scoop bucket add nanonative https://github.com/YunaBraska/scoop-bucket
+scoop install nanonative/podlord</code></pre>
+  <p>To update PodLord, run <code>scoop update podlord</code>.</p>
 </section>
 
 <section id="homebrew" class="install-step">
