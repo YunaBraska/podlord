@@ -8,6 +8,7 @@ description: Help for importing clusters, exploring resources and acting safely.
   <p class="eyebrow">Documentation</p>
   <h1>Connect a cluster and inspect a workload.</h1>
   <p>Import a cluster, find a resource quickly and inspect it before taking an action.</p>
+  <p>Get PodLord for <a href="{{ site.opendmg_url }}">macOS on OpenDMG</a> or <a href="{{ site.microsoft_store_url }}">Windows on the Microsoft Store</a>.</p>
 </header>
 
 <section class="section">
