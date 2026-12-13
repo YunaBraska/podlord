@@ -2,7 +2,7 @@
 layout: default
 title: Get PodLord
 description: Install PodLord from the Microsoft Store on Windows, with Homebrew on macOS and Linux, or from GitHub.
-planned_channels: [apple-store, chocolatey, fdroid, flathub, google-play, winget]
+planned_channels: [apple-store, fdroid, flathub, google-play, winget]
 ---
 
 <header class="page-heading">
@@ -22,6 +22,13 @@ planned_channels: [apple-store, chocolatey, fdroid, flathub, google-play, winget
   <pre><code>scoop bucket add nanonative https://github.com/YunaBraska/scoop-bucket
 scoop install nanonative/podlord</code></pre>
   <p>To update PodLord, run <code>scoop update podlord</code>.</p>
+</section>
+
+<section id="chocolatey" class="install-step">
+  <h2>{% include distribution-icon.html channel="chocolatey" %} Chocolatey for Windows</h2>
+  <p>In an administrator PowerShell window with Chocolatey installed, run:</p>
+  <pre><code>choco install podlord</code></pre>
+  <p><a class="button" href="https://community.chocolatey.org/packages/podlord">View PodLord on Chocolatey</a></p>
 </section>
 
 <section id="homebrew" class="install-step">
