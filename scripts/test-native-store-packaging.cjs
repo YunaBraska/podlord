@@ -565,7 +565,8 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
         'test -f "$prefix\/qt-sdk\/lib\/cmake\/Qt6\/Qt6Config.cmake"']) assert.ok(action.includes(output), `Missing toolchain output: ${output}`);
     assert.ok(action.indexOf('Validate pinned macOS toolchain') < action.indexOf('Expose validated toolchain locations'),
         'Toolchain outputs must be emitted only after cache restore or installation is validated.');
-    for (const command of ['brew install cmake ninja python',
+    assert.doesNotMatch(action, /\bbrew (?:install|upgrade|link)\b/, 'Runner prerequisites must not be reinstalled.');
+    for (const command of ['cmake --version', 'ninja --version', 'python3 --version',
         'node --test scripts/test-native-macos-toolchain.cjs scripts/test-native-store-packaging.cjs',
         'xcodebuild -version', 'xcrun --sdk macosx --show-sdk-path', 'xcrun --sdk macosx --show-sdk-version',
         'xcrun --sdk macosx clang --version', 'shasum -a 256',
