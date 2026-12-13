@@ -33,7 +33,7 @@ jobs:
         with:
           persist-credentials: false
       - id: date
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@b56b8eaf19eb997e99c4efef75580f3b18bd1f0a
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@398f8098808ee024f7b727d052ce1e60d09a6677
       - name: Allocate Apple build numbers
         id: apple
         shell: sh
@@ -61,7 +61,7 @@ jobs:
   app_store_upload:
     needs: app_store_package
     if: github.ref == 'refs/heads/main'
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@b56b8eaf19eb997e99c4efef75580f3b18bd1f0a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@398f8098808ee024f7b727d052ce1e60d09a6677
     with:
       app_name: Podlord
     secrets: inherit
@@ -69,7 +69,7 @@ jobs:
   ios_store_upload:
     needs: app_store_package
     if: github.ref == 'refs/heads/main'
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@b56b8eaf19eb997e99c4efef75580f3b18bd1f0a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@398f8098808ee024f7b727d052ce1e60d09a6677
     with:
       app_name: Podlord
       artifact_name: ios-app-store-package
