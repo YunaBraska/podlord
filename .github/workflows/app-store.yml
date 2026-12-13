@@ -4,14 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Three-part native application version.
+        description: UTC date in YYYY.M.D format. Defaults to today.
         required: false
-        default: 0.1.0
         type: string
   workflow_call:
     inputs:
       version:
-        description: Three-part native application version.
+        description: UTC date in YYYY.M.D format. Defaults to today.
         required: true
         type: string
       build_number:
@@ -29,21 +28,34 @@ permissions:
   actions: read
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      value: ${{ steps.date.outputs.version }}
+    steps:
+      - id: date
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
+        with:
+          version: ${{ inputs.version }}
+
   native-preflight:
+    needs: version
     if: inputs.qualified != true
     uses: ./.github/workflows/native.yml
     with:
-      version: ${{ inputs.version || '0.1.0' }}
+      version: ${{ needs.version.outputs.value }}
 
   package:
-    needs: native-preflight
-    if: always() && (inputs.qualified == true || needs.native-preflight.result == 'success')
+    needs: [version, native-preflight]
+    if: ${{ !cancelled() && needs.version.result == 'success' && (inputs.qualified == true || needs.native-preflight.result == 'success') }}
     runs-on: macos-15
     timeout-minutes: 30
     defaults:
       run:
         shell: sh
     steps:
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
@@ -72,7 +84,7 @@ jobs:
       - name: Prepare profile and native Universal2 package
         env:
           PROFILE: ${{ secrets.MACOS_APP_STORE_PROFILE }}
-          VERSION: ${{ inputs.version || '0.1.0' }}
+          VERSION: ${{ needs.version.outputs.value }}
           BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
           set -eu

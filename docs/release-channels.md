@@ -14,15 +14,14 @@ do not submit an app or a beta for review. Manual snapshots can only run on `mai
 Snapshot marketing versions follow the UTC date as `YYYY.M.D` without leading
 zeroes. The stable and snapshot workflows share an ordered delivery queue and
 allocate distinct, increasing Apple build numbers. The iOS signing path uses
-Xcode 26 and preserves the iOS 17 minimum deployment target. Apple must process
+the latest stable Xcode on the runner and requires iOS SDK 27 or later. Apple must process
 uploads before they appear in TestFlight. Tester access is managed there.
 
 The weekly release dispatcher can start `release.yml` only when production
 sources changed since the latest stable tag. The manual release workflow can
 also be forced for a deliberate unchanged release.
 
-The stable workflow resolves one three-part semantic version from the latest
-reachable stable tag. It passes that version to all native packages. It reuses
+The stable workflow passes one UTC date from the shared `app-version` action to all native packages. The latest tag identifies changes, not the next version. It reuses
 only artifacts created for the same commit. A failed qualification, package,
 signature or notarization stops before tag and GitHub Release creation.
 

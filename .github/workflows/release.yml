@@ -29,7 +29,7 @@ jobs:
       contents: read
     outputs:
       latest_tag: ${{ steps.latest_tag.outputs.latest_tag }}
-      version: ${{ steps.apple.outputs.version }}
+      version: ${{ steps.date.outputs.version }}
       macos_build_number: ${{ steps.apple.outputs.macos_build_number }}
       ios_build_number: ${{ steps.apple.outputs.ios_build_number }}
     steps:
@@ -45,7 +45,9 @@ jobs:
           latest_tag=$(git tag --merged HEAD --sort=-creatordate | awk '/^v?[0-9]+\.[0-9]+\.[0-9]+$/ { print; exit }')
           printf 'latest_tag=%s\n' "${latest_tag:-none}"
           printf 'latest_tag=%s\n' "$latest_tag" >> "$GITHUB_OUTPUT"
-      - name: Resolve the UTC release version and Apple build numbers
+      - id: date
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
+      - name: Allocate Apple build numbers
         id: apple
         shell: sh
         run: |
@@ -118,6 +120,7 @@ jobs:
       actions: read
       contents: read
     steps:
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -223,7 +226,7 @@ jobs:
     if: needs.mode.outputs.release == 'true' && needs.app_store_package.result == 'success'
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@ae39d5fc06cfe92e903872f97ab96548ddf3736a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
     with:
       app_name: Podlord
     secrets: inherit
@@ -233,7 +236,7 @@ jobs:
     if: needs.mode.outputs.release == 'true' && needs.ios_store_package.result == 'success'
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@ae39d5fc06cfe92e903872f97ab96548ddf3736a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
     with:
       app_name: Podlord
       artifact_name: ios-app-store-package
@@ -246,7 +249,7 @@ jobs:
     permissions:
       actions: read
       contents: write
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@3e8fe1fcc70c182f9f2d7012955811bae553d6d4
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
     with:
       artifact_name: release-assets-podlord-${{ github.sha }}
       commit_sha: ${{ github.sha }}
@@ -265,7 +268,7 @@ jobs:
     if: ${{ !cancelled() && (needs.release.result == 'success' || inputs.chocolatey_version != '') }}
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@cc8efd5863d97df29d3505750257cc9719d7dd16
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
     with:
       package_id: podlord
       display_name: PodLord

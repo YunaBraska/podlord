@@ -27,17 +27,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     outputs:
-      value: ${{ steps.version.outputs.value }}
+      value: ${{ steps.version.outputs.version }}
     steps:
       - id: version
-        shell: sh
-        env:
-          STABLE_VERSION: ${{ inputs.version }}
-        run: |
-          set -eu
-          version=${STABLE_VERSION:-$(date -u +%Y.%-m.%-d)}
-          test "$(date -u -d "$(printf '%s' "$version" | tr . -)" +%Y.%-m.%-d)" = "$version"
-          printf 'value=%s\n' "$version" >> "$GITHUB_OUTPUT"
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
+        with:
+          version: ${{ inputs.version }}
 
   build:
     needs: version
@@ -48,7 +43,7 @@ jobs:
 
   package:
     needs: [version, build]
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_windows_msix.yml@e5f63688370ec00b27c71d8767597fc138f5273f
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_windows_msix.yml@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
     with:
       version: ${{ needs.version.outputs.value }}
       source_artifact: store-windows-x64

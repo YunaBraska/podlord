@@ -4,9 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Three-part native application version.
+        description: UTC date in YYYY.M.D format. Defaults to today.
         required: false
-        default: 0.1.0
         type: string
       preview_ios_build_number:
         description: Optional Apple build number for a signed IPA artifact. CI never uploads to Apple.
@@ -15,9 +14,8 @@ on:
   workflow_call:
     inputs:
       version:
-        description: Three-part native application version.
+        description: UTC date in YYYY.M.D format. Defaults to today.
         required: false
-        default: 0.1.0
         type: string
       ios_store_build_number:
         description: Sign the iOS qualification build with this Apple build number.
@@ -33,25 +31,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      value: ${{ steps.date.outputs.version }}
+    steps:
+      - id: date
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
+        with:
+          version: ${{ inputs.version }}
+
+  changes:
+    if: github.event_name == 'pull_request'
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
+
   ios-package:
+    needs: version
     if: inputs.preview_ios_build_number
     uses: ./.github/workflows/native-ios.yml
     with:
-      version: ${{ inputs.version || '0.1.0' }}
+      version: ${{ needs.version.outputs.value }}
       store_package: true
       build_number: ${{ inputs.preview_ios_build_number }}
     secrets: inherit
 
   native-preflight:
-    if: ${{ !inputs.preview_ios_build_number }}
+    needs: [changes, version]
+    if: ${{ !cancelled() && needs.version.result == 'success' && !inputs.preview_ios_build_number && needs.changes.outputs.docs_only != 'true' }}
     uses: ./.github/workflows/native-qualify.yml
     with:
-      version: ${{ inputs.version || '0.1.0' }}
+      version: ${{ needs.version.outputs.value }}
       ios_store_build_number: ${{ inputs.ios_store_build_number }}
     secrets: inherit
   build:
-    if: always() && !inputs.preview_ios_build_number
-    needs: native-preflight
+    if: always() && !inputs.preview_ios_build_number && needs.changes.outputs.docs_only != 'true'
+    needs: [changes, native-preflight]
     runs-on: ubuntu-24.04
     steps:
       - name: Require the complete native candidate

@@ -4,9 +4,8 @@ on:
   workflow_call:
     inputs:
       version:
-        description: Three-part native application version.
-        required: false
-        default: 0.1.0
+        description: UTC date from the release coordinator (YYYY.M.D).
+        required: true
         type: string
       ios_store_build_number:
         description: Sign the iOS qualification build with this Apple build number.
@@ -19,16 +18,15 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Three-part native application version.
-        required: false
-        default: 0.1.0
+        description: UTC date from the release coordinator (YYYY.M.D).
+        required: true
         type: string
 
 permissions:
   contents: read
 
 env:
-  PODLORD_VERSION: ${{ inputs.version || '0.1.0' }}
+  PODLORD_VERSION: ${{ inputs.version }}
 
 jobs:
   linux:
@@ -230,6 +228,7 @@ jobs:
       PODLORD_TEST_JOBS: '6'
     steps:
       - uses: actions/checkout@v7
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
@@ -303,6 +302,7 @@ jobs:
         shell: sh
     steps:
       - uses: actions/checkout@v7
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
@@ -421,7 +421,7 @@ jobs:
     if: '!inputs.windows_store'
     uses: ./.github/workflows/native-ios.yml
     with:
-      version: ${{ inputs.version || '0.1.0' }}
+      version: ${{ inputs.version }}
       store_package: ${{ inputs.ios_store_build_number != '' }}
       build_number: ${{ inputs.ios_store_build_number }}
     secrets: inherit
