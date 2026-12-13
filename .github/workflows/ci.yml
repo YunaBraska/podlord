@@ -38,13 +38,13 @@ jobs:
       value: ${{ steps.date.outputs.version }}
     steps:
       - id: date
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@b56b8eaf19eb997e99c4efef75580f3b18bd1f0a
         with:
           version: ${{ inputs.version }}
 
   changes:
     if: github.event_name == 'pull_request'
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@b56b8eaf19eb997e99c4efef75580f3b18bd1f0a
 
   ios-package:
     needs: version
