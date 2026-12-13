@@ -10,16 +10,18 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Install native build dependencies
+    - name: Verify native runner dependencies
       shell: sh
       run: |
         mkdir -p "$RUNNER_TEMP/native-radar-failures"
         printf 'PODLORD_RADAR_ACTION_EVIDENCE=%s/native-radar-failures\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
-        brew install cmake ninja python
+        # The runner includes these tools. Reinstalling Python can conflict with its existing links.
+        cmake --version
+        ninja --version
+        python3 --version
         node --test scripts/test-native-macos-toolchain.cjs scripts/test-native-store-packaging.cjs
         printf 'PODLORD_NATIVE_BUILD_DIR=%s/podlord-native-build\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
         printf '%s/qt-sdk/bin\n' "$RUNNER_TEMP/native-toolchain" >> "$GITHUB_PATH"
-        cmake --version
         xcrun clang --version
     - name: Resolve exact macOS toolchain cache identity
       id: macos-toolchain-key

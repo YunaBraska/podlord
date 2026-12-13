@@ -350,6 +350,19 @@ function ciJob(workflow, name) {
     return workflow.split(heading)[1].split(/\n  [a-z][a-z0-9_-]*:\n/)[0];
 }
 
+test('native packages never default to a placeholder version', async () => {
+    for (const name of ['ci', 'app-store', 'native', 'native-qualify', 'native-linux-package']) {
+        const flow = await fs.readFile(path.join(root, '.github/workflows', name + '.yml'), 'utf8');
+        assert.doesNotMatch(flow, /0\.1\.0/, name);
+        if (['ci', 'app-store'].includes(name)) {
+            assert.match(ciJob(flow.split("\njobs:\n")[1], 'version'), /actions\/app-version@[a-f0-9]{40}/);
+            assert.match(ciJob(flow, 'native-preflight'), /needs\.version\.outputs\.value/);
+        } else {
+            assert.match(flow, /version:\n +description:[^\n]+\n +required: true/);
+        }
+    }
+});
+
 test('pull requests and snapshots reuse the same native qualification', async () => {
     const workflow = await fs.readFile(path.join(root, '.github/workflows/ci.yml'), 'utf8');
     const request = await fs.readFile(path.join(root, '.github/workflows/build-pr.yml'), 'utf8');
@@ -357,9 +370,11 @@ test('pull requests and snapshots reuse the same native qualification', async ()
     const pullRequest = request.split('  pull_request:\n')[1].split('\n  workflow_dispatch:')[0];
     const snapshotPush = snapshot.split('  push:\n')[1].split('\n  workflow_dispatch:')[0];
     assert.doesNotMatch(pullRequest, /paths|branches|if:/);
-    assert.ok(snapshotPush.includes('    paths-ignore:\n' +
-        '      - docs/Page/**\n' +
-        '      - .github/workflows/product-pages.yml'));
+    for (const path of ['README.md', 'docs/Page/**', 'docs/app-store/**', '.github/workflows/product-pages.yml'])
+        assert.ok(snapshotPush.includes('      - ' + path));
+    assert.match(ciJob(workflow, 'changes'), /wc_app_changes\.yml@[a-f0-9]{40}/);
+    for (const name of ['native-preflight', 'build'])
+        assert.match(ciJob(workflow, name), /needs\.changes\.outputs\.docs_only != 'true'/);
     for (const event of ['opened', 'synchronize', 'reopened'])
         assert.ok(pullRequest.includes('      - ' + event));
     assert.doesNotMatch(workflow, /  pull_request:|  push:/);
@@ -369,7 +384,7 @@ test('pull requests and snapshots reuse the same native qualification', async ()
     assert.match(ciJob(snapshot, 'build'), /uses: \.\/\.github\/workflows\/ci\.yml/);
     assert.match(ciJob(workflow, 'native-preflight'), /uses: \.\/\.github\/workflows\/native-qualify\.yml/);
     assert.match(ciJob(workflow, 'build'), /if: always\(\) && !inputs\.preview_ios_build_number/);
-    assert.match(ciJob(workflow, 'build'), /needs: native-preflight/);
+    assert.match(ciJob(workflow, 'build'), /needs: \[changes, native-preflight\]/);
 });
 
 test('a signed iOS preview builds only the device package without a Store upload', async () => {
@@ -378,7 +393,7 @@ test('a signed iOS preview builds only the device package without a Store upload
     assert.match(preview, /if: inputs\.preview_ios_build_number/);
     assert.match(preview, /uses: \.\/\.github\/workflows\/native-ios\.yml/);
     assert.match(preview, /store_package: true/);
-    assert.match(ciJob(workflow, 'native-preflight'), /if: \$\{\{ !inputs\.preview_ios_build_number \}\}/);
+    assert.match(ciJob(workflow, 'native-preflight'), /if: \$\{\{ !cancelled\(\) && needs\.version\.result == 'success' && !inputs\.preview_ios_build_number && needs\.changes\.outputs\.docs_only != 'true' \}\}/);
     assert.doesNotMatch(workflow, /app_store_upload|altool|upload-package/);
 });
 
@@ -429,32 +444,33 @@ test('snapshot and stable Apple uploads share a queue without canceling earlier 
     for (const name of ['build-merge.yml', 'release.yml']) {
         const workflow = await fs.readFile(path.join(root, '.github/workflows', name), 'utf8');
         assert.match(workflow, /concurrency:\n  group: .*github\.ref == 'refs\/heads\/main' && 'podlord-apple-delivery'.*\n  queue: max/);
+        assert.match(ciJob(workflow, 'version'), /actions\/app-version@[a-f0-9]{40}/);
         assert.match(ciJob(workflow, 'version'), /metadata=\$\(sh scripts\/apple-delivery-version\.sh\)/);
         assert.match(ciJob(workflow, 'app_store_package'), /build_number: \$\{\{ needs\.version\.outputs\.macos_build_number \}\}/);
     }
 });
 
 for (const [scenario, clock, expected] of [
-    ['UTC date below month and day ten', '1767312000 2026 01 02', ['2026.1.2', '3003.45.60', '3003.45.61']],
-    ['later build on the same date', '1767312005 2026 01 02', ['2026.1.2', '3003.45.62', '3003.45.63']],
-    ['next UTC date', '1767398400 2026 01 03', ['2026.1.3', '3006.91.20', '3006.91.21']],
+    ['first Apple build number pair', '1767312000', ['3003.45.60', '3003.45.61']],
+    ['later build on the same date', '1767312005', ['3003.45.62', '3003.45.63']],
+    ['next UTC date', '1767398400', ['3006.91.20', '3006.91.21']],
     ['invalid timestamp', 'invalid', null],
-    ['date before reserved epoch', '1767225599 2025 12 31', null],
-    ['exhausted Apple number range', '1942225600 2031 07 19', null],
+    ['date before reserved epoch', '1767225599', null],
+    ['exhausted Apple number range', '1942225600', null],
 ]) {
     test(`Apple delivery version: ${scenario}`, async t => {
         const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-apple-clock-'));
         t.after(() => fs.rm(directory, {recursive: true, force: true}));
         await fs.writeFile(path.join(directory, 'date'),
-            '#!/bin/sh\n[ "$*" = "-u +%s %Y %m %d" ] || exit 1\nprintf "%s\\n" "$CLOCK"\n', {mode: 0o700});
+            '#!/bin/sh\n[ "$*" = "-u +%s" ] || exit 1\nprintf "%s\\n" "$CLOCK"\n', {mode: 0o700});
         const result = spawnSync('/bin/sh', [path.join(__dirname, 'apple-delivery-version.sh')], {
             encoding: 'utf8', timeout: 10000, env: {...process.env, PATH: `${directory}:${process.env.PATH}`, CLOCK: clock},
         });
         assert.ifError(result.error);
         assert.equal(result.status, expected ? 0 : 1, result.stdout + result.stderr);
         if (expected) {
-            const [version, macos, ios] = expected;
-            assert.equal(result.stdout, `version=${version}\nmacos_build_number=${macos}\nios_build_number=${ios}\n`);
+            const [macos, ios] = expected;
+            assert.equal(result.stdout, `macos_build_number=${macos}\nios_build_number=${ios}\n`);
         } else {
             assert.equal(result.stdout, '');
         }
@@ -468,7 +484,7 @@ test('stable releases qualify once and publish verified assets independently of 
     assert.match(release, /github\.event\.repository\.default_branch/);
     assert.doesNotMatch(release, /GITHUB_DEFAULT_BRANCH/);
     assert.doesNotMatch(release, /semver_strategy|next_patch|next_minor|next_major/);
-    assert.match(ciJob(release, 'version'), /version: \$\{\{ steps\.apple\.outputs\.version \}\}/);
+    assert.match(ciJob(release, 'version'), /version: \$\{\{ steps\.date\.outputs\.version \}\}/);
     assert.match(ciJob(release, 'mode'), /git show-ref --verify --quiet "refs\/tags\/\$VERSION"/);
     assert.match(ciJob(release, 'qualify'), /uses: \.\/\.github\/workflows\/native-qualify\.yml/);
     assert.match(ciJob(release, 'direct_macos'), /SOURCE_COMMIT/);
@@ -565,7 +581,8 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
         'test -f "$prefix\/qt-sdk\/lib\/cmake\/Qt6\/Qt6Config.cmake"']) assert.ok(action.includes(output), `Missing toolchain output: ${output}`);
     assert.ok(action.indexOf('Validate pinned macOS toolchain') < action.indexOf('Expose validated toolchain locations'),
         'Toolchain outputs must be emitted only after cache restore or installation is validated.');
-    for (const command of ['brew install cmake ninja python',
+    assert.doesNotMatch(action, /\bbrew (?:install|upgrade|link)\b/, 'Runner prerequisites must not be reinstalled.');
+    for (const command of ['cmake --version', 'ninja --version', 'python3 --version',
         'node --test scripts/test-native-macos-toolchain.cjs scripts/test-native-store-packaging.cjs',
         'xcodebuild -version', 'xcrun --sdk macosx --show-sdk-path', 'xcrun --sdk macosx --show-sdk-version',
         'xcrun --sdk macosx clang --version', 'shasum -a 256',
@@ -628,7 +645,7 @@ test('native package consumers await the complete workflow and select their own 
         assert.ok(ciJob(workflow, 'native-preflight').includes('uses: ./.github/workflows/native.yml'));
         assert.doesNotMatch(workflow, /native-preflight-macos-15/);
     }
-    assert.match(store, /needs: native-preflight/);
+    assert.match(store, /needs: \[version, native-preflight\]/);
     const qualificationNeeds = ciJob(qualification, 'candidate').match(/^    needs: \[([^\]\r\n]+)\]$/m);
     assert.ok(qualificationNeeds, 'The native collector must declare its complete prerequisite list');
     const dependencies = new Set(qualificationNeeds[1].split(',').map(value => value.trim()));
@@ -667,6 +684,7 @@ test('Store package normalizes application readability before productbuild', asy
 test('iOS Store package signs and validates final embedded frameworks', async () => {
     const workflow = await fs.readFile(path.join(root, '.github/workflows/native-ios.yml'), 'utf8');
     const privacyInstaller = await fs.readFile(path.join(root, 'scripts/install-native-ios-privacy.cmake'), 'utf8');
+    assert.doesNotMatch(workflow, /\bbrew (?:install|upgrade|link)\b/, 'Runner prerequisites must not be reinstalled.');
     assert.doesNotMatch(workflow, /QT_NO_FFMPEG_XCODE_EMBED_FRAMEWORKS_CODE_SIGN_ON_COPY/);
     assert.match(workflow, /find "\$app\/Frameworks" -type d -name '\*\.framework' -print/);
     assert.match(workflow, /codesign --force --sign "\$SIGNING_IDENTITY" "\$framework"/);
