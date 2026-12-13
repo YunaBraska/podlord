@@ -4,23 +4,21 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Three-part native application version.
-        required: false
-        default: 0.1.0
+        description: UTC date from the release coordinator (YYYY.M.D).
+        required: true
         type: string
   workflow_call:
     inputs:
       version:
-        description: Three-part native application version.
-        required: false
-        default: 0.1.0
+        description: UTC date from the release coordinator (YYYY.M.D).
+        required: true
         type: string
 
 permissions:
   contents: read
 
 env:
-  PODLORD_VERSION: ${{ inputs.version || '0.1.0' }}
+  PODLORD_VERSION: ${{ inputs.version }}
 
 concurrency:
   group: native-linux-trial-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
