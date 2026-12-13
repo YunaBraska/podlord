@@ -683,6 +683,7 @@ test('Store package normalizes application readability before productbuild', asy
 test('iOS Store package signs and validates final embedded frameworks', async () => {
     const workflow = await fs.readFile(path.join(root, '.github/workflows/native-ios.yml'), 'utf8');
     const privacyInstaller = await fs.readFile(path.join(root, 'scripts/install-native-ios-privacy.cmake'), 'utf8');
+    assert.doesNotMatch(workflow, /\bbrew (?:install|upgrade|link)\b/, 'Runner prerequisites must not be reinstalled.');
     assert.doesNotMatch(workflow, /QT_NO_FFMPEG_XCODE_EMBED_FRAMEWORKS_CODE_SIGN_ON_COPY/);
     assert.match(workflow, /find "\$app\/Frameworks" -type d -name '\*\.framework' -print/);
     assert.match(workflow, /codesign --force --sign "\$SIGNING_IDENTITY" "\$framework"/);

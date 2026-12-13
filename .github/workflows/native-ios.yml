@@ -47,8 +47,6 @@ jobs:
           sdk_version=$(xcrun --sdk iphoneos --show-sdk-version)
           printf 'iPhoneOS SDK: %s\n' "$sdk_version"
           test "${sdk_version%%.*}" -ge 27
-      - name: Install public iOS build dependencies
-        run: brew install cmake ninja python
       - name: Verify iOS installer contracts before building the SDK
         run: node --test scripts/test-native-ios-toolchain.cjs
       - name: Resolve exact iOS toolchain cache identity
