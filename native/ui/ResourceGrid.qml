@@ -344,7 +344,7 @@ ColumnLayout {
                     && !(grid.Window.window && grid.Window.window.touchLayout)
                 cursorShape: Qt.SizeHorCursor
                 preventStealing: true
-                readonly property int visualColumn: grid.visualOrder.indexOf(column)
+                readonly property int visualColumn: grid.visualOrder.indexOf(headerButton.column)
                 property real originX: 0
                 property real originWidth: 0
                 onPressed: mouse => {

@@ -35,7 +35,7 @@ jobs:
       value: ${{ steps.date.outputs.version }}
     steps:
       - id: date
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@398f8098808ee024f7b727d052ce1e60d09a6677
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
         with:
           version: ${{ inputs.version }}
 
@@ -55,7 +55,7 @@ jobs:
       run:
         shell: sh
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@398f8098808ee024f7b727d052ce1e60d09a6677
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:

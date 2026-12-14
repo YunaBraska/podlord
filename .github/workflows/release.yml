@@ -1,4 +1,4 @@
-name: Release
+name: "🏷️ CD · Release"
 # yuna-release: true
 
 on:
@@ -28,7 +28,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      latest_tag: ${{ steps.latest_tag.outputs.latest_tag }}
+      release: ${{ steps.date.outputs.release }}
       version: ${{ steps.date.outputs.version }}
       macos_build_number: ${{ steps.apple.outputs.macos_build_number }}
       ios_build_number: ${{ steps.apple.outputs.ios_build_number }}
@@ -37,16 +37,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Read latest stable tag
-        id: latest_tag
-        shell: sh
-        run: |
-          set -eu
-          latest_tag=$(git tag --merged HEAD --sort=-creatordate | awk '/^v?[0-9]+\.[0-9]+\.[0-9]+$/ { print; exit }')
-          printf 'latest_tag=%s\n' "${latest_tag:-none}"
-          printf 'latest_tag=%s\n' "$latest_tag" >> "$GITHUB_OUTPUT"
       - id: date
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@398f8098808ee024f7b727d052ce1e60d09a6677
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
+        with:
+          release: ${{ inputs.force && 'force' || 'auto' }}
       - name: Allocate Apple build numbers
         id: apple
         shell: sh
@@ -55,56 +49,9 @@ jobs:
           metadata=$(sh scripts/apple-delivery-version.sh)
           printf '%s\n' "$metadata" >> "$GITHUB_OUTPUT"
 
-  mode:
-    needs: version
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    outputs:
-      release: ${{ steps.release_info.outputs.release }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Select release mode
-        id: release_info
-        shell: sh
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          LATEST_TAG: ${{ needs.version.outputs.latest_tag }}
-          FORCE: ${{ inputs.force }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          set -eu
-          release=false
-          if [ "$FORCE" = true ] || [ -z "$LATEST_TAG" ]; then
-            release=true
-          elif git diff --name-only "$LATEST_TAG"..HEAD | while IFS= read -r path; do
-            case "$path" in
-              README*|*/README*|docs/*|*/docs/*|*.md|.github/*|.editorconfig|.gitignore|LICENSE*|*/LICENSE*|\
-              test/*|tests/*|spec/*|specs/*|*/test/*|*/tests/*|*/spec/*|*/specs/*|\
-              example/*|examples/*|benchmark/*|benchmarks/*|*/example/*|*/examples/*|*/benchmark/*|*/benchmarks/*)
-                ;;
-              *)
-                exit 1
-                ;;
-            esac
-          done; then
-            :
-          else
-            release=true
-          fi
-          if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ] || git show-ref --verify --quiet "refs/tags/$VERSION" || git show-ref --verify --quiet "refs/tags/v$VERSION"; then
-            release=false
-          fi
-          printf 'release=%s\n' "$release"
-          printf 'release=%s\n' "$release" >> "$GITHUB_OUTPUT"
-
   qualify:
-    needs: [version, mode]
-    if: needs.mode.outputs.release == 'true'
+    needs: version
+    if: needs.version.outputs.release == 'true'
     permissions:
       actions: read
       contents: read
@@ -120,7 +67,7 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@398f8098808ee024f7b727d052ce1e60d09a6677
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -222,21 +169,21 @@ jobs:
     secrets: inherit
 
   app_store_upload:
-    needs: [mode, app_store_package]
-    if: needs.mode.outputs.release == 'true' && needs.app_store_package.result == 'success'
+    needs: [version, app_store_package]
+    if: needs.version.outputs.release == 'true' && needs.app_store_package.result == 'success'
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@398f8098808ee024f7b727d052ce1e60d09a6677
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
     with:
       app_name: Podlord
     secrets: inherit
 
   ios_store_upload:
-    needs: [mode, ios_store_package]
-    if: needs.mode.outputs.release == 'true' && needs.ios_store_package.result == 'success'
+    needs: [version, ios_store_package]
+    if: needs.version.outputs.release == 'true' && needs.ios_store_package.result == 'success'
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@398f8098808ee024f7b727d052ce1e60d09a6677
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
     with:
       app_name: Podlord
       artifact_name: ios-app-store-package
@@ -244,12 +191,12 @@ jobs:
     secrets: inherit
 
   release:
-    needs: [version, mode, direct_macos, app_store_package, ios_store_package]
-    if: needs.mode.outputs.release == 'true' && needs.direct_macos.result == 'success' && needs.app_store_package.result == 'success' && needs.ios_store_package.result == 'success'
+    needs: [version, direct_macos, app_store_package, ios_store_package]
+    if: needs.version.outputs.release == 'true' && needs.direct_macos.result == 'success' && needs.app_store_package.result == 'success' && needs.ios_store_package.result == 'success'
     permissions:
       actions: read
       contents: write
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@398f8098808ee024f7b727d052ce1e60d09a6677
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
     with:
       artifact_name: release-assets-podlord-${{ github.sha }}
       commit_sha: ${{ github.sha }}
@@ -268,7 +215,7 @@ jobs:
     if: ${{ !cancelled() && (needs.release.result == 'success' || inputs.chocolatey_version != '') }}
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@398f8098808ee024f7b727d052ce1e60d09a6677
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
     with:
       package_id: podlord
       display_name: PodLord

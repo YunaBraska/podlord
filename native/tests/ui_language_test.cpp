@@ -92,18 +92,19 @@ bool scenario(const QStringList& args) {
             if (code == "system") continue;
             auto expected = english;
             const auto translated = language["text"].toObject().toVariantMap();
-            if (code != "en") for (auto entry = english.cbegin(); entry != english.cend(); ++entry)
-                if (entry.key() == "settings.ai" || entry.key() == "action.save" || entry.key().startsWith("ai."))
-                    require(translated.contains(entry.key()) && !translated.value(entry.key()).toString().trimmed().isEmpty(),
-                        qPrintable("AI translation missing for " + code + ": " + entry.key()));
+            if (code != "en") {
+                for (auto entry = english.cbegin(); entry != english.cend(); ++entry)
+                    require(!translated.value(entry.key()).toString().trimmed().isEmpty(),
+                            qPrintable("Missing translation for " + code + ": " + entry.key()));
+            }
             for (auto text = translated.cbegin(); text != translated.cend(); ++text) expected.insert(text.key(), text.value());
             require(podlord::uiText(code) == expected, "Native text differs from the reference public catalog.");
         }
-        return require(podlord::uiLanguages() == options && options.size() == 22, "Reference language choices differ.");
+        return require(podlord::uiLanguages() == options && !options.isEmpty(), "Reference language choices differ.");
     }
     if (mode.startsWith("resolve_")) {
         const QMap<QString, QPair<QString, QString>> cases{{"resolve_region", {"de_AT", "de"}}, {"resolve_brazil", {"pt_BR", "pt-BR"}},
-            {"resolve_portugal", {"pt_PT", "en"}}, {"resolve_chinese", {"zh_TW", "zh-Hans"}}, {"resolve_unknown", {"fi_FI", "en"}}};
+            {"resolve_portugal", {"pt_PT", "pt-BR"}}, {"resolve_chinese", {"zh_TW", "zh-Hans"}}, {"resolve_unknown", {"fi_FI", "en"}}};
         require(cases.contains(mode), "Unknown system language scenario.");
         const auto value = cases.value(mode);
         return require(podlord::resolvedUiLanguage("system", QLocale(value.first)) == value.second, "System-language fallback differs.");

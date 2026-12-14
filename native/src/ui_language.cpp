@@ -50,7 +50,10 @@ QString resolvedUiLanguage(const QString& setting, const QLocale& system) {
     for (const auto& candidate : {system.name(QLocale::TagSeparator::Dash), QLocale::languageToCode(system.language())})
         for (const auto& language : catalog())
             if (language.code.compare(candidate, Qt::CaseInsensitive) == 0) return language.code;
-    return system.language() == QLocale::Chinese ? QString("zh-Hans") : QString("en");
+    const auto base = QLocale::languageToCode(system.language()) + '-';
+    for (const auto& language : catalog())
+        if (language.code.startsWith(base, Qt::CaseInsensitive)) return language.code;
+    return "en";
 }
 QVariantMap uiText(const QString& setting, const QLocale& system) {
     const auto code = resolvedUiLanguage(setting, system);
