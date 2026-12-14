@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PodLord
+Comment=Explore and troubleshoot Kubernetes clusters
+Exec=podlord %f
+Icon=${SNAP}/meta/gui/icon.png
+Terminal=false
+Categories=Development;System;

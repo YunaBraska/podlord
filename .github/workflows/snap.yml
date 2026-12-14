@@ -1,0 +1,24 @@
+name: Snap package
+
+on:
+  pull_request:
+    paths:
+      - snap/**
+      - .github/workflows/snap.yml
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Stable GitHub release to package. Blank uses the latest stable release.
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_snap_package.yml@2783db6084b1ba3e1d0dfce18232588fe85fdc7e
+    with:
+      snap_name: podlord
+      amd64_asset: podlord-native-linux-x64.tar.gz
+      arm64_asset: podlord-native-linux-arm64.tar.gz
+      release_tag: ${{ inputs.release_tag }}
