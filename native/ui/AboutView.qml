@@ -68,6 +68,26 @@ ColumnLayout {
         IconButton { glyph: ""; showText: true; font.bold: true; objectName: "aboutReleasePage"; visible: workspace.releaseUpdates.state.releaseUrl !== ""; text: "Release notes"; Accessible.description: "Open the verified project release page; does not install software"; onClicked: workspace.releaseUpdates.openRelease() }
     }
     SelectableText { objectName: "aboutUpdateCheckedAt"; Layout.fillWidth: true; visible: workspace.releaseUpdates.state.lastCheckedAt !== ""; text: workspace.uiText["update.lastChecked"] + ": " + workspace.displayDateTime(workspace.releaseUpdates.state.lastCheckedAt); textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.muted }
+    SelectableText { text: workspace.uiText["about.projectHeading"]; font.bold: true; color: workspace.appearanceColors.accent }
+    Flow {
+        Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 6
+        Repeater {
+            model: about.visible ? [
+                {id: "Installation", text: workspace.uiText["about.installationOptions"], url: "https://yunabraska.github.io/podlord/install.html"},
+                {id: "Privacy", text: workspace.uiText["about.privacyPolicy"], url: "https://yunabraska.github.io/podlord/privacy.html"},
+                {id: "Project", text: workspace.uiText["about.githubRepo"], url: "https://github.com/YunaBraska/podlord"},
+                {id: "Issues", text: workspace.uiText["about.createIssue"], url: "https://github.com/YunaBraska/podlord/issues/new"},
+                {id: "Star", text: workspace.uiText["about.starRepo"], url: "https://github.com/YunaBraska/podlord/stargazers"}
+            ] : []
+            LinkButton {}
+        }
+    }
+    Flow {
+        Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 6
+        IconButton { glyph: ""; showText: true; font.bold: true; objectName: "aboutLicense"; text: "License"; Accessible.name: "Podlord MIT license"; onClicked: { licenseDialog.title = "Podlord license"; licenseText.text = workspace.applicationLicense(); licenseDialog.open() } }
+        IconButton { glyph: ""; showText: true; font.bold: true; objectName: "aboutDependencyNotices"; text: "Third-party notices"; Accessible.name: "Read complete bundled dependency license texts"; onClicked: { licenseDialog.title = "Third-party notices"; licenseText.text = workspace.dependencyNotices(); licenseDialog.open() } }
+    }
+    SelectableText { Layout.fillWidth: true; text: "Qt, FFmpeg, OpenSSL, yaml-cpp and libvterm retain their own licenses. Podlord's license does not replace their distribution obligations."; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.muted }
     SelectableText { visible: workspace.donationLinks.length > 0; text: workspace.uiText["about.supportHeading"]; font.bold: true; color: workspace.appearanceColors.accent }
     Flow {
         visible: workspace.donationLinks.length > 0
@@ -79,25 +99,6 @@ ColumnLayout {
             LinkButton {}
         }
     }
-    SelectableText { text: workspace.uiText["about.projectHeading"]; font.bold: true; color: workspace.appearanceColors.accent }
-    Flow {
-        Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 6
-        Repeater {
-            model: about.visible ? [
-                {id: "Star", text: workspace.uiText["about.starRepo"], url: "https://github.com/YunaBraska/podlord/stargazers"},
-                {id: "Project", text: workspace.uiText["about.githubRepo"], url: "https://github.com/YunaBraska/podlord"},
-                {id: "Issues", text: workspace.uiText["about.createIssue"], url: "https://github.com/YunaBraska/podlord/issues/new"},
-                {id: "Privacy", text: workspace.uiText["about.privacyPolicy"], url: "https://yunabraska.github.io/podlord/privacy.html"}
-            ] : []
-            LinkButton {}
-        }
-    }
-    Flow {
-        Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 6
-        IconButton { glyph: ""; showText: true; font.bold: true; objectName: "aboutLicense"; text: "License"; Accessible.name: "Podlord MIT license"; onClicked: { licenseDialog.title = "Podlord license"; licenseText.text = workspace.applicationLicense(); licenseDialog.open() } }
-        IconButton { glyph: ""; showText: true; font.bold: true; objectName: "aboutDependencyNotices"; text: "Third-party notices"; Accessible.name: "Read complete bundled dependency license texts"; onClicked: { licenseDialog.title = "Third-party notices"; licenseText.text = workspace.dependencyNotices(); licenseDialog.open() } }
-    }
-    SelectableText { Layout.fillWidth: true; text: "Qt, FFmpeg, OpenSSL, yaml-cpp and libvterm retain their own licenses. Podlord's license does not replace their distribution obligations."; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.muted }
 
     SelectableText { objectName: "aboutLinkError"; Layout.fillWidth: true; visible: text !== ""; text: about.linkError; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: workspace.appearanceColors.danger }
     ModalDialog {
