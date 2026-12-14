@@ -46,6 +46,7 @@ bool run(const QString& scenario) {
     if (scenario == "original_audio") return !item(window->contentItem(), "aboutSoundCredits")
         && item(window->contentItem(), "aboutDependencyNotices") && requests.isEmpty() && browser.urls.isEmpty();
     const QMap<QString, QPair<QString, QString>> links{
+        {"installation", {"aboutInstallation", "https://yunabraska.github.io/podlord/install.html"}},
         {"project", {"aboutProject", "https://github.com/YunaBraska/podlord"}},
         {"privacy", {"aboutPrivacy", "https://yunabraska.github.io/podlord/privacy.html"}},
         {"issues", {"aboutIssues", "https://github.com/YunaBraska/podlord/issues/new"}},
