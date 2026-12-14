@@ -21,6 +21,13 @@ int main(int argc, char** argv) {
         std::fprintf(stdout, "Technology projection for 20,000 Pods: %lld ms\n", static_cast<long long>(clock.elapsed()));
         CHECK(inventory.software.size() == 1 && inventory.software.first().toMap().value("count") == 20000);
         CHECK(inventory.softwareResources.value("registry.example/worker").size() == 20000);
+        clock.restart();
+        const auto comparison = podlord::technologyComparison({
+            {"first", "Cluster A", "loading", true, rows}, {"second", "Cluster B", "loading", true, rows}});
+        const auto bytes = QJsonDocument::fromVariant(comparison.summary).toJson(QJsonDocument::Compact).size();
+        std::fprintf(stdout, "Technology comparison for two 20,000-Pod contexts: %lld ms, %lld summary bytes\n",
+            static_cast<long long>(clock.elapsed()), static_cast<long long>(bytes));
+        CHECK(comparison.summary.value("contexts").toList().size() == 2 && bytes < 10000);
         return 0;
     }
     const QJsonArray rows{
@@ -79,5 +86,34 @@ int main(int argc, char** argv) {
     CHECK(taggedDigest.software.first().toMap().value("versions").toList().first().toMap().value("version") == "v1");
     CHECK(!QJsonDocument::fromVariant(inventory.software).toJson().contains("must-never-appear"));
     CHECK(podlord::technologyInventory({}).software.isEmpty());
+    const auto comparison = podlord::technologyComparison({
+        {"first", "Cluster A", "loading", true, QJsonArray{
+            QJsonObject{{"apiVersion", "v1"}, {"kind", "Pod"}, {"path", "/pods/a"}, {"problemSeverity", 2},
+                {"podImages", QJsonArray{"registry.example/worker:v1"}}},
+            QJsonObject{{"apiVersion", "v1"}, {"kind", "Pod"}, {"path", "/pods/b"},
+                {"podImages", QJsonArray{"registry.example/worker:v2"}}},
+            QJsonObject{{"kind", "Node"}, {"path", "/nodes/old"}, {"kubeletVersion", "v1.30"}},
+            QJsonObject{{"kind", "Node"}, {"path", "/nodes/new"}, {"kubeletVersion", "v1.31"}}}},
+        {"second", "Cluster B", "auth", false, QJsonArray{QJsonObject{
+            {"apiVersion", "v1"}, {"kind", "Pod"}, {"path", "/pods/c"},
+            {"podImages", QJsonArray{"registry.example/worker:v3"}}}}},
+        {"third", "Cluster C", "loading", true, {}}
+    });
+    const auto contexts = comparison.summary.value("contexts").toList();
+    CHECK(contexts.size() == 3 && !contexts[1].toMap().value("loaded").toBool()
+        && contexts[1].toMap().value("state") == "auth");
+    const auto columns = comparison.summary.value("software").toList();
+    CHECK(columns.size() == 2);
+    CHECK(std::any_of(columns.cbegin(), columns.cend(), [](const QVariant& value) {
+        return value.toMap().value("key") == "kubelet"
+            && value.toMap().value("versions").toStringList() == QStringList({"v1.30", "v1.31"});
+    }));
+    const auto firstCells = contexts.first().toMap().value("software").toMap();
+    const auto workerCell = firstCells.value("registry.example/worker").toMap();
+    CHECK(workerCell.value("count") == 2 && workerCell.value("severity") == 2);
+    CHECK(workerCell.value("versions").toStringList() == QStringList({"v1", "v2"}));
+    CHECK(comparison.references.value(QStringLiteral("first") + QChar::Null + "software" + QChar::Null + "registry.example/worker").size() == 2);
+    CHECK(firstCells.value("kubelet").toMap().value("count") == 2);
+    CHECK(contexts.last().toMap().value("software").toMap().isEmpty());
     return 0;
 }

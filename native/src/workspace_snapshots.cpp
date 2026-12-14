@@ -5,6 +5,58 @@
 #include <utility>
 
 namespace podlord {
+bool Workspace::setTechnologyMatrixActive(bool active) {
+    if (technologyMatrixActive_ == active) return true;
+    technologyMatrixActive_ = active;
+    if (active) technologyMatrixTimer_.start(0);
+    else {
+        technologyMatrixTimer_.stop();
+        technologyMatrixDirty_ = false;
+    }
+    return true;
+}
+
+void Workspace::refreshTechnologyMatrix() {
+    if (!technologyMatrixActive_) return;
+    if (technologyMatrixWatcher_) {
+        technologyMatrixDirty_ = true;
+        return;
+    }
+    QList<TechnologyContextSnapshot> snapshots;
+    for (const auto& value : tabs()) {
+        const auto tab = value.toMap();
+        const auto id = tab.value("id").toString();
+        const auto loaded = client_.initialSyncComplete(id);
+        const auto state = client_.authenticationRequired(id) ? QStringLiteral("auth")
+            : !client_.failureStatus(id).isEmpty() ? QStringLiteral("unavailable") : QStringLiteral("loading");
+        snapshots.append({id, tab.value("name").toString(), state, loaded, client_.rows(id)});
+    }
+    auto* watcher = new QFutureWatcher<TechnologyComparison>(this);
+    technologyMatrixWatcher_ = watcher;
+    connect(watcher, &QFutureWatcher<TechnologyComparison>::finished, this, [this, watcher] {
+        if (technologyMatrixWatcher_ == watcher) technologyMatrixWatcher_ = nullptr;
+        if (technologyMatrixActive_ && !technologyMatrixDirty_ && !windowClosed_) {
+            auto result = watcher->result();
+            technologyMatrixReferences_ = std::move(result.references);
+            const bool changed = technologyMatrix_ != result.summary
+                || technologyMatrixReferenceSignature_ != result.referenceSignature;
+            technologyMatrixReferenceSignature_ = std::move(result.referenceSignature);
+            if (changed) {
+                technologyMatrix_ = std::move(result.summary);
+                emit technologyMatrixChanged();
+            }
+        }
+        watcher->deleteLater();
+        if (technologyMatrixActive_ && technologyMatrixDirty_) {
+            technologyMatrixDirty_ = false;
+            technologyMatrixTimer_.start();
+        }
+    });
+    watcher->setFuture(QtConcurrent::run([snapshots = std::move(snapshots)] {
+        return technologyComparison(snapshots);
+    }));
+}
+
 void ResourceTable::prepare(QPromise<PreparedSnapshot>& promise, QJsonArray source, QString cluster, int sortColumn) {
     if (promise.isCanceled()) return;
     ResourceTable table;

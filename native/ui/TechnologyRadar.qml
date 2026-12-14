@@ -6,10 +6,14 @@ import Podlord.Graphics 1.0
 Pane {
     id: radar
     objectName: "technologyRadar"
+    property string mode: "radar"
     property string category: "software"
     property string searchText: ""
     property bool searchOpen: false
     property string selectedKey: ""
+    property string selectedContext: ""
+    property var selectedCell: ({})
+    property var selectedColumn: ({})
     property string observedSignature: ""
     property string observedSession: ""
     property var changedKeys: []
@@ -18,16 +22,35 @@ Pane {
     property double lastPulseAt: 0
     signal searchClosed()
     signal resourceTableRequested(string path)
-    readonly property var items: category === "software" ? workspace.technologySoftware : workspace.technologyApis
+    readonly property var radarItems: category === "software" ? workspace.technologySoftware : workspace.technologyApis
+    readonly property var matrixRows: workspace.technologyMatrix.contexts || []
+    readonly property var items: mode === "matrix"
+        ? (category === "software" ? workspace.technologyMatrix.software : workspace.technologyMatrix.apis) || []
+        : radarItems
     readonly property var matches: searchText === "" ? items : items.filter(item => (item.name + " " + item.source + " "
-        + item.versions.map(version => version.version + " " + version.image).join(" ")).toLocaleLowerCase().includes(searchText.toLocaleLowerCase()))
+        + item.versions.map(version => typeof version === "string" ? version
+            : version.version + " " + version.image).join(" ")).toLocaleLowerCase().includes(searchText.toLocaleLowerCase()))
+    readonly property var chartMatches: mode === "radar" ? matches : []
     readonly property var listMatches: matches.slice().sort((left, right) => {
         const first = left.name.toLocaleLowerCase()
         const second = right.name.toLocaleLowerCase()
         return first.localeCompare(second) || left.key.localeCompare(right.key)
     })
-    readonly property var selected: (category === "software" ? workspace.technologySoftware : workspace.technologyApis)
-        .find(item => item.key === selectedKey) || ({})
+    readonly property var selected: mode === "matrix" ? ({
+        key: selectedKey, name: selectedColumn.name || "", source: selectedColumn.source || "",
+        type: selectedColumn.type || "", count: selectedCell.count || 0,
+        versions: (selectedCell.versionDetails || []).map(version => ({
+            version: version.version, image: "", count: version.count}))
+    }) : radarItems.find(item => item.key === selectedKey) || ({})
+    onModeChanged: {
+        selectedKey = ""
+        selectedContext = ""
+        selectedCell = ({})
+        detail.close()
+        workspace.setTechnologyMatrixActive(visible && mode === "matrix")
+    }
+    onVisibleChanged: workspace.setTechnologyMatrixActive(visible && mode === "matrix")
+    Component.onDestruction: workspace.setTechnologyMatrixActive(false)
     function identityColor(item) {
         return workspace.resourceIdentityColor(item.type === "image" ? item.key
             : item.type === "kubelet" ? "Node" : item.name)
@@ -43,6 +66,7 @@ Pane {
             : workspace.resourceIdentityColor(reference.kind)
     }
     function titleFor(item) {
+        if (mode === "matrix") return item.name
         const variants = item.versions || []
         const tagged = variants.filter(value => value.version && !value.version.startsWith("sha256:"))
             .sort((left, right) => right.count - left.count)
@@ -54,6 +78,9 @@ Pane {
     onCategoryChanged: {
         search.text = ""
         selectedKey = ""
+        selectedContext = ""
+        selectedCell = ({})
+        detail.close()
         hasObservedInventory = false
         changedKeys = []
         changePulse.stop()
@@ -86,7 +113,7 @@ Pane {
             poseUpdate.restart()
         }
         if (!workspace.technologyReady || (!hasObservedInventory && workspace.syncLoading)) return
-        const observations = items.map(item => [item.key, item.count, item.severity,
+        const observations = radarItems.map(item => [item.key, item.count, item.severity,
             item.versions.map(version => [version.version, version.image])])
         const signature = JSON.stringify(observations)
         if (hasObservedInventory && signature !== observedSignature && radar.visible) {
@@ -111,18 +138,42 @@ Pane {
             inventoryUpdate.restart()
             if (!chartViewport.poseRestored) poseUpdate.restart()
         }
+        function onTechnologyMatrixChanged() {
+            if (radar.mode !== "matrix" || !radar.selectedContext || !radar.selectedKey) return
+            const row = (workspace.technologyMatrix.contexts || []).find(value => value.id === radar.selectedContext)
+            const cell = row && row[radar.category] ? row[radar.category][radar.selectedKey] : null
+            if (!cell || !cell.count) {
+                detail.close()
+                radar.selectedKey = ""
+                radar.selectedContext = ""
+                radar.selectedCell = ({})
+                return
+            }
+            radar.selectedCell = cell
+        }
         function onChanged() { if (!radar.hasObservedInventory && !workspace.syncLoading) inventoryUpdate.restart() }
     }
     function openItem(item) {
         selectedKey = item.key
         const listIndex = listMatches.findIndex(candidate => candidate.key === item.key)
         if (listIndex >= 0) inventoryList.positionViewAtIndex(listIndex, ListView.Contain)
+        if (mode === "matrix") {
+            matrixView.focusColumn(item.key)
+            return
+        }
         const markerIndex = matches.findIndex(candidate => candidate.key === item.key)
         if (markerIndex >= 0) {
             chartViewport.focusMarker(markerIndex)
             const marker = markers.itemAt(markerIndex)
             if (marker) marker.forceActiveFocus()
         }
+        detail.open()
+    }
+    function openMatrixCell(session, column, cell) {
+        selectedKey = column.key
+        selectedContext = session.id
+        selectedColumn = column
+        selectedCell = cell
         detail.open()
     }
     padding: 0
@@ -141,6 +192,7 @@ Pane {
                 SplitView.minimumWidth: 220
                 Row {
                     id: zoomControls
+                    visible: radar.mode === "radar"
                     anchors.right: parent.right; anchors.top: parent.top
                     anchors.margins: 8
                     z: 10
@@ -149,6 +201,7 @@ Pane {
                     IconButton { objectName: "technologyZoomIn"; glyph: "ZoomIn"; text: "Zoom in"; onClicked: chartViewport.zoomBy(1.18, chartViewport.width / 2, chartViewport.height / 2) }
                 }
                 SelectableText {
+                    visible: radar.mode === "radar"
                     anchors.left: parent.left; anchors.top: parent.top
                     anchors.margins: 12
                     z: 10
@@ -164,11 +217,12 @@ Pane {
                     viewPose: ({x: (plot.x - chartViewport.contentX) / chartViewport.zoom,
                         y: (plot.y - chartViewport.contentY) / chartViewport.zoom, zoom: chartViewport.zoom})
                     speedPercent: workspace.radarWaterEnabled ? workspace.radarWaterSpeedPercent : 0
-                    playing: radar.visible && speedPercent > 0 && !workspace.alerts.reducedMotion
+                    playing: radar.visible && radar.mode === "radar" && speedPercent > 0 && !workspace.alerts.reducedMotion
                 }
                 Flickable {
                     id: chartViewport
                     objectName: "technologyViewport"
+                    visible: radar.mode === "radar"
                     anchors.fill: parent
                     clip: true
                     interactive: true
@@ -192,7 +246,7 @@ Pane {
                         id: poseUpdate
                         interval: 0
                         onTriggered: {
-                            if (!radar.matches.length && !radar.hasObservedInventory) return
+                            if (!radar.chartMatches.length && !radar.hasObservedInventory) return
                             if (!chartViewport.poseRestored
                                 || (!chartViewport.userInteracted && radar.initialPose.zoom > 0))
                                 chartViewport.restorePose()
@@ -277,8 +331,8 @@ Pane {
                     }
                 Item {
                     id: plot
-                    readonly property real extent: Math.max(680, radar.matches.length * 15)
-                    readonly property real density: Math.min(1, Math.sqrt(20 / Math.max(20, radar.matches.length)))
+                    readonly property real extent: Math.max(680, radar.chartMatches.length * 15)
+                    readonly property real density: Math.min(1, Math.sqrt(20 / Math.max(20, radar.chartMatches.length)))
                     readonly property real available: Math.min(chartViewport.width, chartViewport.height)
                     readonly property real labelPixels: Math.max(12, Math.min(22, available / 38) * density)
                     readonly property real markerPixels: Math.max(22, Math.min(36, available / 25) * density)
@@ -290,10 +344,10 @@ Pane {
                     transformOrigin: Item.TopLeft
                     scale: chartViewport.zoom
                     readonly property real diameter: Math.max(80, extent - 24)
-                    readonly property int most: radar.matches.length ? radar.matches[0].count : 0
-                    readonly property int least: radar.matches.length ? radar.matches[radar.matches.length - 1].count : 0
+                    readonly property int most: radar.chartMatches.length ? radar.chartMatches[0].count : 0
+                    readonly property int least: radar.chartMatches.length ? radar.chartMatches[radar.chartMatches.length - 1].count : 0
                     readonly property var positions: {
-                        const items = radar.matches
+                        const items = radar.chartMatches
                         const count = items.length
                         if (!count) return []
                         const equal = plot.most === plot.least
@@ -365,13 +419,13 @@ Pane {
                         return positions
                     }
                     Repeater {
-                        model: radar.matches.length ? 3 : 0
+                        model: radar.chartMatches.length ? 3 : 0
                         delegate: Rectangle {
                             required property int index
                             objectName: "technologyRing_" + index
-                            readonly property var item: radar.matches.length
-                                ? radar.matches[index === 0 ? radar.matches.length - 1
-                                    : index === 1 ? Math.floor((radar.matches.length - 1) / 2) : 0] : ({})
+                            readonly property var item: radar.chartMatches.length
+                                ? radar.chartMatches[index === 0 ? radar.chartMatches.length - 1
+                                    : index === 1 ? Math.floor((radar.chartMatches.length - 1) / 2) : 0] : ({})
                             readonly property color ringColor: item.key
                                 ? radar.identityColor(item)
                                 : workspace.appearanceColors.border
@@ -420,7 +474,7 @@ Pane {
                     }
                     Repeater {
                         id: markers
-                        model: radar.matches
+                        model: radar.chartMatches
                         delegate: Button {
                             id: marker
                             required property int index
@@ -490,6 +544,18 @@ Pane {
                     }
                 }
                 }
+                TechnologyMatrix {
+                    id: matrixView
+                    anchors.fill: parent
+                    z: 2
+                    visible: radar.mode === "matrix"
+                    rows: radar.matrixRows
+                    columns: radar.matches
+                    category: radar.category
+                    searchText: radar.searchText
+                    selectedKey: radar.selectedKey
+                    onCellActivated: (session, column, cell) => radar.openMatrixCell(session, column, cell)
+                }
                 Row {
                     anchors.left: parent.left
                     anchors.top: parent.top
@@ -524,6 +590,22 @@ Pane {
                     anchors.fill: parent
                     anchors.leftMargin: 12
                     spacing: 4
+                    RowLayout {
+                        Layout.fillWidth: true
+                        FlatButton {
+                            objectName: "technologyRadarMode"
+                            text: workspace.uiText["tech.radarMode"]
+                            checkable: true; checked: radar.mode === "radar"
+                            onClicked: radar.mode = "radar"
+                        }
+                        FlatButton {
+                            objectName: "technologyMatrixMode"
+                            text: workspace.uiText["tech.matrixMode"]
+                            checkable: true; checked: radar.mode === "matrix"
+                            onClicked: radar.mode = "matrix"
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         SelectableText {
@@ -597,7 +679,8 @@ Pane {
                             }
                             SelectableText {
                                 Layout.fillWidth: true
-                                text: modelData.source + "  ·  " + modelData.versions.map(version => version.version || workspace.uiText["tech.noTag"])
+                                text: modelData.source + "  ·  " + modelData.versions.map(version => typeof version === "string"
+                                    ? version : version.version || workspace.uiText["tech.noTag"])
                                     .filter((value, index, all) => all.indexOf(value) === index).join(", ")
                                 wrapMode: TextEdit.NoWrap
                                 horizontalAlignment: Text.AlignLeft
@@ -617,7 +700,11 @@ Pane {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     visible: inventoryList.count === 0
-                    text: !workspace.technologyReady || (!workspace.initialSyncComplete && workspace.syncLoading)
+                    text: radar.mode === "matrix"
+                        ? (radar.matrixRows.length === 0
+                            ? (workspace.tabs.length ? workspace.uiText["tech.indexing"] : workspace.uiText["tech.noOpenContexts"])
+                            : radar.searchText !== "" ? workspace.uiText["tech.noMatch"] : workspace.uiText["tech.emptyMatrix"])
+                        : !workspace.technologyReady || (!workspace.initialSyncComplete && workspace.syncLoading)
                         ? workspace.uiText["tech.indexing"]
                         : radar.searchText !== "" ? workspace.uiText["tech.noMatch"] : workspace.uiText["tech.empty"]
                     color: workspace.appearanceColors.muted
@@ -638,7 +725,9 @@ Pane {
             + Math.min(240, (radar.selected.versions || []).length * (radar.selected.type === "image" ? 60 : 32))
             + Math.min(350, (radar.selected.count || 0) * 44)))
         padding: 14
-        title: radar.selected.name || workspace.uiText["tech.title"]
+        title: (radar.mode === "matrix" && radar.selectedContext
+            ? (radar.matrixRows.find(row => row.id === radar.selectedContext)?.name || "") + " / " : "")
+            + (radar.selected.name || workspace.uiText["tech.title"])
         background: Rectangle {
             radius: workspace.appearanceColors.controlRadius
             color: workspace.appearanceColors.panel
@@ -721,7 +810,7 @@ Pane {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 12
-                        visible: radar.selected.type === "image"
+                        visible: radar.selected.type === "image" && radar.mode === "radar"
                         SelectableText { Layout.preferredWidth: 104; text: workspace.uiText["tech.image"]; color: workspace.appearanceColors.muted }
                         SelectableText {
                             objectName: "technologyImageValue_" + index
@@ -745,7 +834,10 @@ Pane {
                 objectName: "technologyResources"
                 Layout.fillWidth: true; Layout.fillHeight: true
                 clip: true
-                model: detail.visible && radar.selected.key ? workspace.technologyResources(radar.category, radar.selectedKey) : []
+                model: !detail.visible || !radar.selected.key ? []
+                    : radar.mode === "matrix" ? (radar.selectedCell.count > 0
+                        ? workspace.technologyMatrixResources(radar.selectedContext, radar.category, radar.selectedKey) : [])
+                    : workspace.technologyResources(radar.category, radar.selectedKey)
                 reuseItems: true
                 ScrollBar.vertical: ScrollBar {}
                 delegate: FlatButton {
@@ -755,7 +847,10 @@ Pane {
                     objectName: "technologyResourceOpen_" + index
                     width: referenceList.width
                     text: modelData.kind + "  " + (modelData.namespace ? modelData.namespace + "/" : "") + modelData.name
-                    function inspect() { workspace.inspectPath(modelData.path); detail.close() }
+                    function inspect() {
+                        if (radar.mode === "matrix" && !workspace.activate(radar.selectedContext)) return
+                        if (workspace.inspectPath(modelData.path)) detail.close()
+                    }
                     onClicked: inspect()
                     background: Rectangle {
                         color: referenceButton.down || referenceButton.hovered ? workspace.appearanceColors.raised : "transparent"
@@ -785,7 +880,10 @@ Pane {
                             glyph: "Pod"
                             glyphColor: radar.referenceColor(modelData)
                             text: workspace.uiText["tech.showInResources"]
-                            onClicked: { radar.resourceTableRequested(modelData.path); detail.close() }
+                            onClicked: {
+                                if (radar.mode === "matrix" && !workspace.activate(radar.selectedContext)) return
+                                radar.resourceTableRequested(modelData.path); detail.close()
+                            }
                         }
                         IconButton {
                             objectName: "technologyResourceMap_" + index
@@ -793,7 +891,10 @@ Pane {
                             glyph: "Cluster"
                             glyphColor: radar.referenceColor(modelData)
                             text: workspace.uiText["tech.showOnMap"]
-                            onClicked: if (workspace.showResourceOnMap(modelData.path)) detail.close()
+                            onClicked: {
+                                if (radar.mode === "matrix" && !workspace.activate(radar.selectedContext)) return
+                                if (workspace.showResourceOnMap(modelData.path)) detail.close()
+                            }
                         }
                     }
                 }

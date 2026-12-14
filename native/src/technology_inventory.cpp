@@ -115,4 +115,95 @@ TechnologyInventory technologyInventory(const QJsonArray& rows) {
     result.signature = QCryptographicHash::hash(QJsonDocument(content).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256);
     return result;
 }
+
+TechnologyComparison technologyComparison(const QList<TechnologyContextSnapshot>& contexts) {
+    struct Cell final {
+        int severity = 0;
+        QSet<QString> paths, versions;
+        QMap<QString, int> versionCounts;
+        QVariantList references;
+    };
+    TechnologyComparison result;
+    QMap<QString, QVariantMap> softwareColumns, apiColumns;
+    QVariantList contextRows;
+    for (const auto& context : contexts) {
+        const auto inventory = technologyInventory(context.rows);
+        QMap<QString, Cell> softwareCells, apiCells;
+        const auto collect = [](const QVariantList& items, const QMap<QString, QVariantList>& resources,
+            QMap<QString, QVariantMap>& columns, QMap<QString, Cell>& cells) {
+            for (const auto& value : items) {
+                const auto item = value.toMap();
+                const auto originalKey = item.value("key").toString();
+                const auto key = item.value("type") == "kubelet" ? QStringLiteral("kubelet") : originalKey;
+                if (!columns.contains(key)) columns.insert(key, QVariantMap{
+                    {"key", key}, {"name", item.value("name")}, {"source", item.value("source")},
+                    {"type", item.value("type")}, {"versions", QStringList{}}});
+                auto& cell = cells[key];
+                cell.severity = std::max(cell.severity, item.value("severity").toInt());
+                auto column = columns.value(key);
+                auto columnVersions = column.value("versions").toStringList();
+                for (const auto& version : item.value("versions").toList()) {
+                    const auto label = version.toMap().value("version").toString();
+                    if (!label.isEmpty()) {
+                        cell.versions.insert(label);
+                        cell.versionCounts[label] += version.toMap().value("count").toInt();
+                        if (!columnVersions.contains(label)) columnVersions.append(label);
+                    }
+                }
+                columnVersions.sort(Qt::CaseInsensitive);
+                column.insert("versions", columnVersions);
+                columns.insert(key, column);
+                for (const auto& reference : resources.value(originalKey)) {
+                    const auto path = reference.toMap().value("path").toString();
+                    if (cell.paths.contains(path)) continue;
+                    cell.paths.insert(path);
+                    cell.references.append(reference);
+                }
+            }
+        };
+        collect(inventory.software, inventory.softwareResources, softwareColumns, softwareCells);
+        collect(inventory.apiKinds, inventory.apiResources, apiColumns, apiCells);
+        const auto publishCells = [&result, &context](const QMap<QString, Cell>& source, const QString& category) {
+            QVariantMap cells;
+            for (auto it = source.cbegin(); it != source.cend(); ++it) {
+                const auto& cell = it.value();
+                auto versions = cell.versions.values();
+                versions.sort(Qt::CaseInsensitive);
+                QVariantList versionDetails;
+                for (const auto& version : versions)
+                    versionDetails.append(QVariantMap{{"version", version}, {"count", cell.versionCounts.value(version)}});
+                cells.insert(it.key(), QVariantMap{{"count", cell.paths.size()}, {"severity", cell.severity},
+                    {"versions", versions}, {"versionDetails", versionDetails}});
+                result.references.insert(context.id + QChar::Null + category + QChar::Null + it.key(), cell.references);
+            }
+            return cells;
+        };
+        contextRows.append(QVariantMap{{"id", context.id}, {"name", context.name},
+            {"loaded", context.loaded}, {"state", context.state},
+            {"software", publishCells(softwareCells, QStringLiteral("software"))},
+            {"apis", publishCells(apiCells, QStringLiteral("apis"))}});
+    }
+    const auto publishColumns = [](const QMap<QString, QVariantMap>& columns) {
+        QVariantList result;
+        for (auto it = columns.cbegin(); it != columns.cend(); ++it) result.append(it.value());
+        std::sort(result.begin(), result.end(), [](const QVariant& left, const QVariant& right) {
+            const auto a = left.toMap(), b = right.toMap();
+            return a.value("name").toString().compare(b.value("name").toString(), Qt::CaseInsensitive) < 0;
+        });
+        return result;
+    };
+    result.summary = {{"contexts", contextRows}, {"software", publishColumns(softwareColumns)},
+        {"apis", publishColumns(apiColumns)}};
+    QCryptographicHash signature(QCryptographicHash::Sha256);
+    for (auto it = result.references.cbegin(); it != result.references.cend(); ++it) {
+        signature.addData(it.key().toUtf8());
+        for (const auto& reference : it.value()) {
+            const auto row = reference.toMap();
+            signature.addData(row.value("path").toString().toUtf8());
+            signature.addData(QByteArray::number(row.value("severity").toInt()));
+        }
+    }
+    result.referenceSignature = signature.result();
+    return result;
+}
 }

@@ -35,6 +35,8 @@ Radar groups the container images, Kubelet versions and API kinds found in the c
 
 Search the alphabetical list or select a point on the rings to inspect its versions and resources. Use the Map or Resources action beside a resource to find it in another view. Drag to pan and use the mouse wheel or zoom buttons to change scale. When the observed stack changes, a short sweep highlights the changed points. Sound follows the existing audio setting.
 
+Switch to Matrix to compare software or API kinds across open tabs in this window. Each row is a context and each column a technology. A cell shows the observed versions and resource count, with a border for the worst resource problem. Select a cell to inspect its resources and open one in the Map or Resources table. "Loading" means that context's first resource sync is incomplete. "Sign in" and "Unavailable" identify blocked contexts. A dash means no observation in a completed context. Matrix uses the existing resource cache and makes no additional cluster requests.
+
 ![Radar with technologies from a disposable test cluster]({{ '/assets/screenshots/native-radar.png' | relative_url }})
 
 ## Inspect and act

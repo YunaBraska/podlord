@@ -625,7 +625,7 @@ set(workspace_qml_files
     ui/PasteSourceDialog.qml ui/AwsProfileDialog.qml ui/FieldFilterEditor.qml
     ui/PodLogsView.qml ui/ContainerFilesView.qml ui/ResourceInspector.qml ui/ResourceValuesView.qml
     ui/ContainerTerminalView.qml ui/ContainerTerminalDialog.qml ui/ResourceRadar.qml ui/ResourceGrid.qml
-    ui/TableColumnsDialog.qml ui/AlertView.qml ui/ResourceDashboard.qml ui/TechnologyRadar.qml
+    ui/TableColumnsDialog.qml ui/AlertView.qml ui/ResourceDashboard.qml ui/TechnologyRadar.qml ui/TechnologyMatrix.qml
     ui/MetricBar.qml ui/MetricGauge.qml ui/PlainToolTip.qml ui/SelectableText.qml ui/AiLinkedText.qml ui/AiReportState.qml ui/CommandPalette.qml
     ui/MapOverview.qml ui/SourceAliasDialog.qml ui/SourceInspector.qml ui/ContextRemovalDialog.qml
 )
@@ -754,7 +754,7 @@ if(BUILD_TESTING OR (IOS AND PODLORD_BUILD_MOBILE_UI_TEST))
     endif()
     if(BUILD_TESTING)
         foreach(style Basic Fusion)
-            foreach(scenario technology_radar technology_empty technology_initial_indexing technology_context_switch technology_responsive technology_many technology_skewed technology_layout technology_map_focus technology_table_focus technology_refresh technology_change_pulse technology_hidden_table_refresh)
+            foreach(scenario technology_radar technology_empty technology_initial_indexing technology_context_switch technology_matrix technology_responsive technology_many technology_skewed technology_layout technology_map_focus technology_table_focus technology_refresh technology_change_pulse technology_hidden_table_refresh)
                 add_test(NAME native.ui.${scenario}_${style} COMMAND workspace_ui_test ${scenario})
                 set_tests_properties(native.ui.${scenario}_${style} PROPERTIES TIMEOUT 45
                     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=${style};PODLORD_DISABLE_AUDIO=1")

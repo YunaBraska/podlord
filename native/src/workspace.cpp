@@ -379,6 +379,12 @@ Workspace::Workspace(std::shared_ptr<WorkspaceRuntime> runtime, QObject* parent,
     connect(&runtime_->typography, &SystemTypography::changed, this, &Workspace::typographyChanged);
     connect(this, &Workspace::changed, this, &Workspace::sessionWindowActionsReadyChanged);
     connect(this, &Workspace::catalogsChanged, this, [this] { refreshMapContexts(mapContexts_.isEmpty()); });
+    technologyMatrixTimer_.setSingleShot(true);
+    technologyMatrixTimer_.setInterval(500);
+    connect(&technologyMatrixTimer_, &QTimer::timeout, this, &Workspace::refreshTechnologyMatrix);
+    connect(this, &Workspace::catalogsChanged, this, [this] {
+        if (technologyMatrixActive_ && !technologyMatrixTimer_.isActive()) technologyMatrixTimer_.start();
+    });
     connect(&runtime_->incidentAi, &IncidentAi::changed, this, &Workspace::incidentAiChanged);
     connect(&runtime_->incidentAi, &IncidentAi::analysisCompleted, this, [this](const QString& context, const QString& path) {
         if (runtime_->owners.value(active_) == this && inspectorPage() == "ai" && inspectorPath() == path
@@ -502,10 +508,26 @@ Workspace::Workspace(std::shared_ptr<WorkspaceRuntime> runtime, QObject* parent,
     reloadTableLayouts();
     reloadFilterPresets();
     connect(&runtime_->previews, &MapPreviews::changed, this, &Workspace::mapPreviewsChanged);
-    connect(&client_, &ResourceClient::changed, this, [this](const QString& id) { if (id == active_) {
-        publishInspector(); emit yamlEditChanged(); emit changed();
-        if (mapPreviewNeeded()) emit mapPreviewRequested(id);
-    } });
+    connect(&client_, &ResourceClient::changed, this, [this](const QString& id) {
+        if (technologyMatrixActive_ && !technologyMatrixTimer_.isActive()) {
+            const auto rows = technologyMatrix_.value("contexts").toList();
+            const auto previous = std::find_if(rows.cbegin(), rows.cend(), [&](const QVariant& value) {
+                return value.toMap().value("id").toString() == id;
+            });
+            if (previous != rows.cend()) {
+                const auto row = previous->toMap();
+                const auto state = client_.authenticationRequired(id) ? QStringLiteral("auth")
+                    : !client_.failureStatus(id).isEmpty() ? QStringLiteral("unavailable") : QStringLiteral("loading");
+                if (row.value("loaded").toBool() != client_.initialSyncComplete(id)
+                    || (!row.value("loaded").toBool() && row.value("state") != state))
+                    technologyMatrixTimer_.start();
+            }
+        }
+        if (id == active_) {
+            publishInspector(); emit yamlEditChanged(); emit changed();
+            if (mapPreviewNeeded()) emit mapPreviewRequested(id);
+        }
+    });
     rowUpdateTimer_.setSingleShot(true);
     connect(&rowUpdateTimer_, &QTimer::timeout, this, [this] {
         if (pendingRows_.isEmpty()) return;
@@ -527,6 +549,7 @@ Workspace::Workspace(std::shared_ptr<WorkspaceRuntime> runtime, QObject* parent,
     connect(&client_, &ResourceClient::rowsChanged, this, [this](const QString& id) {
         if (!pendingRows_.contains(id)) pendingRows_.append(id);
         if (!rowUpdateTimer_.isActive()) rowUpdateTimer_.start(250);
+        if (technologyMatrixActive_ && !technologyMatrixTimer_.isActive()) technologyMatrixTimer_.start();
     });
     connect(&client_, &ResourceClient::managedKubeconfigReceived, this,
         [this](const QString& id, const QString& uid, const QString& endpoint, const QByteArray& yaml) {

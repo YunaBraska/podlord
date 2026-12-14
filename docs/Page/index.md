@@ -25,6 +25,7 @@ description: Find a failing Kubernetes pod, inspect its events and read its cont
     <ul class="feature-list">
       <li>Search or select a point to see its version, image and affected resources.</li>
       <li>Jump from a technology to its resources in the Map or table.</li>
+      <li>Switch to Matrix to compare observed versions across open tabs.</li>
       <li>Pan and zoom through dense clusters. A brief sweep highlights changes as they arrive.</li>
     </ul>
     <a href="{{ '/help/index.html#radar' | relative_url }}">Explore the Radar</a>

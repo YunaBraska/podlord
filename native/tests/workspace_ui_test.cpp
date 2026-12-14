@@ -257,9 +257,9 @@ public:
                         const bool second = !url.query().isEmpty() && url.query().contains("continue=");
                         const QString token = second && scenario != "repeated_page" ? "" : "next token";
                         document = {{"metadata", QJsonObject{{"continue", token}}}, {"items", QJsonArray{pod(second ? "bravo" : "alpha")}}};
-                        if (scenario == "technology_radar" || scenario == "technology_map_focus" || scenario == "technology_table_focus" || scenario == "technology_refresh" || scenario == "technology_change_pulse" || scenario == "technology_context_switch") {
+                        if (scenario == "technology_radar" || scenario == "technology_map_focus" || scenario == "technology_table_focus" || scenario == "technology_refresh" || scenario == "technology_change_pulse" || scenario == "technology_context_switch" || scenario == "technology_matrix") {
                             auto observed = pod(second ? "bravo" : "alpha");
-                            const auto image = scenario == "technology_context_switch"
+                            const auto image = scenario == "technology_context_switch" || scenario == "technology_matrix"
                                 ? (authorization == "Bearer inactive-token" ? "registry.example/other:v9" : "registry.example/worker:v2")
                                 : scenario == "technology_change_pulse" && refresh > 2 && !second ? "registry.example:5000/team/worker:v4"
                                 : (second ? "registry.example:5000/team/worker:v3" : "registry.example:5000/team/worker:v2");
@@ -877,7 +877,7 @@ bool execute(const QString& requestedScenario) {
     bool mapRadar=requestedScenario.startsWith("radar_map_");
     const bool initialFit=requestedScenario=="radar_autofit" || requestedScenario=="radar_map_autofit";
     const QString scenario=initialFit ? QStringLiteral("radar_initial_population") : mapRadar ? "radar_"+requestedScenario.mid(10) : requestedScenario;
-    const bool twoContexts = scenario == "session_tabs_controls" || scenario == "context_alias_tab_menu" || scenario == "context_chooser_tabs" || (scenario.startsWith("map_") && scenario!="map_source_enter") || scenario == "shell_map_session" || scenario == "view_restore_scope" || scenario == "quick_open_open_context" || scenario == "table_cluster_switch" || scenario == "technology_context_switch" || scenario == "initial_load_navigation" || scenario.startsWith("shell_health_tab_switch") || scenario == "radar_session" || scenario == "radar_island_session" || scenario == "inactive_sync" || scenario == "inspector_secret_session" || scenario.startsWith("inspector_edit_session_") || scenario.startsWith("inspector_edit_open_context_") || scenario.startsWith("inspector_edit_map_history_");
+    const bool twoContexts = scenario == "session_tabs_controls" || scenario == "context_alias_tab_menu" || scenario == "context_chooser_tabs" || (scenario.startsWith("map_") && scenario!="map_source_enter") || scenario == "shell_map_session" || scenario == "view_restore_scope" || scenario == "quick_open_open_context" || scenario == "table_cluster_switch" || scenario == "technology_context_switch" || scenario == "technology_matrix" || scenario == "initial_load_navigation" || scenario.startsWith("shell_health_tab_switch") || scenario == "radar_session" || scenario == "radar_island_session" || scenario == "inactive_sync" || scenario == "inspector_secret_session" || scenario.startsWith("inspector_edit_session_") || scenario.startsWith("inspector_edit_open_context_") || scenario.startsWith("inspector_edit_map_history_");
     QTemporaryDir temporary;
     if (!temporary.isValid()) return false;
     KubernetesBoundary server(scenario == "shell_metric_zero" ? "radar_quick_info" : scenario == "radar_context_identity" ? "radar_initial_population" : scenario == "technology_hidden_table_refresh" ? "radar_loading_incremental" : scenario == "shell_search_events" || scenario=="columns_isolation" || scenario=="shell_sidebar" || scenario.startsWith("view_restore_event_") ? "filter_event_message" : scenario == "query_event" ? "find_event" : scenario);
@@ -2565,6 +2565,68 @@ bool execute(const QString& requestedScenario) {
         return workspace.technologySoftware().isEmpty() && !item(window, "technologyRing_0")
             && !workspace.technologyApis().isEmpty()
             && click(window, item(window, "technologyApis")) && item(window, "technologyList")->property("count").toInt() > 0;
+    }
+    if (scenario == "technology_matrix") {
+        if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 1; }, 15000)) {
+            qWarning() << "Matrix first context" << workspace.technologyReady() << workspace.technologySoftware().size();
+            return false;
+        }
+        const auto first = workspace.currentSession();
+        const auto firstKey = workspace.technologySoftware().first().toMap().value("key").toString();
+        const auto contextId = workspace.contexts().first().toMap().value("id").toString() == workspace.mapContextIdentity().value("id").toString()
+            ? workspace.contexts().last().toMap().value("id").toString()
+            : workspace.contexts().first().toMap().value("id").toString();
+        if (!workspace.openContext(contextId)
+            || !waitFor([&] { return workspace.currentSession() != first && workspace.technologyReady()
+                && workspace.technologySoftware().size() == 1; }, 15000)
+            || !workspace.setWorkspacePage("technology")
+            || !click(window, item(window, "technologyMatrixMode"))) {
+            qWarning() << "Matrix open second" << workspace.currentSession() << first << workspace.technologyReady()
+                << workspace.technologySoftware().size() << item(window, "technologyMatrixMode");
+            return false;
+        }
+        if (!waitFor([&] {
+            const auto matrix = workspace.technologyMatrix();
+            return matrix.value("contexts").toList().size() == 2 && matrix.value("software").toList().size() == 2;
+        }, 15000)) {
+            qWarning() << "Matrix projection" << workspace.technologyMatrix();
+            return false;
+        }
+        if (!saveShellFrame(window, "technology-matrix")) return false;
+        if (!click(window, item(window, "technologyApis"))
+            || item(window, "technologyList")->property("count").toInt() != 1
+            || !click(window, item(window, "technologySoftware"))) return false;
+        window->resize(600, 720);
+        if (!saveShellFrame(window, "technology-matrix-compact")) return false;
+        const auto rows = workspace.technologyMatrix().value("contexts").toList();
+        const auto firstRow = std::find_if(rows.cbegin(), rows.cend(), [&](const QVariant& value) {
+            return value.toMap().value("id") == first;
+        });
+        if (firstRow == rows.cend()
+            || firstRow->toMap().value("software").toMap().value(firstKey).toMap().value("count").toInt() != 2)
+        {
+            qWarning() << "Matrix first row" << first << (firstRow == rows.cend())
+                << (firstRow == rows.cend() ? QVariant{} : firstRow->toMap().value("software").toMap().value(firstKey));
+            return false;
+        }
+        const auto index = std::distance(rows.cbegin(), firstRow);
+        const auto cell = item(window, "technologyMatrixCell_" + QString::number(index) + "_" + firstKey);
+        const bool clicked = cell && click(window, cell);
+        if (!clicked || !waitFor([&] {
+            auto* dialog = window->findChild<QObject*>("technologyDetail");
+            return dialog && dialog->property("visible").toBool();
+        })) {
+            auto* radar = item(window, "technologyRadar");
+            auto* dialog = window->findChild<QObject*>("technologyDetail");
+            qWarning() << "Matrix cell" << bool(item(window, "technologyDetail")) << index
+                << (radar ? radar->property("selectedKey") : QVariant{})
+                << (radar ? radar->property("selectedContext") : QVariant{})
+                << (dialog ? dialog->property("visible") : QVariant{}) << workspace.workspacePage();
+            return false;
+        }
+        if (item(window, "technologyCountValue")->property("text").toString() != "2") return false;
+        return click(window, item(window, "technologyResourceMap_0"))
+            && waitFor([&] { return workspace.currentSession() == first && workspace.workspacePage() == "map"; });
     }
     if (scenario == "technology_context_switch") {
         if (!waitFor([&] { return workspace.technologyReady() && workspace.technologySoftware().size() == 1; }, 15000)) return false;

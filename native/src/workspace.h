@@ -248,6 +248,7 @@ class Workspace final : public QObject {
     Q_PROPERTY(QVariantMap healthSummary READ healthSummary NOTIFY resourcePresentationChanged)
     Q_PROPERTY(QVariantList technologySoftware READ technologySoftware NOTIFY technologyInventoryChanged)
     Q_PROPERTY(QVariantList technologyApis READ technologyApis NOTIFY technologyInventoryChanged)
+    Q_PROPERTY(QVariantMap technologyMatrix READ technologyMatrix NOTIFY technologyMatrixChanged)
     Q_PROPERTY(bool authenticationNeedsReview READ authenticationNeedsReview NOTIFY changed)
     Q_PROPERTY(QString mapFocusLabel READ mapFocusLabel NOTIFY mapFocusChanged)
     Q_PROPERTY(QString mapFocusPath READ mapFocusPath NOTIFY mapFocusChanged)
@@ -586,6 +587,11 @@ public:
     QVariantMap healthSummary() const { return client_.healthSummary(active_); }
     QVariantList technologySoftware() const { return technologyInventory_ ? technologyInventory_->software : QVariantList{}; }
     QVariantList technologyApis() const { return technologyInventory_ ? technologyInventory_->apiKinds : QVariantList{}; }
+    QVariantMap technologyMatrix() const { return technologyMatrix_; }
+    Q_INVOKABLE QVariantList technologyMatrixResources(const QString& session, const QString& category, const QString& key) const {
+        return technologyMatrixReferences_.value(session + QChar::Null + category + QChar::Null + key);
+    }
+    Q_INVOKABLE bool setTechnologyMatrixActive(bool active);
     QString mapFocusLabel() const { return mapFocusSession_ == active_ ? mapFocusLabel_ : QString{}; }
     QString mapFocusPath() const { return mapFocusSession_ == active_ ? mapFocusPath_ : QString{}; }
     Q_INVOKABLE bool showResourceOnMap(const QString& path);
@@ -845,6 +851,7 @@ signals:
     void mapContextsChanged();
     void resourcePresentationChanged();
     void technologyInventoryChanged();
+    void technologyMatrixChanged();
     void mapFocusChanged();
     void incidentAiChanged();
     void fieldFiltersChanged();
@@ -1010,6 +1017,14 @@ private:
     std::shared_ptr<const TechnologyInventory> technologyInventory_;
     QString technologySession_;
     bool technologyReady_ = false;
+    QVariantMap technologyMatrix_;
+    QMap<QString, QVariantList> technologyMatrixReferences_;
+    QByteArray technologyMatrixReferenceSignature_;
+    QTimer technologyMatrixTimer_;
+    QFutureWatcher<TechnologyComparison>* technologyMatrixWatcher_ = nullptr;
+    bool technologyMatrixActive_ = false;
+    bool technologyMatrixDirty_ = false;
+    void refreshTechnologyMatrix();
     QString mapFocusSession_, mapFocusLabel_, mapFocusPath_;
     void prepareSnapshot();
     ResourceFilter table_;
