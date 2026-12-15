@@ -122,6 +122,7 @@ public:
     bool refuseCollections = false;
     bool newApiKind = false;
     bool holdPriorityReads = false;
+    std::function<void()> sendWidgets;
     int managedSecretVersion = 1;
     bool managedClusterPresent = true;
     QString managedClusterUid = "uid-workload";
@@ -173,8 +174,9 @@ public:
                     requests.append(url.toString());
                     methods.append(QString::fromLatin1(bytes->left(bytes->indexOf(' '))));
                     starts.append(clock.elapsed());
-                    for (const auto& line : bytes->split('\n'))
-                        if (line.startsWith("Authorization:")) authorization = line.mid(14).trimmed();
+                    authorization.clear();
+                    for (const auto& line : bytes->left(bytes->indexOf("\r\n\r\n")).split('\n'))
+                        if (line.toLower().startsWith("authorization:")) authorization = line.mid(14).trimmed();
                     authorizations.append(authorization);
                     int status = 200;
                     QJsonObject document;
@@ -709,13 +711,17 @@ public:
                         || path=="/api/v1/nodes" || path=="/api/v1/events" || path=="/apis/example.test/v1/widgets")) delay=6000;
                     if (scenario=="shell_health_tab_switch_inflight_large" && path=="/api/v1/pods" && authorization=="Bearer local-test-token") delay=1800;
                     if ((scenario=="initial_load_navigation" || scenario=="initial_map_resume") && path=="/api" && authorization=="Bearer local-test-token") delay=1200;
-                    QTimer::singleShot(delay, this, [this, live, response, delay] {
+                    const auto sendResponse = [this, live, response, delay] {
                         if (live && live->state() == QAbstractSocket::ConnectedState) {
                             const bool accepted = live->write(response) == response.size();
                             if (delay) delayedReadDelivered = accepted;
                             live->disconnectFromHost();
                         } else if (delay) prematureDisconnect = true;
-                    });
+                    };
+                    if (scenario == "radar_loading_incremental" && path == "/apis/example.test/v1/widgets")
+                        sendWidgets = sendResponse;
+                    else
+                        QTimer::singleShot(delay, this, sendResponse);
                     if (delay) connect(socket, &QTcpSocket::disconnected, this, [this] { if (!delayedReadDelivered) prematureDisconnect = true; });
                     connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
                 });
@@ -1926,6 +1932,19 @@ bool execute(const QString& requestedScenario) {
     }
     if (!waitFor([&] { auto* action=item(window,openAction); return action && action->isVisible(); }) || !click(window,item(window,openAction))) { std::fputs("Open context action unavailable.\n",stderr); return false; }
     if (!waitFor([&] { return !workspace.busy() && !workspace.currentSession().isEmpty(); },10000)) return false;
+    if (scenario == "radar_loading_incremental") {
+        // Make the first batch visible before the second collection arrives, even on fast runners.
+        auto* radar = window->findChild<podlord::RadarIsland*>("resourceRadar");
+        if (!radar || !waitFor([&] { return server.sendWidgets && radar->tiles()->rowCount() > 0; })) {
+            std::fputs("The first radar batch did not appear before the widget response.\n", stderr);
+            return false;
+        }
+        QObject::connect(&workspace, &podlord::Workspace::changed, &loadHeartbeat, [&] {
+            if (!workspace.syncLoading() && workspace.resourceCount() < 5000 && workspace.loadingProgress() >= 1)
+                prematureCompletion = true;
+        });
+        server.sendWidgets();
+    }
     if (scenario == "technology_initial_indexing") {
         if (!workspace.setWorkspacePage("technology")) return false;
         auto* empty = item(window, "technologyEmpty");
