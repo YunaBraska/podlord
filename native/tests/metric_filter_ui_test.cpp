@@ -11,6 +11,7 @@
 #include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -270,13 +271,18 @@ bool execute(const QString& scenario) {
     if (!workspace.quickImportFile(source.fileName())) return fail("quick import");
     if (!waitFor([&] { return !workspace.busy() && workspace.contexts().size() == 1; })) return fail("import catalog");
     if (!workspace.openContext(workspace.contexts().first().toMap()["id"].toString())) return fail("open context");
-    if (!waitFor([&] {
-        if (workspace.loading() || workspace.totalResourceCount() != 5) return false;
+    const auto metricsReady = [&] {
+        if (workspace.loading() || workspace.syncLoading() || workspace.totalResourceCount() != 5) return false;
         auto* model = workspace.table();
         for (int row = 0; row < model->rowCount(); ++row)
             if (model->data(model->index(row, 0)).toString() == "half") return model->data(model->index(row, 7), Qt::UserRole + 6).isValid();
         return false;
-    })) return fail("initial resources and metrics");
+    };
+    // Discovery, resource lists and metrics arrive in stages. Bound inactivity, not their combined time.
+    while (!metricsReady()) {
+        QSignalSpy change(&workspace, &podlord::Workspace::changed);
+        if (!change.wait(7000) && !metricsReady()) return fail("initial resources and metrics");
+    }
     if (!workspace.setWorkspacePage("resources")) return fail("resource page");
     const auto calls = server.requests;
     if (scenario == "cpu_milli" || scenario == "stale" || scenario == "incomplete") {

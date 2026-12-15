@@ -474,7 +474,7 @@ ColumnLayout {
         implicitWidth: 170
         implicitHeight: grid.rowHeight
         onActiveFocusChanged: {
-            if (activeFocus) grid.focusCell(row, column, TableView.view)
+            if (activeFocus && TableView.view) grid.focusCell(row, column, TableView.view)
             else keyboardPressed = false
         }
         Accessible.ignored: grid.accessoryColumns.indexOf(column) >= 0 && !grid.accessibleAccessoryCells
@@ -525,9 +525,10 @@ ColumnLayout {
             }
         }
         color: highlighted || current ? grid.colors.selection : hovered ? grid.colors.raised : grid.colors.inset
-        border.color: activeFocus || (current && TableView.view.activeFocus) ? grid.colors.accent : grid.colors.border
-        border.width: activeFocus || (current && TableView.view.activeFocus) ? 1 : 0
-        Rectangle { objectName: "cellRowDivider"; anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; visible: !cell.activeFocus && !(cell.current && cell.TableView.view.activeFocus); color: grid.colors.border }
+        readonly property bool focusOutline: activeFocus || (current && TableView.view?.activeFocus === true)
+        border.color: focusOutline ? grid.colors.accent : grid.colors.border
+        border.width: focusOutline ? 1 : 0
+        Rectangle { objectName: "cellRowDivider"; anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; visible: !cell.focusOutline; color: grid.colors.border }
         onClicked: { forceActiveFocus(Qt.MouseFocusReason); grid.activateCell(row, column) }
         Keys.onReturnPressed: grid.activateCell(row, column)
         Keys.onEnterPressed: grid.activateCell(row, column)

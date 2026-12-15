@@ -205,9 +205,9 @@ bool run(const QString& scenario) {
     if (file.write(yaml) != yaml.size()) return false; file.close();
     QString session;
     {
+        QList<double> progress;
         podlord::Workspace workspace(profile);
-        if ((scenario == "cache_tab_reuse" || scenario.startsWith("cache_cell_") || scenario.startsWith("value_copy_")
-            || scenario.startsWith("table_keyboard_") || scenario.startsWith("namespace_cluster_")) && !podlord::test::muteAlerts(workspace.alerts())) return false;
+        if (scenario != "loading_alert" && !podlord::test::muteAlerts(workspace.alerts())) return false;
         if (scenario == "cache_cell_accessibility") QAccessible::setActive(true);
         QQmlApplicationEngine engine;
         QQuickWindow* window = nullptr;
@@ -232,8 +232,7 @@ bool run(const QString& scenario) {
             || !waitFor([&] { return !workspace.busy() && workspace.contexts().size() == 2; })) return false;
         const auto context = workspace.contexts().first().toMap().value("id").toString();
         QSignalSpy sounds(workspace.alerts(), &podlord::Alerts::soundRequested), focus(workspace.alerts(), &podlord::Alerts::focusRequested);
-        QList<double> progress;
-        QObject::connect(&workspace, &podlord::Workspace::changed, &workspace, [&] {
+        if (scenario == "loading_alert") QObject::connect(&workspace, &podlord::Workspace::changed, &workspace, [&] {
             if (workspace.property("syncLoading").toBool()) progress.append(workspace.property("loadingProgress").toDouble());
         });
         if (!workspace.openContext(context) || !waitFor([&] { return !workspace.busy() && !workspace.loading()

@@ -664,6 +664,8 @@ bool Workspace::busy() const { return busy_; }
 bool Workspace::loading() const { return authenticationRunning() || client_.loading(active_); }
 bool Workspace::syncLoading() const {
     return authenticationRunning() || client_.syncLoading(active_)
+        // The first radar fit must include the final batch queued for presentation.
+        || (pendingRows_.contains(active_) && !initialPresentationComplete_.contains(active_))
         || (snapshotPreparation_ && snapshotPreparation_->session == active_
             && !snapshotPreparation_->watcher->isCanceled());
 }
