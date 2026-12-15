@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   package:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_snap_package.yml@2783db6084b1ba3e1d0dfce18232588fe85fdc7e
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_snap_package.yml@398f8098808ee024f7b727d052ce1e60d09a6677
     with:
       snap_name: podlord
       amd64_asset: podlord-native-linux-x64.tar.gz

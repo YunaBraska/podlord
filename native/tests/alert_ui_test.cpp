@@ -1384,25 +1384,30 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
             window->setWidth(720); window->setHeight(620);
             if (!waitFor([&] { return window->contentItem()->width()==720; })) return false;
         }
-        if (!radar) {
-            if (!workspace.setWorkspacePage("resources")) return false;
-            int visual=0;
-            for (const auto& value:workspace.resourceColumns()) { if (value.toMap()["id"]=="image") break; ++visual; }
-            auto* table=item(window,"resourceTable");
-            if (!table || !waitFor([&] { return table->property("columns").toInt() == workspace.table()->columnCount(); })) return false;
-            QSignalSpy ready(window, &QQuickWindow::frameSwapped); window->update();
-            if (!ready.wait(2000)) return false;
-            QQmlExpression position(qmlContext(table),table,QString("positionViewAtColumn(%1, TableView.Contain)").arg(visual)); position.evaluate();
+        if (!workspace.setWorkspacePage("resources")) return false;
+        auto* table=item(window,"resourceTable");
+        int imageColumn=-1;
+        if (radar) {
+            if (!podlord::test::focusResourceRadar(window)) return false;
+            item(window,"resourceRadar")->forceActiveFocus();
+            QTest::keyClick(window,Qt::Key_Home);
+        } else {
+            if (!waitFor([&] { return podlord::test::tableColumnsReady(table,workspace.resourceColumns()); })) return false;
+            for (const auto& value:workspace.resourceColumns())
+                if (value.toMap()["id"]=="image") imageColumn=value.toMap()["column"].toInt();
+            if (imageColumn<0) return false;
+            QQmlExpression position(qmlContext(table),table,
+                QString("positionViewAtIndex(model.index(0,%1), TableView.Contain)").arg(imageColumn));
+            position.evaluate();
             if (position.hasError()) return false;
         }
-        if (!workspace.setWorkspacePage("resources") || (radar && !podlord::test::focusResourceRadar(window))) return false;
-        if (radar) { item(window,"resourceRadar")->forceActiveFocus(); QTest::keyClick(window,Qt::Key_Home); }
+        QPointer<QQuickItem> cell;
         if (!waitFor([&] {
-                if (radar) return podlord::test::radarTarget(window,0)!=nullptr;
-                auto* table=item(window,"resourceTable"); auto* current=item(window,"cell_0_5");
-                return table && current && current->isVisible() && QRectF(QPointF{},table->size()).contains(current->mapToItem(table,{current->width()/2,current->height()/2}));
-            })) { std::fprintf(stderr,"Radar resource surface did not become operable.\n"); return false; }
-        const auto requests=server.requests; auto* cell=radar ? podlord::test::radarTarget(window,0) : item(window,"cell_0_5");
+                cell=radar ? podlord::test::radarTarget(window,0) : podlord::test::tableCell(table,0,imageColumn);
+                return cell && (radar || (cell->isVisible() && !table->property("moving").toBool()
+                    && podlord::test::visibleBounds(window,cell).contains(cell->mapToScene({cell->width()/2,cell->height()/2}))));
+            })) { std::fprintf(stderr,"Tooltip target unavailable: %s.\n",radar ? "radar" : "image column"); return false; }
+        const auto requests=server.requests;
         cell->forceActiveFocus(Qt::TabFocusReason);
         if (radar) QTest::mouseMove(window,cell->mapToScene({cell->width()/2,cell->height()/2}).toPoint());
         const bool shown=waitFor([&] {
@@ -1412,13 +1417,14 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
                     && (!radar || tip->property("textFormat").toInt()==Qt::PlainText)) return true;
             }
             if (!radar) {
-                auto* current=item(window,"cell_0_5");
+                auto* current=podlord::test::tableCell(table,0,imageColumn);
                 if (current && current->isVisible() && !current->hasActiveFocus())
                     current->forceActiveFocus(Qt::TabFocusReason);
             }
             return false;
         });
         QTest::qWait(300);
+        if (!cell) return false;
         if (!shown && radar) {
             std::fprintf(stderr,"Radar tooltip did not open at (%g,%g), tile size %gx%g.\n",cell->mapToScene({0,0}).x(),cell->mapToScene({0,0}).y(),cell->width(),cell->height());
             const auto capture=qEnvironmentVariable("PODLORD_RADAR_METRIC_FRAME");
