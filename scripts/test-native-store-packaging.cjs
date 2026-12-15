@@ -481,11 +481,12 @@ test('stable releases qualify once and publish verified assets independently of 
     const release = await fs.readFile(path.join(root, '.github/workflows/release.yml'), 'utf8');
     const direct = await fs.readFile(path.join(root, 'scripts/package-direct-macos.sh'), 'utf8');
     assert.match(release, /# yuna-release: true/);
-    assert.match(release, /github\.event\.repository\.default_branch/);
+    assert.match(ciJob(release, 'version'), /release: \$\{\{ inputs.force && 'force' \|\| 'auto' \}\}/);
     assert.doesNotMatch(release, /GITHUB_DEFAULT_BRANCH/);
     assert.doesNotMatch(release, /semver_strategy|next_patch|next_minor|next_major/);
     assert.match(ciJob(release, 'version'), /version: \$\{\{ steps\.date\.outputs\.version \}\}/);
-    assert.match(ciJob(release, 'mode'), /git show-ref --verify --quiet "refs\/tags\/\$VERSION"/);
+    assert.match(ciJob(release, 'qualify'), /if: needs\.version\.outputs\.release == 'true'/);
+    assert.doesNotMatch(release, /git tag --merged|git show-ref/);
     assert.match(ciJob(release, 'qualify'), /uses: \.\/\.github\/workflows\/native-qualify\.yml/);
     assert.match(ciJob(release, 'direct_macos'), /SOURCE_COMMIT/);
     assert.match(ciJob(release, 'direct_macos'), /Sign and notarize direct macOS packages/);
