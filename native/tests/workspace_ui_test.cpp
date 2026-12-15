@@ -4164,6 +4164,13 @@ bool execute(const QString& requestedScenario) {
     if (scenario.startsWith("dock_")) {
         const bool compact = scenario=="dock_narrow" || scenario=="dock_compact";
         const bool systemWindow=QGuiApplication::platformName()=="ios" || QGuiApplication::platformName()=="android";
+        // Shrinking the desktop window hides the radar until the next wide layout.
+        if (compact && !systemWindow && !waitFor([&] {
+                return !workspace.syncLoading() && podlord::RadarIsland::validPose(workspace.radarView());
+            })) {
+            std::fputs("Compact inspector: initial radar view did not settle.\n", stderr);
+            return false;
+        }
         if (!systemWindow) window->resize(compact ? 390 : 1440,900);
         if (!workspace.filter("alpha") || !waitFor([&] { return workspace.table()->rowCount()==1 && item(window,"cell_0_0"); })
             || !click(window,item(window,"cell_0_0")) || !waitFor([&] { return workspace.canEditYaml() && !workspace.loading(); })) {
@@ -4220,7 +4227,12 @@ bool execute(const QString& requestedScenario) {
             const bool restored=waitFor([&] { return workspace.inspectorPath().isEmpty() && content->isVisible(); })
                 && workspace.currentSession()==session && workspace.filterText()=="alpha" && workspace.table()->rowCount()==1
                 && workspace.radarView()==pose && server.requests.size()==calls;
-            if (!restored) return failed("restore table, session, filter and radar without requests");
+            if (!restored) {
+                qWarning() << "Session retained" << (workspace.currentSession()==session) << "filter" << workspace.filterText()
+                           << "rows" << workspace.table()->rowCount() << "radar" << pose << workspace.radarView()
+                           << "extra requests" << server.requests.mid(calls);
+                return failed("restore table, session, filter and radar without requests");
+            }
             return true;
         }
         if (bounds(heading).top()<before.bottom() || before.width()<window->width()*0.55) {
@@ -7834,12 +7846,33 @@ bool execute(const QString& requestedScenario) {
     if (scenario == "relative_token") return server.authorization == "Bearer local-test-token";
     if (scenario == "basic") return server.authorization == "Basic " + QByteArray("local-user:local-password").toBase64();
     if (scenario == "markup") {
-        if (!waitFor([&] { return item(window, "cell_0_3") && item(window, "cell_0_3")->width() > 0; })) return false;
-        auto* cell = item(window, "cell_0_3");
+        auto* table = item(window, "resourceTable");
+        if (!waitFor([&] { return !workspace.syncLoading() && podlord::test::tableColumnsReady(table, workspace.resourceColumns()); })) return false;
+        int status = -1;
+        for (const auto& entry : workspace.resourceColumns())
+            if (entry.toMap()["id"] == "status") status = entry.toMap()["column"].toInt();
+        if (status < 0 || !revealTableCell(window, "resourceTable", 0, status)) return false;
+        auto* target = podlord::test::tableCell(table, 0, status);
+        if (!target) return false;
         const auto before = server.requests.size();
-        QTest::mouseMove(window, cell->mapToScene(QPointF(cell->width() / 2, cell->height() / 2)).toPoint());
-        QTest::qWait(100); cell->forceActiveFocus(); QTest::qWait(100);
-        return cell->property("text").toString().contains("<img") && server.requests.size() == before && !server.requests.contains("/presentation-leak");
+        QTest::mouseMove(window, podlord::test::visibleBounds(window, target).center().toPoint());
+        if (!waitFor([&] {
+                auto* current = podlord::test::tableCell(table, 0, status);
+                if (!current || !current->isVisible()) return false;
+                const auto literal = current->property("text").toString();
+                if (!literal.contains("<img")) return false;
+                if (!current->hasActiveFocus()) current->forceActiveFocus();
+                auto* tip = item(window, "plainTipText");
+                return tip && tip->isVisible() && tip->property("text").toString() == literal
+                    && tip->property("textFormat").toInt() == Qt::PlainText;
+            })) {
+            std::fputs("Status markup was not displayed literally in the tooltip.\n", stderr);
+            return false;
+        }
+        QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+        window->update();
+        return waitFor([&] { return !frames.isEmpty(); })
+            && server.requests.size() == before && !server.requests.contains("/presentation-leak");
     }
     if (scenario == "shutdown_pending") {
         if (!click(window,item(window,"closeCurrentSession"))
