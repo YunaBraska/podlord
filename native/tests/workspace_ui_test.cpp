@@ -4104,9 +4104,11 @@ bool execute(const QString& requestedScenario) {
     if (scenario == "technology_hidden_table_refresh") {
         if (!workspace.setWorkspacePage("resources") || !waitFor([&] {
                 auto* table = item(window, "resourceTable");
-                return table && table->property("rows").toInt() > 0;
+                return server.sendWidgets && table && table->property("rows").toInt() > 0;
             })) return false;
         if (!workspace.setWorkspacePage("technology")) return false;
+        // Deliver the second collection only after the table is hidden.
+        server.sendWidgets();
     }
     if (scenario.startsWith("workload_") && !workspace.setWorkspacePage("resources")) return false;
     if (!waitFor([&] { return workspace.table()->rowCount() == expectedRows
@@ -6850,7 +6852,10 @@ bool execute(const QString& requestedScenario) {
                 const auto savedPose=radar->property("viewPose").toMap();
                 if (savedPose["x"].toDouble()!=-24 || savedPose["y"].toDouble()!=-24 || savedPose["zoom"].toDouble()!=1) return false;
 
-                if (!workspace.openContext(workspace.contexts().last().toMap()["id"].toString()) || !waitFor([&] { return workspace.currentSession()!=session && !workspace.busy() && !workspace.loading(); },10000)) return false;
+                if (!workspace.openContext(workspace.contexts().last().toMap()["id"].toString()) || !waitFor([&] {
+                    return workspace.currentSession()!=session && !workspace.busy() && !workspace.syncLoading()
+                        && podlord::RadarIsland::validPose(workspace.radarView());
+                },10000)) return failed("second session radar fit");
                 if (!click(window,item(window,"resourcesWorkspaceButton"))) return false;
                 const auto view=workspace.radarView();
                 if (!podlord::RadarIsland::validPose(view) || view==savedPose) return false;
