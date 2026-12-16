@@ -66,7 +66,7 @@ jobs:
         id: ios-toolchain-cache
         uses: actions/cache@v6
         with:
-          key: native-ios-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain-key.outputs.abi }}-${{ hashFiles('scripts/install-native-macos-toolchain.sh', 'scripts/build-native-ios-toolchain.sh', 'scripts/install-native-ios-privacy.cmake', 'native/ios/*Privacy.xcprivacy', 'scripts/qt-quick-shutdown.cmake', 'scripts/patches/qtdeclarative-6.11.3-shutdown.diff', 'native/tests/qt_shutdown/**') }}
+          key: native-ios-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain-key.outputs.abi }}-${{ hashFiles('scripts/install-native-macos-toolchain.sh', 'scripts/build-native-ios-toolchain.sh', 'scripts/install-native-ios-privacy.cmake', 'native/ios/*Privacy.xcprivacy', 'scripts/qt-quick-shutdown.cmake', 'scripts/patches/qtdeclarative-6.11.3-shutdown.diff', 'scripts/patches/qtbase-6.11.3-network.diff', 'native/tests/qt_shutdown/**') }}
           path: |
             ${{ runner.temp }}/native-toolchain/qt
             ${{ runner.temp }}/native-toolchain/qt-sdk

@@ -1,0 +1,59 @@
+Qt Network CVE-2026-116337. Upstream production hunks only.
+https://download.qt.io/official_releases/qt/6.11/CVE-2026-116337-qtbase-6.11-0001.diff
+https://download.qt.io/official_releases/qt/6.11/CVE-2026-116337-qtbase-6.11-0002.diff
+
+diff --git a/src/network/access/qhttpheaderparser_p.h b/src/network/access/qhttpheaderparser_p.h
+index 777b33a..f2cdb0f 100644
+--- a/src/network/access/qhttpheaderparser_p.h
++++ b/src/network/access/qhttpheaderparser_p.h
+@@ -89,6 +89,14 @@
+     }
+     qsizetype maxTotalHeaderSize() const { return maxTotalSize; }
+ 
++    qsizetype maxRawHeaderSize() const {
++        constexpr qsizetype TrailingLineEndings = 4;
++        qsizetype result;
++        if (qAddOverflow(maxTotalSize, TrailingLineEndings, &result))
++            return (std::numeric_limits<qsizetype>::max)();
++        return result;
++    }
++
+     void setMaxHeaderFields(qsizetype size) {
+         Q_ASSERT(size > 0);
+         maxFieldCount = size;
+diff --git a/src/network/access/qhttpnetworkreply.cpp b/src/network/access/qhttpnetworkreply.cpp
+index 762b500..159fb50 100644
+--- a/src/network/access/qhttpnetworkreply.cpp
++++ b/src/network/access/qhttpnetworkreply.cpp
+@@ -458,6 +458,12 @@
+             fragment.append(c);
+             bytes++;
+ 
++            // Enforce the total header size limit while accumulating.
++            if (fragment.size() > parser.maxRawHeaderSize()) {
++                fragment.clear();
++                return -1;
++            }
++
+             if (c == '\n') {
+                 // check for possible header endings. As per HTTP rfc,
+                 // the header endings will be marked by CRLFCRLF. But
+diff --git a/src/network/access/qhttpnetworkreply.cpp b/src/network/access/qhttpnetworkreply.cpp
+index 159fb50..7979378 100644
+--- a/src/network/access/qhttpnetworkreply.cpp
++++ b/src/network/access/qhttpnetworkreply.cpp
+@@ -423,6 +423,14 @@
+             fragment.clear();
+             return -1;
+         }
++
++        // parseStatus() rejects reason phrases longer than MAX_REASON_PHRASE_SIZE anyway,
++        // so anything beyond that plus a generous allowance for the rest of the line
++        // can never be valid.
++        if (fragment.size() > HeaderConstants::MAX_REASON_PHRASE_SIZE + 64) {
++            fragment.clear();
++            return -1;
++        }
+     } while (haveRead == 1);
+ 
+     return bytes;

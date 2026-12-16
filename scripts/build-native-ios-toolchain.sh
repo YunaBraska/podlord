@@ -123,7 +123,9 @@ done
 
 while read -r module checksum; do
     fetch "$module" "$checksum" "https://download.qt.io/archive/qt/6.11/6.11.3/submodules/$module-everywhere-src-6.11.3.tar.xz"
-    if [ "$module" = qtdeclarative ]; then
+    if [ "$module" = qtbase ]; then
+        git -C "$ROOT/$module" apply "$SCRIPT_DIR/patches/qtbase-6.11.3-network.diff"
+    elif [ "$module" = qtdeclarative ]; then
         cmake "-DQT_SOURCE_DIR=$ROOT/$module" -P "$SCRIPT_DIR/qt-quick-shutdown.cmake"
     fi
     mkdir "$ROOT/$module-build"
