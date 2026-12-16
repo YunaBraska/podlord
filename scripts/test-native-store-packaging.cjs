@@ -546,10 +546,9 @@ test('macOS package matrix is independent of the complete native test job', asyn
     const packages = ciJob(workflow, 'macos-package');
     assert.match(native, /runner: \[macos-latest\]/);
     assert.match(packages, /runner: \[macos-latest, macos-15-intel\]/);
-    for (const job of [native, packages]) {
-        assert.match(job, /timeout-minutes: 90/);
-        assert.match(job, /fail-fast: false/);
-    }
+    assert.match(native, /timeout-minutes: 120\b/, 'A cold SDK build must not consume the full-suite test budget');
+    assert.match(packages, /timeout-minutes: 90\b/);
+    for (const job of [native, packages]) assert.match(job, /fail-fast: false/);
     assert.doesNotMatch(packages, /^    needs:/m);
     assert.match(packages, /channel: \[direct, store\]/);
     assert.match(native, /PODLORD_TEST_JOBS: '6'/);

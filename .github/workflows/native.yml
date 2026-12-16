@@ -216,7 +216,8 @@ jobs:
     if: '!inputs.windows_store'
     name: Native ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    # Allow 30 minutes for a cold SDK build in addition to the 90-minute test budget.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
