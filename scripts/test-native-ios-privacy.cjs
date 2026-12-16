@@ -69,7 +69,7 @@ for (const scenario of ['valid', 'repeat', 'version', 'openssl_missing', 'framew
     test(`source SDK privacy installation ${scenario}`, async () => {
         const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-ios-sdk-privacy-'));
         try {
-            await fs.writeFile(path.join(directory, 'build-inputs.txt'), `Qt: ${scenario === 'version' ? '0.0.0' : '6.11.3'}\nOpenSSL: 3.5.9\nFFmpeg: 7.1.5\n`);
+            await fs.writeFile(path.join(directory, 'build-inputs.txt'), `Qt: ${scenario === 'version' ? '0.0.0' : '6.11.3'}\nOpenSSL: 3.5.10\nFFmpeg: 7.1.6\n`);
             const upstream = path.join(directory, 'openssl/os-dep/Apple/PrivacyInfo.xcprivacy');
             await fs.mkdir(path.dirname(upstream), { recursive: true });
             if (scenario !== 'openssl_missing') await fs.copyFile(path.join(root, 'FFmpegFilePrivacy.xcprivacy'), upstream);

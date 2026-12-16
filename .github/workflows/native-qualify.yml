@@ -41,8 +41,8 @@ jobs:
       # Only package inputs, not the Store bundles, SDKs or full preflight evidence.
       - uses: actions/download-artifact@v8
         with:
-          name: native-package-direct-macos-15-${{ github.sha }}
-          path: native-input/native-package-direct-macos-15-${{ github.sha }}
+          name: native-package-direct-macos-latest-${{ github.sha }}
+          path: native-input/native-package-direct-macos-latest-${{ github.sha }}
       - uses: actions/download-artifact@v8
         with:
           name: native-package-direct-macos-15-intel-${{ github.sha }}
@@ -66,7 +66,7 @@ jobs:
         run: |
           set -eu
           mkdir native-candidate
-          cp "native-input/native-package-direct-macos-15-$SOURCE_COMMIT/native-package/podlord-native.zip" native-candidate/podlord-native-macos-arm64.zip
+          cp "native-input/native-package-direct-macos-latest-$SOURCE_COMMIT/native-package/podlord-native.zip" native-candidate/podlord-native-macos-arm64.zip
           cp "native-input/native-package-direct-macos-15-intel-$SOURCE_COMMIT/native-package/podlord-native.zip" native-candidate/podlord-native-macos-x64.zip
           cp "native-input/native-windows-x64-$SOURCE_COMMIT/podlord-windows-x64.zip" native-candidate/podlord-native-win-x64.zip
           for arch in x64 arm64; do

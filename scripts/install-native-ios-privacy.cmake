@@ -7,7 +7,7 @@ if(NOT IS_ABSOLUTE "${PODLORD_IOS_SDK_ROOT}" OR IS_SYMLINK "${PODLORD_IOS_SDK_RO
     message(FATAL_ERROR "PODLORD_IOS_SDK_ROOT must be an existing source-built Podlord iOS SDK.")
 endif()
 file(READ "${PODLORD_IOS_SDK_ROOT}/build-inputs.txt" inputs)
-foreach(version "Qt: 6.11.3" "OpenSSL: 3.5.9" "FFmpeg: 7.1.5")
+foreach(version "Qt: 6.11.3" "OpenSSL: 3.5.10" "FFmpeg: 7.1.6")
     string(FIND "${inputs}" "${version}" found)
     if(found EQUAL -1)
         message(FATAL_ERROR "Unexpected iOS SDK version. Required: ${version}")

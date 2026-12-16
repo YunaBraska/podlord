@@ -18,7 +18,7 @@ RUN sed -i 's|archive.ubuntu.com|de.archive.ubuntu.com|g; s|security.ubuntu.com|
 RUN python3 -m venv /opt/sbom && /opt/sbom/bin/pip install --no-cache-dir spdx-tools==0.8.3
 COPY --from=node-tools /usr/local/bin/node /usr/local/bin/node
 ENV CC=clang CXX=clang++ LANG=C.UTF-8
-COPY scripts/patches/qtdeclarative-6.11.3-shutdown.diff /opt/scripts/patches/
+COPY scripts/patches/qtdeclarative-6.11.3-shutdown.diff scripts/patches/qtbase-6.11.3-network.diff /opt/scripts/patches/
 FROM toolchain-dependencies AS source-sdk
 COPY scripts/build-native-linux-toolchain.sh scripts/qt-quick-shutdown.cmake /opt/scripts/
 COPY native/tests/qt_shutdown /opt/native/tests/qt_shutdown
@@ -44,7 +44,7 @@ RUN set -eux; \
     if grep -q 'NEEDED.*libicu' /tmp/qtcore-needed.txt; then exit 1; fi; \
     test -s /opt/podlord-toolchain/yaml/lib/libyaml-cpp.a; \
     test -s /opt/podlord-toolchain/media/lib/libavcodec.so; \
-    grep -q '^FFmpeg: 7.1.5,' /opt/podlord-toolchain/build-inputs.txt; \
+    grep -q '^FFmpeg: 7.1.6,' /opt/podlord-toolchain/build-inputs.txt; \
     grep -q '^yaml-cpp: 0.9.0,' /opt/podlord-toolchain/build-inputs.txt; \
     find /opt/podlord-toolchain -name 'libssl.so*' -o -name 'libcrypto.so*' > /tmp/cached-openssl.txt; \
     test ! -s /tmp/cached-openssl.txt; \

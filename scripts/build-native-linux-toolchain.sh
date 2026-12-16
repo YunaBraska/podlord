@@ -40,8 +40,8 @@ cmake --install "$ROOT/yaml-build" >> "$ROOT/logs/yaml-cpp.log" 2>&1
 rm -r "$ROOT/yaml-cpp" "$ROOT/yaml-build"
 
 # Same FFmpeg release/configuration family as the maintained iOS toolchain.
-fetch ffmpeg de668509caf9e35e3cd162473441fdb29538c6d96ed080292b3cf9e6fc5d558f \
-    https://ffmpeg.org/releases/ffmpeg-7.1.5.tar.xz
+fetch ffmpeg d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f \
+    https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz
 mkdir "$ROOT/ffmpeg-build"
 cd "$ROOT/ffmpeg-build"
 CURRENT_LOG="$ROOT/logs/ffmpeg.log"
@@ -56,7 +56,9 @@ rm -r "$ROOT/ffmpeg-build" "$ROOT/ffmpeg"
 
 while read -r module checksum; do
     fetch "$module" "$checksum" "https://download.qt.io/archive/qt/6.11/6.11.3/submodules/$module-everywhere-src-6.11.3.tar.xz"
-    if [ "$module" = qtdeclarative ]; then
+    if [ "$module" = qtbase ]; then
+        git -C "$ROOT/$module" apply "$SCRIPT_DIR/patches/qtbase-6.11.3-network.diff"
+    elif [ "$module" = qtdeclarative ]; then
         cmake "-DQT_SOURCE_DIR=$ROOT/$module" -P "$SCRIPT_DIR/qt-quick-shutdown.cmake"
     fi
     mkdir "$ROOT/$module-build"
@@ -101,7 +103,7 @@ fi
 {
     printf 'Qt: 6.11.3, shared, ICU and unused Widgets disabled, pinned upstream Quick shutdown fix\n'
     cat "$ROOT/qt/podlord-qtquick-patch.txt"
-    printf 'FFmpeg: 7.1.5, shared, GPL/nonfree/autodetected external components disabled\n'
+    printf 'FFmpeg: 7.1.6, shared, GPL/nonfree/autodetected external components disabled\n'
     printf 'yaml-cpp: 0.9.0, static\nArchitecture: '; uname -m
     printf 'Build ABI: '; ldd --version | head -n 1
     openssl version -a

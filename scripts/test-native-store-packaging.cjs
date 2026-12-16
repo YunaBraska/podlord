@@ -126,7 +126,7 @@ for (const [scenario, bytes, valid, commandStatus = 0] of [
         const step = workflow.split('      - name: Collect verified native desktop candidates\n')[1].split('\n      - uses:')[0];
         const script = step.split('        run: |\n')[1].split('\n').map(line => line.replace(/^ {10}/, '')).join('\n');
         for (const relative of [
-            'native-package-direct-macos-15-source/native-package/podlord-native.zip',
+            'native-package-direct-macos-latest-source/native-package/podlord-native.zip',
             'native-package-direct-macos-15-intel-source/native-package/podlord-native.zip',
             'native-windows-x64-source/podlord-windows-x64.zip',
             'native-linux-trial-x64-source/package/podlord-native-linux-x64.tar.gz',
@@ -544,12 +544,11 @@ test('macOS package matrix is independent of the complete native test job', asyn
     const workflow = await fs.readFile(path.join(root, '.github/workflows/native.yml'), 'utf8');
     const native = ciJob(workflow, 'macos');
     const packages = ciJob(workflow, 'macos-package');
-    assert.match(native, /runner: \[macos-15\]/);
-    assert.match(packages, /runner: \[macos-15, macos-15-intel\]/);
-    for (const job of [native, packages]) {
-        assert.match(job, /timeout-minutes: 90/);
-        assert.match(job, /fail-fast: false/);
-    }
+    assert.match(native, /runner: \[macos-latest\]/);
+    assert.match(packages, /runner: \[macos-latest, macos-15-intel\]/);
+    assert.match(native, /timeout-minutes: 120\b/, 'A cold SDK build must not consume the full-suite test budget');
+    assert.match(packages, /timeout-minutes: 90\b/);
+    for (const job of [native, packages]) assert.match(job, /fail-fast: false/);
     assert.doesNotMatch(packages, /^    needs:/m);
     assert.match(packages, /channel: \[direct, store\]/);
     assert.match(native, /PODLORD_TEST_JOBS: '6'/);
@@ -644,7 +643,7 @@ test('native package consumers await the complete workflow and select their own 
     const qualification = await fs.readFile(path.join(root, '.github/workflows/native-qualify.yml'), 'utf8');
     for (const workflow of [store, qualification]) {
         assert.ok(ciJob(workflow, 'native-preflight').includes('uses: ./.github/workflows/native.yml'));
-        assert.doesNotMatch(workflow, /native-preflight-macos-15/);
+        assert.doesNotMatch(workflow, /native-preflight-macos-/);
     }
     assert.match(store, /needs: \[version, native-preflight\]/);
     const qualificationNeeds = ciJob(qualification, 'candidate').match(/^    needs: \[([^\]\r\n]+)\]$/m);
@@ -654,7 +653,7 @@ test('native package consumers await the complete workflow and select their own 
         assert.ok(dependencies.has(required), `The release collector must await ${required}`);
     }
     assert.ok(ciJob(qualification, 'linux-package-preflight').includes('uses: ./.github/workflows/native-linux-package.yml'));
-    for (const runner of ['macos-15', 'macos-15-intel']) {
+    for (const runner of ['macos-latest', 'macos-15-intel']) {
         assert.ok(store.includes(`name: native-package-store-${runner}-` + '${{ github.sha }}'));
         assert.ok(qualification.includes(`native-input/native-package-direct-${runner}-$SOURCE_COMMIT/native-package/podlord-native.zip`));
     }
@@ -663,7 +662,7 @@ test('native package consumers await the complete workflow and select their own 
     const downloaded = [...ciJob(qualification, 'candidate').matchAll(/^\s+name: (native-[^\r\n]+)$/gm)]
         .map(match => match[1]);
     assert.deepEqual(downloaded, [
-        'native-package-direct-macos-15-${{ github.sha }}',
+        'native-package-direct-macos-latest-${{ github.sha }}',
         'native-package-direct-macos-15-intel-${{ github.sha }}',
         'native-windows-x64-${{ github.sha }}',
         'native-linux-trial-x64-${{ github.sha }}',

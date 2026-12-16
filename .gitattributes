@@ -14,3 +14,4 @@
 
 # Blank diff context lines are immutable supplier data, not source whitespace.
 scripts/patches/qtdeclarative-6.11.3-shutdown.diff -whitespace
+scripts/patches/qtbase-6.11.3-network.diff -whitespace

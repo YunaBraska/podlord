@@ -26,9 +26,9 @@ if [ ! -x "$ndk_bin/clang" ] || ! command -v curl >/dev/null 2>&1 || ! command -
 fi
 mkdir -p "$output_root"
 output_root=$(cd "$output_root" && pwd -P)
-archive="$output_root/openssl-3.5.9.tar.gz"
+archive="$output_root/openssl-3.5.10.tar.gz"
 if [ ! -s "$archive" ]; then
-    if ! curl -fL --retry 2 --max-time 180 -o "$archive" 'https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz'; then
+    if ! curl -fL --retry 2 --max-time 180 -o "$archive" 'https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz'; then
         rm -f "$archive"
         exit 1
     fi
@@ -37,15 +37,15 @@ case "$(uname -s)" in
     Darwin) digest=$(shasum -a 256 "$archive" | awk '{print $1}') ;;
     Linux) digest=$(sha256sum "$archive" | awk '{print $1}') ;;
 esac
-if [ "$digest" != '603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a' ]; then
-    printf '%s\n' 'OpenSSL 3.5.9 source checksum mismatch.' >&2
+if [ "$digest" != '809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03' ]; then
+    printf '%s\n' 'OpenSSL 3.5.10 source checksum mismatch.' >&2
     exit 1
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' 0 HUP INT TERM
 tar -xzf "$archive" -C "$work"
 export PATH="$ndk_bin:$PATH"
-cd "$work/openssl-3.5.9"
+cd "$work/openssl-3.5.10"
 set --
 case "$abi" in
     arm64-v8a|x86_64)
@@ -77,4 +77,4 @@ case "$abi" in
         done
         ;;
 esac
-printf 'Android OpenSSL 3.5.9: %s\n' "$output_root/$abi"
+printf 'Android OpenSSL 3.5.10: %s\n' "$output_root/$abi"
