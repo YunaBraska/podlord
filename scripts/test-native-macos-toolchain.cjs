@@ -27,13 +27,13 @@ for (const [version, fixed, rootPackage] of [
                 await fs.mkdir(path.dirname(path.join(target, file)), { recursive: true });
                 await fs.writeFile(path.join(target, file), '');
             }
-            for (const [file, output] of [['qt/bin/qmake', version], ['qt/bin/qsb', ''], ['openssl/bin/openssl', 'OpenSSL 3.5.9 LTS']]) {
+            for (const [file, output] of [['qt/bin/qmake', version], ['qt/bin/qsb', ''], ['openssl/bin/openssl', 'OpenSSL 3.5.10 LTS']]) {
                 await fs.mkdir(path.dirname(path.join(target, file)), { recursive: true });
                 await fs.writeFile(path.join(target, file), `#!/bin/sh\nprintf '%s\\n' '${output}'\n`, { mode: 0o755 });
             }
             await fs.symlink('qt', path.join(target, 'qt-sdk'));
             await fs.writeFile(path.join(target, 'build-inputs.txt'),
-                `Qt: ${version} official\nyaml-cpp: 0.9.0\nOpenSSL: 3.5.9 LTS\nBuild architecture: ${process.arch === 'x64' ? 'x86_64' : process.arch}\nCandidate deployment floor: macOS 13.0\n`);
+                `Qt: ${version} official\nyaml-cpp: 0.9.0\nOpenSSL: 3.5.10 LTS\nBuild architecture: ${process.arch === 'x64' ? 'x86_64' : process.arch}\nCandidate deployment floor: macOS 13.0\n`);
             if (fixed) {
                 const patch = await fs.readFile(path.join(__dirname, 'patches/qtdeclarative-6.11.3-shutdown.diff'));
                 const digest = require('node:crypto').createHash('sha256').update(patch).digest('hex');

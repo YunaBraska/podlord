@@ -220,7 +220,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15]
+        runner: [macos-latest]
     defaults:
       run:
         shell: sh
@@ -228,7 +228,7 @@ jobs:
       PODLORD_TEST_JOBS: '6'
     steps:
       - uses: actions/checkout@v7
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
@@ -295,14 +295,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: [macos-latest, macos-15-intel]
         channel: [direct, store]
     defaults:
       run:
         shell: sh
     steps:
       - uses: actions/checkout@v7
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain

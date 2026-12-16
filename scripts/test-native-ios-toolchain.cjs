@@ -77,7 +77,7 @@ test('iOS toolchain finalizes privacy manifests from a changed working directory
     const work = path.join(directory, 'module-build');
     await fs.mkdir(work);
     await fs.mkdir(path.join(sdk, 'openssl/os-dep/Apple'), { recursive: true });
-    await fs.writeFile(path.join(sdk, 'build-inputs.txt'), 'Qt: 6.11.3\nOpenSSL: 3.5.9\nFFmpeg: 7.1.5\n');
+    await fs.writeFile(path.join(sdk, 'build-inputs.txt'), 'Qt: 6.11.3\nOpenSSL: 3.5.10\nFFmpeg: 7.1.6\n');
     const openssl = '<?xml version="1.0"?><plist version="1.0"><dict/></plist>\n';
     await fs.writeFile(path.join(sdk, 'openssl/os-dep/Apple/PrivacyInfo.xcprivacy'), openssl);
     for (const name of ['avcodec', 'avformat', 'avutil', 'swresample', 'swscale']) {

@@ -59,8 +59,8 @@ fetch() {
     tar -xf "$ROOT/$name.tar" --strip-components=1 -C "$ROOT/$name"
 }
 
-fetch openssl 603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a \
-    https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz
+fetch openssl 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03 \
+    https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
 mkdir "$ROOT/openssl-build"
 cd "$ROOT/openssl-build"
 "$ROOT/openssl/Configure" "$SSL_TARGET" no-shared no-tests no-apps --prefix="$ROOT/ssl" "$MINIMUM" > "$ROOT/openssl.log" 2>&1
@@ -77,9 +77,9 @@ cmake -S "$ROOT/yaml-cpp" -B "$ROOT/yaml-build" -G Ninja \
 cmake --build "$ROOT/yaml-build" --parallel "$JOBS" >> "$ROOT/yaml.log" 2>&1
 cmake --install "$ROOT/yaml-build" >> "$ROOT/yaml.log" 2>&1
 
-# Same FFmpeg release as the installed Qt iOS SDK, without host-library autodetection.
-fetch ffmpeg de668509caf9e35e3cd162473441fdb29538c6d96ed080292b3cf9e6fc5d558f \
-    https://ffmpeg.org/releases/ffmpeg-7.1.5.tar.xz
+# Keep the Qt iOS SDK's FFmpeg ABI without host-library autodetection.
+fetch ffmpeg d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f \
+    https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz
 mkdir "$ROOT/ffmpeg-build"
 cd "$ROOT/ffmpeg-build"
 "$ROOT/ffmpeg/configure" --disable-programs --disable-doc --enable-network \
@@ -111,8 +111,8 @@ for component in avcodec avformat avutil swresample swscale; do
 <key>CFBundleIdentifier</key><string>berlin.yuna.podlord.ffmpeg.$component</string>
 <key>CFBundleName</key><string>$name</string>
 <key>CFBundlePackageType</key><string>FMWK</string>
-<key>CFBundleShortVersionString</key><string>7.1.5</string>
-<key>CFBundleVersion</key><string>7.1.5</string>
+<key>CFBundleShortVersionString</key><string>7.1.6</string>
+<key>CFBundleVersion</key><string>7.1.6</string>
 <key>MinimumOSVersion</key><string>16.0</string>
 <key>CFBundleSupportedPlatforms</key><array><string>$PLATFORM</string></array>
 </dict></plist>
@@ -164,8 +164,8 @@ cat > "$ROOT/build-inputs.txt" <<EOF
 Qt: 6.11.3, pinned upstream Quick shutdown fix, linked OpenSSL, SecureTransport disabled
 Host Qt: $HOST
 Target: $SDK $ARCH, iOS 16.0 minimum
-OpenSSL: 3.5.9 LTS, embedded static libraries
-FFmpeg: 7.1.5, embedded frameworks, GPL/nonfree components disabled
+OpenSSL: 3.5.10 LTS, embedded static libraries
+FFmpeg: 7.1.6, embedded frameworks, GPL/nonfree components disabled
 yaml-cpp: 0.9.0
 Source SHA256 values: scripts/build-native-ios-toolchain.sh
 EOF

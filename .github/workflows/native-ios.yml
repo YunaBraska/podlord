@@ -39,7 +39,7 @@ jobs:
       PODLORD_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
       - name: Require iOS device SDK 27 or later
         run: |
           set -eu
@@ -102,8 +102,8 @@ jobs:
           test -f "$target/qt/lib/QtCore.framework/PrivacyInfo.xcprivacy"
           test -f "$target/qt/lib/QtGui.framework/PrivacyInfo.xcprivacy"
           grep -F 'Qt: 6.11.3' "$target/build-inputs.txt"
-          grep -F 'OpenSSL: 3.5.9' "$target/build-inputs.txt"
-          grep -F 'FFmpeg: 7.1.5' "$target/build-inputs.txt"
+          grep -F 'OpenSSL: 3.5.10' "$target/build-inputs.txt"
+          grep -F 'FFmpeg: 7.1.6' "$target/build-inputs.txt"
           grep -F 'yaml-cpp: 0.9.0' "$target/build-inputs.txt"
           patch_sha=$(shasum -a 256 scripts/patches/qtdeclarative-6.11.3-shutdown.diff | awk '{print $1}')
           grep -Fx "Qt Quick patch SHA256: $patch_sha" "$target/qt/podlord-qtquick-patch.txt"
@@ -240,7 +240,7 @@ jobs:
           printf 'package=%s\n' "$package" >> "$GITHUB_OUTPUT"
           printf 'iPhoneOS arm64 compile and iPhone/iPad bundle checks passed. Device runtime was not tested.\n' | tee -a "$log"
       - name: Check Apple Store bundle policy
-        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
+        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
         with:
           package: ${{ steps.app.outputs.package }}
       - name: Upload signed iOS Store package

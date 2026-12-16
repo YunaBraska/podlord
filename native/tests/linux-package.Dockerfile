@@ -44,7 +44,7 @@ RUN set -eux; \
     if grep -q 'NEEDED.*libicu' /tmp/qtcore-needed.txt; then exit 1; fi; \
     test -s /opt/podlord-toolchain/yaml/lib/libyaml-cpp.a; \
     test -s /opt/podlord-toolchain/media/lib/libavcodec.so; \
-    grep -q '^FFmpeg: 7.1.5,' /opt/podlord-toolchain/build-inputs.txt; \
+    grep -q '^FFmpeg: 7.1.6,' /opt/podlord-toolchain/build-inputs.txt; \
     grep -q '^yaml-cpp: 0.9.0,' /opt/podlord-toolchain/build-inputs.txt; \
     find /opt/podlord-toolchain -name 'libssl.so*' -o -name 'libcrypto.so*' > /tmp/cached-openssl.txt; \
     test ! -s /tmp/cached-openssl.txt; \
