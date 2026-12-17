@@ -86,7 +86,7 @@ jobs:
           NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
           REQUIRE_NOTARY: 'true'
           NOTARY_PROFILE: podlord-direct
-          KEYCHAIN_14400: '14400'
+          KEYCHAIN_TIMEOUT: '14400'
           PARTITIONS: 'apple-tool:,apple:'
       - name: Sign and notarize direct macOS packages
         shell: sh
