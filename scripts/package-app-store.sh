@@ -9,6 +9,7 @@ printf '%s\n' "$build_number" | /usr/bin/grep -Eq '^[1-9][0-9]{0,3}(\.[0-9]{1,2}
 : "${APP_STORE_BUNDLE_ID:?}"
 : "${APP_STORE_TEAM_ID:?}"
 : "${MACOS_APP_STORE_APPLICATION_IDENTITY:?}"
+: "${MACOS_SIGNING_KEYCHAIN:?Missing Store signing keychain}"
 : "${MACOS_APP_STORE_PROFILE_PATH:?}"
 : "${PODLORD_STORE_ARM64_ARCHIVE:?}"
 : "${PODLORD_STORE_X64_ARCHIVE:?}"
@@ -32,16 +33,16 @@ cp "$ROOT/native/macos/AppStore.entitlements" "$ENTITLEMENTS"
 find "$APP" -type f > "$DIST/runtime-files.txt"
 while IFS= read -r binary; do
     if [ "$binary" != "$APP/Contents/MacOS/podlord-native" ] && /usr/bin/lipo -archs "$binary" >/dev/null 2>&1; then
-        /usr/bin/codesign --force --options runtime --timestamp --sign "$MACOS_APP_STORE_APPLICATION_IDENTITY" "$binary"
+        /usr/bin/codesign --force --keychain "$MACOS_SIGNING_KEYCHAIN" --options runtime --timestamp --sign "$MACOS_APP_STORE_APPLICATION_IDENTITY" "$binary"
     fi
 done < "$DIST/runtime-files.txt"
 rm "$DIST/runtime-files.txt"
 find "$APP/Contents/Frameworks" -type d -name '*.framework' -prune -print > "$DIST/frameworks.txt"
 while IFS= read -r framework; do
-    /usr/bin/codesign --force --options runtime --timestamp --sign "$MACOS_APP_STORE_APPLICATION_IDENTITY" "$framework"
+    /usr/bin/codesign --force --keychain "$MACOS_SIGNING_KEYCHAIN" --options runtime --timestamp --sign "$MACOS_APP_STORE_APPLICATION_IDENTITY" "$framework"
 done < "$DIST/frameworks.txt"
 rm "$DIST/frameworks.txt"
-/usr/bin/codesign --force --entitlements "$ENTITLEMENTS" --options runtime --timestamp --sign "$MACOS_APP_STORE_APPLICATION_IDENTITY" "$APP"
+/usr/bin/codesign --force --keychain "$MACOS_SIGNING_KEYCHAIN" --entitlements "$ENTITLEMENTS" --options runtime --timestamp --sign "$MACOS_APP_STORE_APPLICATION_IDENTITY" "$APP"
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
 for forbidden_domain in github.com/sponsors buymeacoffee.com ko-fi.com liberapay.com; do
     if find "$APP/Contents" -type f ! -path '*/_CodeSignature/*' ! -name embedded.provisionprofile -exec strings {} + | grep -Fq "$forbidden_domain"; then

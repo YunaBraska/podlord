@@ -39,7 +39,7 @@ jobs:
       PODLORD_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@c9e11b8aae78d255aa3982c3aff2bc11a234f433
       - name: Require iOS device SDK 27 or later
         run: |
           set -eu
@@ -47,6 +47,10 @@ jobs:
           sdk_version=$(xcrun --sdk iphoneos --show-sdk-version)
           printf 'iPhoneOS SDK: %s\n' "$sdk_version"
           test "${sdk_version%%.*}" -ge 27
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
       - name: Verify iOS installer contracts before building the SDK
         run: node --test scripts/test-native-ios-toolchain.cjs
       - name: Resolve exact iOS toolchain cache identity
@@ -120,56 +124,23 @@ jobs:
       - name: Import App Store signing credentials
         id: signing
         if: inputs.store_package == true
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@c9e11b8aae78d255aa3982c3aff2bc11a234f433
+        with:
+          distribution: ios
         env:
+          BUNDLE_ID: berlin.yuna.podlord
           CERTIFICATE: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
           PROFILE: ${{ secrets.IOS_APP_STORE_PROFILE }}
-        run: |
-          set -eu
-          test -n "$CERTIFICATE"
-          test -n "$CERTIFICATE_PASSWORD"
-          test -n "$PROFILE"
-          umask 077
-          keychain="$RUNNER_TEMP/podlord-ios-$GITHUB_RUN_ID.keychain-db"
-          keychain_password=$(uuidgen)
-          certificate="$RUNNER_TEMP/podlord-ios-distribution.p12"
-          profile="$RUNNER_TEMP/podlord-ios.mobileprovision"
-          printf '%s' "$CERTIFICATE" | base64 -D > "$certificate"
-          printf '%s' "$PROFILE" | base64 -D > "$profile"
-          security create-keychain -p "$keychain_password" "$keychain"
-          security set-keychain-settings -lut 14400 "$keychain"
-          security unlock-keychain -p "$keychain_password" "$keychain"
-          security default-keychain -s "$keychain"
-          security list-keychains -d user -s "$keychain"
-          security import "$certificate" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
-          security cms -D -i "$profile" > "$RUNNER_TEMP/podlord-ios-profile.plist"
-          team=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$RUNNER_TEMP/podlord-ios-profile.plist")
-          identifier=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$RUNNER_TEMP/podlord-ios-profile.plist")
-          profile_name=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/podlord-ios-profile.plist")
-          profile_uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/podlord-ios-profile.plist")
-          test "$identifier" = "$team.berlin.yuna.podlord"
-          identity=$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Apple Distribution:.*\)"/\1/p' | sed -n '1p')
-          test -n "$identity"
-          profile_dir="$HOME/Library/MobileDevice/Provisioning Profiles"
-          mkdir -p "$profile_dir"
-          cp "$profile" "$profile_dir/$profile_uuid.mobileprovision"
-          {
-            printf 'identity=%s\n' "$identity"
-            printf 'team=%s\n' "$team"
-            printf 'profile_name=%s\n' "$profile_name"
-            printf 'profile_uuid=%s\n' "$profile_uuid"
-          } >> "$GITHUB_OUTPUT"
       - name: Build iPhone and iPad application
         id: app
         env:
           PODLORD_GKE_IOS_CLIENT_ID: ${{ vars.PODLORD_GKE_IOS_CLIENT_ID }}
           STORE_PACKAGE: ${{ inputs.store_package }}
           BUILD_NUMBER: ${{ inputs.build_number }}
-          SIGNING_IDENTITY: ${{ steps.signing.outputs.identity }}
-          SIGNING_TEAM: ${{ steps.signing.outputs.team }}
-          PROFILE_NAME: ${{ steps.signing.outputs.profile_name }}
-          PROFILE_UUID: ${{ steps.signing.outputs.profile_uuid }}
+          SIGNING_PROFILE: ${{ steps.signing.outputs.profile_path }}
+          SIGNING_TEAM: ${{ steps.signing.outputs.team_id }}
+          SIGNING_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
         run: |
           set -eu
           if [ -n "$PODLORD_GKE_IOS_CLIENT_ID" ]; then printf '::add-mask::%s\n' "$PODLORD_GKE_IOS_CLIENT_ID"; fi
@@ -184,12 +155,9 @@ jobs:
               printf '%s\n' "$BUILD_NUMBER" | grep -Eq '^[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}$'
               set -- "$@" -DPODLORD_IOS_BUILD_NUMBER="$BUILD_NUMBER"
             fi
-            set -- "$@" -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_STYLE=Manual -DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM="$SIGNING_TEAM" \
-              -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY="$SIGNING_IDENTITY" -DCMAKE_XCODE_ATTRIBUTE_PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
-              -DCMAKE_XCODE_ATTRIBUTE_PROVISIONING_PROFILE="$PROFILE_UUID"
-          else
-            set -- "$@" -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
           fi
+          # Sign the finished bundle explicitly. Xcode must not install a user profile.
+          set -- "$@" -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
           "$sdk/qt/bin/qt-cmake" -S native -B "$build" -G Xcode "$@" >> "$log" 2>&1 || { tail -40 "$log"; exit 1; }
           cmake --build "$build" --config Release --target podlord-native --parallel 4 >> "$log" 2>&1 || { tail -40 "$log"; exit 1; }
           app="$build/Release-iphoneos/podlord-native.app"
@@ -215,16 +183,23 @@ jobs:
           node scripts/check-native-ios-privacy.cjs "$app" >> "$log" 2>&1 || { tail -40 "$log"; exit 1; }
           package="$app"
           if [ "$STORE_PACKAGE" = true ]; then
+            keychain=${SIGNING_KEYCHAIN:?Missing signing keychain}
+            signing_dir=${keychain%/*}
+            security cms -D -i "$SIGNING_PROFILE" > "$signing_dir/profile.plist"
+            SIGNING_IDENTITY=$(security find-identity -v -p codesigning "$keychain" |
+              python3 scripts/ios-signing-entitlements.py "$signing_dir/profile.plist" "$signing_dir/entitlements.plist")
+            test -n "$SIGNING_IDENTITY"
+            cp "$SIGNING_PROFILE" "$app/embedded.mobileprovision"
             find "$app/Frameworks" -type d -name '*.framework' -print > "$RUNNER_TEMP/podlord-ios-frameworks.txt"
             test -s "$RUNNER_TEMP/podlord-ios-frameworks.txt"
             while IFS= read -r framework; do
-              codesign --force --sign "$SIGNING_IDENTITY" "$framework"
+              codesign --force --keychain "$keychain" --sign "$SIGNING_IDENTITY" "$framework"
               codesign --verify --strict "$framework"
               codesign -dvv "$framework" 2>&1 | grep -F 'Authority=Apple Distribution:'
               codesign -dvv "$framework" 2>&1 | grep -Fx "TeamIdentifier=$SIGNING_TEAM"
             done < "$RUNNER_TEMP/podlord-ios-frameworks.txt"
-            codesign --force --sign "$SIGNING_IDENTITY" \
-              --preserve-metadata=identifier,entitlements,flags,runtime "$app"
+            codesign --force --keychain "$keychain" --sign "$SIGNING_IDENTITY" \
+              --entitlements "$signing_dir/entitlements.plist" "$app"
             codesign --verify --deep --strict "$app"
             codesign -d --entitlements :- "$app" 2>/dev/null | /usr/bin/plutil -extract application-identifier raw -o - - | grep -Fx "$SIGNING_TEAM.berlin.yuna.podlord"
             test -f "$app/embedded.mobileprovision"
@@ -240,7 +215,7 @@ jobs:
           printf 'package=%s\n' "$package" >> "$GITHUB_OUTPUT"
           printf 'iPhoneOS arm64 compile and iPhone/iPad bundle checks passed. Device runtime was not tested.\n' | tee -a "$log"
       - name: Check Apple Store bundle policy
-        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@c9e11b8aae78d255aa3982c3aff2bc11a234f433
         with:
           package: ${{ steps.app.outputs.package }}
       - name: Upload signed iOS Store package
@@ -267,8 +242,8 @@ jobs:
             ${{ runner.temp }}/native-ios.log
             ${{ runner.temp }}/native-ios-toolchain.log
             ${{ runner.temp }}/native-ios-toolchain/build-inputs.txt
-      - name: Remove iOS signing credentials
-        if: always()
-        run: |
-          rm -f "$RUNNER_TEMP/podlord-ios-distribution.p12" "$RUNNER_TEMP/podlord-ios.mobileprovision" "$RUNNER_TEMP/podlord-ios-profile.plist"
-          security delete-keychain "$RUNNER_TEMP/podlord-ios-$GITHUB_RUN_ID.keychain-db" >/dev/null 2>&1 || true
+      - name: Clean signing credentials
+        if: always() && steps.signing.outputs.keychain != ''
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@c9e11b8aae78d255aa3982c3aff2bc11a234f433
+        with:
+          keychain: ${{ steps.signing.outputs.keychain }}

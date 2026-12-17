@@ -75,18 +75,18 @@ APP="$RUN/podlord-native.app"
 
 find "$APP" -type f \( -name '*.dylib' -o -path '*/Contents/MacOS/*' \) -print > "$RUN/binaries"
 while IFS= read -r binary; do
-    /usr/bin/codesign --force --options runtime --timestamp --sign "$IDENTITY" "$binary"
+    /usr/bin/codesign --force ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --options runtime --timestamp --sign "$IDENTITY" "$binary"
 done < "$RUN/binaries"
 find "$APP/Contents/Frameworks" -type d -name '*.framework' -prune -print > "$RUN/frameworks"
 while IFS= read -r framework; do
-    /usr/bin/codesign --force --options runtime --timestamp --sign "$IDENTITY" "$framework"
+    /usr/bin/codesign --force ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --options runtime --timestamp --sign "$IDENTITY" "$framework"
 done < "$RUN/frameworks"
-/usr/bin/codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+/usr/bin/codesign --force ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --options runtime --timestamp --sign "$IDENTITY" "$APP"
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
 
 SUBMISSION="$RUN/podlord-notarization.zip"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$SUBMISSION"
-xcrun notarytool submit "$SUBMISSION" --keychain-profile "$PROFILE" --wait
+xcrun notarytool submit "$SUBMISSION" --keychain-profile "$PROFILE" ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --wait
 xcrun stapler staple "$APP"
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
 spctl --assess --type execute --verbose=4 "$APP"

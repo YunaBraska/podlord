@@ -35,7 +35,7 @@ jobs:
       value: ${{ steps.date.outputs.version }}
     steps:
       - id: date
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@c9e11b8aae78d255aa3982c3aff2bc11a234f433
         with:
           version: ${{ inputs.version }}
 
@@ -55,7 +55,7 @@ jobs:
       run:
         shell: sh
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@c9e11b8aae78d255aa3982c3aff2bc11a234f433
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
@@ -65,55 +65,39 @@ jobs:
         with:
           name: native-package-store-macos-15-intel-${{ github.sha }}
           path: store-x64
-      - name: Import application certificate
-        id: application-certificate
-        uses: Apple-Actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c
+      - name: Import Mac App Store signing credentials
+        id: signing
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@c9e11b8aae78d255aa3982c3aff2bc11a234f433
         with:
-          keychain: ${{ runner.temp }}/podlord-store-${{ github.run_id }}
-          create-keychain: true
-          p12-file-base64: ${{ secrets.MACOS_APP_STORE_APPLICATION_CERTIFICATE }}
-          p12-password: ${{ secrets.MACOS_APP_STORE_CERTIFICATE_PASSWORD }}
-      - name: Import installer certificate
-        uses: Apple-Actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c
-        with:
-          keychain: ${{ runner.temp }}/podlord-store-${{ github.run_id }}
-          create-keychain: false
-          keychain-password: ${{ steps.application-certificate.outputs.keychain-password }}
-          p12-file-base64: ${{ secrets.MACOS_APP_STORE_INSTALLER_CERTIFICATE }}
-          p12-password: ${{ secrets.MACOS_APP_STORE_CERTIFICATE_PASSWORD }}
-      - name: Prepare profile and native Universal2 package
+          distribution: macos
         env:
+          BUNDLE_ID: berlin.yuna.podlord
+          CERTIFICATE: ${{ secrets.MACOS_APP_STORE_APPLICATION_CERTIFICATE }}
+          INSTALLER_CERTIFICATE: ${{ secrets.MACOS_APP_STORE_INSTALLER_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_APP_STORE_CERTIFICATE_PASSWORD }}
           PROFILE: ${{ secrets.MACOS_APP_STORE_PROFILE }}
+      - name: Build native Universal2 package
+        env:
+          APP_STORE_BUNDLE_ID: berlin.yuna.podlord
+          APP_STORE_TEAM_ID: ${{ steps.signing.outputs.team_id }}
+          MACOS_SIGNING_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+          MACOS_APP_STORE_APPLICATION_IDENTITY: ${{ steps.signing.outputs.identity }}
+          MACOS_APP_STORE_PROFILE_PATH: ${{ steps.signing.outputs.profile_path }}
+          INSTALLER_IDENTITY: ${{ steps.signing.outputs.installer_identity }}
           VERSION: ${{ needs.version.outputs.value }}
           BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
           set -eu
           umask 077
-          credentials=$(mktemp -d "$RUNNER_TEMP/podlord-store-profile.XXXXXX")
-          trap 'rm -rf "$credentials"' 0
-          trap 'exit 129' HUP
-          trap 'exit 130' INT
-          trap 'exit 143' TERM
-          profile="$credentials/profile.provisionprofile"
-          printf '%s' "$PROFILE" | base64 -D > "$profile"
-          security cms -D -i "$profile" > "$credentials/profile.plist"
-          team=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$credentials/profile.plist")
-          identifier=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$credentials/profile.plist")
-          [ "$identifier" = "$team.berlin.yuna.podlord" ]
-          keychain="$RUNNER_TEMP/podlord-store-$GITHUB_RUN_ID.keychain"
-          application=$(security find-identity -v "$keychain" | awk '/"Mac App Distribution:|"Apple Distribution:|"3rd Party Mac Developer Application:/ {print $2; exit}')
-          installer=$(security find-identity -v "$keychain" | awk '/"Mac Installer Distribution:|"3rd Party Mac Developer Installer:/ {print $2; exit}')
-          [ -n "$application" ] && [ -n "$installer" ]
-          APP_STORE_BUNDLE_ID=berlin.yuna.podlord APP_STORE_TEAM_ID="$team" \
-            MACOS_APP_STORE_APPLICATION_IDENTITY="$application" MACOS_APP_STORE_PROFILE_PATH="$profile" \
-            PODLORD_STORE_ARM64_ARCHIVE="$GITHUB_WORKSPACE/store-arm64/native-store-package/podlord-native.zip" \
+          credentials=${MACOS_SIGNING_KEYCHAIN%/*}
+          PODLORD_STORE_ARM64_ARCHIVE="$GITHUB_WORKSPACE/store-arm64/native-store-package/podlord-native.zip" \
             PODLORD_STORE_X64_ARCHIVE="$GITHUB_WORKSPACE/store-x64/native-store-package/podlord-native.zip" \
             /bin/sh scripts/package-app-store.sh "$VERSION" "${BUILD_NUMBER:-$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT.0}"
           chmod -R a+rX dist/app-store/Podlord.app
           unreadable=$(find dist/app-store/Podlord.app -type f ! -perm -004 -print -quit)
           [ -z "$unreadable" ] || { printf 'Store bundle contains a non-world-readable file: %s\n' "$unreadable" >&2; exit 1; }
           productbuild --component dist/app-store/Podlord.app /Applications "$credentials/unsigned.pkg"
-          productsign --sign "$installer" "$credentials/unsigned.pkg" dist/app-store/Podlord.pkg
+          productsign --keychain "$MACOS_SIGNING_KEYCHAIN" --sign "$INSTALLER_IDENTITY" "$credentials/unsigned.pkg" dist/app-store/Podlord.pkg
           pkgutil --check-signature dist/app-store/Podlord.pkg
           bytes=$(/usr/bin/stat -f '%z' dist/app-store/Podlord.pkg)
           case "$bytes" in ''|*[!0-9]*) printf 'Invalid signed Store PKG measurement.\n' >&2; exit 1 ;; esac
@@ -122,6 +106,11 @@ jobs:
           if [ "$bytes" -gt 80000000 ]; then
             printf 'WARNING: package-size advisory: platform=macos architecture=universal2 metric=download measured_bytes=%s target_bytes=80000000\n' "$bytes" | tee -a dist/app-store/size-evidence.txt >&2
           fi
+      - name: Clean signing credentials
+        if: always() && steps.signing.outputs.keychain != ''
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@c9e11b8aae78d255aa3982c3aff2bc11a234f433
+        with:
+          keychain: ${{ steps.signing.outputs.keychain }}
       - uses: actions/upload-artifact@v7
         with:
           name: app-store-package

@@ -38,7 +38,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: date
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@c9e11b8aae78d255aa3982c3aff2bc11a234f433
         with:
           release: ${{ inputs.force && 'force' || 'auto' }}
       - name: Allocate Apple build numbers
@@ -67,7 +67,7 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@c9e11b8aae78d255aa3982c3aff2bc11a234f433
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -75,53 +75,38 @@ jobs:
         with:
           name: podlord-native-candidates-${{ github.sha }}
           path: native-candidate
-      - name: Import direct distribution credentials
+      - name: Configure Developer ID signing
         id: signing
-        shell: sh
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@c9e11b8aae78d255aa3982c3aff2bc11a234f433
         env:
           CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
           NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
           NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
-        run: |
-          set -eu
-          test -n "$CERTIFICATE$CERTIFICATE_PASSWORD$NOTARY_KEY$NOTARY_KEY_ID$NOTARY_ISSUER"
-          test -n "$CERTIFICATE" && test -n "$CERTIFICATE_PASSWORD"
-          test -n "$NOTARY_KEY" && test -n "$NOTARY_KEY_ID" && test -n "$NOTARY_ISSUER"
-          umask 077
-          keychain="${RUNNER_TEMP}/podlord-direct-${GITHUB_RUN_ID}.keychain-db"
-          password=$(uuidgen)
-          security create-keychain -p "$password" "$keychain"
-          security set-keychain-settings -lut 14400 "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
-          security default-keychain -s "$keychain"
-          security list-keychains -d user -s "$keychain"
-          printf '%s' "$CERTIFICATE" | base64 -D > "${RUNNER_TEMP}/podlord-direct.p12"
-          security import "${RUNNER_TEMP}/podlord-direct.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
-          identity=$(security find-identity -v -p codesigning "$keychain" | awk -F '"' '/Developer ID Application:/ { print $2; exit }')
-          test -n "$identity"
-          printf '%s' "$NOTARY_KEY" > "${RUNNER_TEMP}/podlord-direct.p8"
-          xcrun notarytool store-credentials podlord-direct --keychain "$keychain" \
-            --key "${RUNNER_TEMP}/podlord-direct.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER"
-          printf 'identity=%s\n' "$identity" >> "$GITHUB_OUTPUT"
+          REQUIRE_NOTARY: 'true'
+          NOTARY_PROFILE: podlord-direct
+          KEYCHAIN_14400: '14400'
+          PARTITIONS: 'apple-tool:,apple:'
       - name: Sign and notarize direct macOS packages
         shell: sh
         env:
           VERSION: ${{ needs.version.outputs.version }}
           IDENTITY: ${{ steps.signing.outputs.identity }}
+          NOTARY_PROFILE: ${{ steps.signing.outputs.notary_profile }}
+          MACOS_SIGNING_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
         run: |
           set -eu
+          test -f "${MACOS_SIGNING_KEYCHAIN:?Missing signing keychain}"
           test "$(cat native-candidate/SOURCE_COMMIT)" = "$GITHUB_SHA"
           mkdir release-assets
           for asset in podlord-native-win-x64.zip podlord-native-linux-x64.tar.gz podlord-native-linux-arm64.tar.gz; do
             test -s "native-candidate/$asset"
             cp "native-candidate/$asset" "release-assets/$asset"
           done
-          sh scripts/package-direct-macos.sh "$VERSION" "$IDENTITY" podlord-direct \
+          sh scripts/package-direct-macos.sh "$VERSION" "$IDENTITY" "$NOTARY_PROFILE" \
             native-candidate/podlord-native-macos-arm64.zip arm64 release-assets
-          sh scripts/package-direct-macos.sh "$VERSION" "$IDENTITY" podlord-direct \
+          sh scripts/package-direct-macos.sh "$VERSION" "$IDENTITY" "$NOTARY_PROFILE" \
             native-candidate/podlord-native-macos-x64.zip x64 release-assets
           cd release-assets
           set -- podlord-native-win-x64.zip podlord-native-linux-x64.tar.gz podlord-native-linux-arm64.tar.gz \
@@ -137,12 +122,11 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 14
-      - name: Remove direct distribution credentials
-        if: always()
-        shell: sh
-        run: |
-          rm -f "${RUNNER_TEMP}/podlord-direct.p12" "${RUNNER_TEMP}/podlord-direct.p8"
-          security delete-keychain "${RUNNER_TEMP}/podlord-direct-${GITHUB_RUN_ID}.keychain-db" 2>/dev/null || true
+      - name: Clean signing credentials
+        if: always() && steps.signing.outputs.keychain != ''
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@c9e11b8aae78d255aa3982c3aff2bc11a234f433
+        with:
+          keychain: ${{ steps.signing.outputs.keychain }}
 
   app_store_package:
     needs: [version, qualify]
@@ -173,7 +157,7 @@ jobs:
     if: needs.version.outputs.release == 'true' && needs.app_store_package.result == 'success'
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@c9e11b8aae78d255aa3982c3aff2bc11a234f433
     with:
       app_name: Podlord
     secrets: inherit
@@ -183,7 +167,7 @@ jobs:
     if: needs.version.outputs.release == 'true' && needs.ios_store_package.result == 'success'
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@c9e11b8aae78d255aa3982c3aff2bc11a234f433
     with:
       app_name: Podlord
       artifact_name: ios-app-store-package
@@ -196,7 +180,7 @@ jobs:
     permissions:
       actions: read
       contents: write
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@c9e11b8aae78d255aa3982c3aff2bc11a234f433
     with:
       artifact_name: release-assets-podlord-${{ github.sha }}
       commit_sha: ${{ github.sha }}
@@ -215,7 +199,7 @@ jobs:
     if: ${{ !cancelled() && (needs.release.result == 'success' || inputs.chocolatey_version != '') }}
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@c9e11b8aae78d255aa3982c3aff2bc11a234f433
     with:
       package_id: podlord
       display_name: PodLord
