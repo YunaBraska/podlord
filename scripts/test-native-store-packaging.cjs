@@ -682,7 +682,11 @@ test('Store package normalizes application readability before productbuild', asy
     const validate = 'find dist/app-store/Podlord.app -type f ! -perm -004 -print -quit';
     assert.ok(preparation.includes(normalize));
     assert.ok(preparation.includes(validate));
-    assert.ok(preparation.indexOf(normalize) < preparation.indexOf('productbuild --component dist/app-store/Podlord.app'));
+    const installer = preparation.indexOf('/apple-signing/installer@');
+    assert.ok(installer > preparation.indexOf(validate));
+    assert.ok(installer < preparation.indexOf("bytes=$("));
+    assert.ok(preparation.includes("identity: ${{ steps.signing.outputs.installer_identity }}"));
+    assert.doesNotMatch(preparation, /productbuild |productsign /);
 });
 
 test('iOS signs only with a matching App Store profile and explicit entitlements', async t => {
