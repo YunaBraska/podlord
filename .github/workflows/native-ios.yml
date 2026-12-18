@@ -39,7 +39,7 @@ jobs:
       PODLORD_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@715e86e6441a0e1d3347798d32609444ca5b61de
       - name: Require iOS device SDK 27 or later
         run: |
           set -eu
@@ -124,7 +124,7 @@ jobs:
       - name: Import App Store signing credentials
         id: signing
         if: inputs.store_package == true
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@715e86e6441a0e1d3347798d32609444ca5b61de
         with:
           distribution: ios
         env:
@@ -215,7 +215,7 @@ jobs:
           printf 'package=%s\n' "$package" >> "$GITHUB_OUTPUT"
           printf 'iPhoneOS arm64 compile and iPhone/iPad bundle checks passed. Device runtime was not tested.\n' | tee -a "$log"
       - name: Check Apple Store bundle policy
-        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
+        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@715e86e6441a0e1d3347798d32609444ca5b61de
         with:
           package: ${{ steps.app.outputs.package }}
       - name: Upload signed iOS Store package
@@ -244,6 +244,6 @@ jobs:
             ${{ runner.temp }}/native-ios-toolchain/build-inputs.txt
       - name: Clean signing credentials
         if: always() && steps.signing.outputs.keychain != ''
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@715e86e6441a0e1d3347798d32609444ca5b61de
         with:
           keychain: ${{ steps.signing.outputs.keychain }}

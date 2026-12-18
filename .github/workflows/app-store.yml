@@ -35,7 +35,7 @@ jobs:
       value: ${{ steps.date.outputs.version }}
     steps:
       - id: date
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@62e549479da04b0880041f67df741072777bce48
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@715e86e6441a0e1d3347798d32609444ca5b61de
         with:
           version: ${{ inputs.version }}
 
@@ -57,7 +57,7 @@ jobs:
       run:
         shell: sh
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@62e549479da04b0880041f67df741072777bce48
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@715e86e6441a0e1d3347798d32609444ca5b61de
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
@@ -69,7 +69,7 @@ jobs:
           path: store-x64
       - name: Import Mac App Store signing credentials
         id: signing
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@62e549479da04b0880041f67df741072777bce48
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@715e86e6441a0e1d3347798d32609444ca5b61de
         with:
           distribution: macos
         env:
@@ -95,10 +95,10 @@ jobs:
           chmod -R a+rX dist/app-store/Podlord.app
           unreadable=$(find dist/app-store/Podlord.app -type f ! -perm -004 -print -quit)
           [ -z "$unreadable" ] || { printf 'Store bundle contains a non-world-readable file: %s\n' "$unreadable" >&2; exit 1; }
-      - uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@62e549479da04b0880041f67df741072777bce48
+      - uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@715e86e6441a0e1d3347798d32609444ca5b61de
         with:
           package: dist/app-store/Podlord.app
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-signing/installer@62e549479da04b0880041f67df741072777bce48
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-signing/installer@715e86e6441a0e1d3347798d32609444ca5b61de
         with:
           app: dist/app-store/Podlord.app
           bundle_id: ${{ env.BUNDLE_ID }}
@@ -116,7 +116,7 @@ jobs:
           fi
       - name: Clean signing credentials
         if: always() && steps.signing.outputs.keychain != ''
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@62e549479da04b0880041f67df741072777bce48
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@715e86e6441a0e1d3347798d32609444ca5b61de
         with:
           keychain: ${{ steps.signing.outputs.keychain }}
       - uses: actions/upload-artifact@v7
