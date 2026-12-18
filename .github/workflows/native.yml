@@ -308,7 +308,7 @@ jobs:
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
       - name: Build direct package test drivers
-        if: ${{ !cancelled() && matrix.channel == 'direct' }}
+        if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' }}
         env:
           CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
           OPENSSL_ROOT_DIR: ${{ steps.toolchain.outputs.openssl-root-dir }}
@@ -321,7 +321,7 @@ jobs:
           if [ "$status" -ne 0 ]; then cat "$RUNNER_TEMP/native-package-drivers.log"; else tail -n 25 "$RUNNER_TEMP/native-package-drivers.log"; fi
           exit "$status"
       - name: Verify native Mac App Store boundaries
-        if: ${{ !cancelled() && matrix.channel == 'store' }}
+        if: ${{ !cancelled() && matrix.channel == 'store' && steps.toolchain.outcome == 'success' }}
         env:
           CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
           OPENSSL_ROOT_DIR: ${{ steps.toolchain.outputs.openssl-root-dir }}
@@ -337,7 +337,7 @@ jobs:
           if [ "$status" -ne 0 ]; then cat "$RUNNER_TEMP/native-store.log"; else tail -n 25 "$RUNNER_TEMP/native-store.log"; fi
           exit "$status"
       - name: Build and inspect the native Store slice
-        if: ${{ !cancelled() && matrix.channel == 'store' }}
+        if: ${{ !cancelled() && matrix.channel == 'store' && steps.toolchain.outcome == 'success' }}
         env:
           CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
           OPENSSL_ROOT_DIR: ${{ steps.toolchain.outputs.openssl-root-dir }}
@@ -348,7 +348,7 @@ jobs:
           exit "$status"
       - name: Build and inspect the native macOS package
         id: package
-        if: ${{ !cancelled() && matrix.channel == 'direct' }}
+        if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' }}
         env:
           CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
           OPENSSL_ROOT_DIR: ${{ steps.toolchain.outputs.openssl-root-dir }}

@@ -375,8 +375,10 @@ test('pull requests and snapshots reuse the same native qualification', async ()
     assert.match(ciJob(workflow, 'changes'), /wc_app_changes\.yml@[a-f0-9]{40}/);
     for (const name of ['native-preflight', 'build'])
         assert.match(ciJob(workflow, name), /needs\.changes\.outputs\.docs_only != 'true'/);
-    for (const event of ['opened', 'synchronize', 'reopened'])
-        assert.ok(pullRequest.includes('      - ' + event));
+    const events = pullRequest.split('types:')[1].match(/\w+/g);
+    assert.deepEqual(events.sort(), ['converted_to_draft', 'opened', 'ready_for_review', 'reopened', 'synchronize']);
+    assert.match(ciJob(request, 'draft'), /if: github\.event\.pull_request\.draft\s*$/m);
+    assert.match(ciJob(request, 'build'), /if: github\.event\.pull_request\.draft != true\s*$/m);
     assert.doesNotMatch(workflow, /  pull_request:|  push:/);
     assert.match(workflow, /  workflow_dispatch:/);
     assert.match(workflow, /  workflow_call:/);
@@ -577,6 +579,7 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
         assert.doesNotMatch(job, /brew install|uses: actions\/cache|\/bin\/sh scripts\/install-native-macos-toolchain\.sh/);
     }
     assert.match(action, /using: composite/);
+    assert.match(action, /node --test .* > "\$RUNNER_TEMP\/native-toolchain\.log" 2>&1/, 'Keep toolchain test failures in the preflight evidence');
     for (const output of ['cmake-prefix-path:', 'openssl-root-dir:', 'Expose validated toolchain locations',
         'test -f "$prefix\/qt-sdk\/lib\/cmake\/Qt6\/Qt6Config.cmake"']) assert.ok(action.includes(output), `Missing toolchain output: ${output}`);
     assert.ok(action.indexOf('Validate pinned macOS toolchain') < action.indexOf('Expose validated toolchain locations'),
@@ -619,7 +622,8 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
     ]) {
         const step = packages.split(`      - name: ${name}\n`)[1]?.split('\n      - name:')[0];
         assert.ok(step?.includes(`!cancelled() && matrix.channel == '${channel}'`), `Missing channel/failure boundary: ${name}`);
-        if (name.startsWith('Verify packaged')) assert.ok(step.includes("steps.package.outcome == 'success'"));
+        const prerequisite = name.startsWith('Verify packaged') ? 'package' : 'toolchain';
+        assert.ok(step.includes(`steps.${prerequisite}.outcome == 'success'`), `${name} must wait for ${prerequisite}`);
     }
     for (const scenarios of [
         'default ambient_kubeconfig ambient_exec profile_file profile_symlink explicit_override explicit_empty',
