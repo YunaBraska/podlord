@@ -229,7 +229,7 @@ jobs:
       PODLORD_TEST_JOBS: '6'
     steps:
       - uses: actions/checkout@v7
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@1ab2e72e47178ae96a26f6a92ddc62b25e2000ab
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@e61db0913db7a3054a7e32a979e142d43e593afb
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
@@ -303,7 +303,7 @@ jobs:
         shell: sh
     steps:
       - uses: actions/checkout@v7
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@1ab2e72e47178ae96a26f6a92ddc62b25e2000ab
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@e61db0913db7a3054a7e32a979e142d43e593afb
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain

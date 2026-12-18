@@ -16,8 +16,49 @@ concurrency:
 jobs:
   draft:
     if: github.event.pull_request.draft
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_draft.yml@1ab2e72e47178ae96a26f6a92ddc62b25e2000ab
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_draft.yml@e61db0913db7a3054a7e32a979e142d43e593afb
+
+  scope:
+    if: github.event.pull_request.draft != true
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@e61db0913db7a3054a7e32a979e142d43e593afb
+    with:
+      checks: |
+        windows .github/workflows/windows-store.yml .github/workflows/native.yml native/CMakeLists.txt native/src/release_updates.h native/src/store_release_updates.cpp native/src/workspace.h native/tests/store_boundary_test.cpp scripts/check-native-windows-package.ps1
+        snap snap/** .github/workflows/snap.yml
+
+  pages:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'pages')
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_product_pages.yml@e61db0913db7a3054a7e32a979e142d43e593afb
+    with:
+      publish: false
 
   build:
-    if: github.event.pull_request.draft != true
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'build')
     uses: ./.github/workflows/ci.yml
+
+  windows:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'windows')
+    uses: ./.github/workflows/windows-store.yml
+
+  snap:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'snap')
+    uses: ./.github/workflows/snap.yml
+
+  ci:
+    name: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'CI' || 'Verification' }}
+    needs: [scope, pages, build, windows, snap]
+    if: always() && github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: YunaBraska/YunaBraska/.github/actions/app-check@e61db0913db7a3054a7e32a979e142d43e593afb
+        with:
+          results: ${{ toJSON(needs) }}
