@@ -35,7 +35,7 @@ jobs:
       value: ${{ steps.date.outputs.version }}
     steps:
       - id: date
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@c9e11b8aae78d255aa3982c3aff2bc11a234f433
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
         with:
           version: ${{ inputs.version }}
 
@@ -55,7 +55,7 @@ jobs:
       run:
         shell: sh
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@c9e11b8aae78d255aa3982c3aff2bc11a234f433
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
@@ -67,7 +67,7 @@ jobs:
           path: store-x64
       - name: Import Mac App Store signing credentials
         id: signing
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@c9e11b8aae78d255aa3982c3aff2bc11a234f433
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
         with:
           distribution: macos
         env:
@@ -108,7 +108,7 @@ jobs:
           fi
       - name: Clean signing credentials
         if: always() && steps.signing.outputs.keychain != ''
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@c9e11b8aae78d255aa3982c3aff2bc11a234f433
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
         with:
           keychain: ${{ steps.signing.outputs.keychain }}
       - uses: actions/upload-artifact@v7
