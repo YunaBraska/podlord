@@ -34,6 +34,8 @@ jobs:
           PROFILE: ${{ secrets.MACOS_APP_STORE_PROFILE }}
       - name: Verify the imported identity with real codesign
         env:
+          PKG_CERT: ${{ secrets.MACOS_APP_STORE_INSTALLER_CERTIFICATE }}
+          PKG_PASSWORD: ${{ secrets.MACOS_APP_STORE_CERTIFICATE_PASSWORD }}
           CHAIN: ${{ steps.signing.outputs.keychain }}
         run: |
           set -eu
@@ -65,23 +67,37 @@ jobs:
             else echo "$1 signing failed"; fi
             return 1
           }
-          result=0
-          probe fingerprint "$fp" || result=1
-          probe common-name "$cn" || :
-          probe "probe logical path" "$fp" "${CHAIN%-db}" || :
-          probe "probe physical path" "$fp" "$(realpath "$CHAIN")" || :
           pkgbuild --nopayload --identifier org.example.signingprobe --version 1 unsigned.pkg >/dev/null
           installer=$(printf '%s\n' "$ids" | awk '/"Mac Installer Distribution:|"3rd Party Mac Developer Installer:/ {print $2; exit}')
           installer_cn=$(printf '%s\n' "$ids" | awk -F '"' -v id="$installer" 'index($0,id) {print $2; exit}')
+          test -n "$installer" && test -n "$installer_cn"
+          public_key() {
+            security find-certificate -c "$1" -p "$CHAIN" | openssl x509 -pubkey -noout
+          }
+          app_key=$(public_key "$cn")
+          pkg_key=$(public_key "$installer_cn")
+          test -n "$app_key" && test -n "$pkg_key"
+          if test "$app_key" = "$pkg_key"; then echo 'matching public keys'; else echo 'different public keys'; fi
           sign_package() {
-            if perl -e 'alarm 18; exec @ARGV' /usr/bin/productsign --keychain "$CHAIN" --sign "${2:-$installer}" unsigned.pkg "$1.pkg" >log 2>&1; then
+            /usr/bin/productsign --keychain "$2" --sign "$installer" unsigned.pkg "$1.pkg" >log 2>&1 &
+            pid=$!
+            for _ in {1..12}; do if ! kill -0 "$pid" 2>/dev/null; then break; fi; sleep 1; done
+            if kill -0 "$pid" 2>/dev/null; then
+              echo "installer $1 still waiting"
+              sample "$pid" 1 -file stack >/dev/null 2>&1 || :
+              if [ -f stack ]; then
+                grep -Eo '(Sec[A-Za-z_]+|CSSM_[a-zA-Z_]+|signData|[a-zA-Z_]+timestamp[a-zA-Z_]*|[a-zA-Z_]+request[a-zA-Z_]*)' stack | sort -u | head -25 | sed 's/^/probe stack /' || :
+              fi
+              kill -KILL "$pid" 2>/dev/null || :
+            fi
+            if wait "$pid"; then
               pkgutil --check-signature "$1.pkg" >/dev/null 2>&1 || { echo "installer $1 verification failed"; return 1; }
               echo "installer $1 signed and verified"
               return 0
-            else echo "installer $1 failed with status $?"; fi
+            fi
+            echo "installer $1 failed"
             return 1
           }
-          sign_package private || sign_package private-cn "$installer_cn" || :
           test "$RUNNER_ENVIRONMENT" = github-hosted
           original=()
           while IFS= read -r item; do original+=("$item"); done < <(sed -E 's/^ *"//;s/" *$//' search)
@@ -90,12 +106,23 @@ jobs:
           trap restore EXIT
           security list-keychains -d user -s "${original[@]}" "$CHAIN"
           security default-keychain -d user | cmp -s default -
-          probe "probe in search list" "$fp" || :
-          sign_package listed || sign_package listed-cn "$installer_cn" || :
-          restore
-          trap - EXIT
-          probe "probe after restore" "$fp" || :
-          exit "$result"
+          probe "probe in search list" "$fp"
+          if sign_package listed "$CHAIN"; then exit 0; fi
+          extra="$RUNNER_TEMP/probe/installer.keychain-db"
+          cleanup() {
+            security delete-keychain "$extra" || :
+            restore
+          }
+          trap cleanup EXIT
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$extra"
+          security unlock-keychain -p "$password" "$extra"
+          security list-keychains -d user -s "${original[@]}" "$extra"
+          printf '%s' "$PKG_CERT" | base64 -D > fixture.p12
+          security import fixture.p12 -k "$extra" -P "$PKG_PASSWORD" -T /usr/bin/productsign >/dev/null
+          rm fixture.p12
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$extra" >/dev/null
+          sign_package isolated "$extra"
       - name: Remove the job keychain
         if: always() && steps.signing.outputs.keychain != ''
         uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@715e86e6441a0e1d3347798d32609444ca5b61de
