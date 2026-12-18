@@ -54,7 +54,7 @@ jobs:
           fi
           probe() {
             cp unsigned program
-            if codesign --force --keychain "$CHAIN" --options runtime --timestamp=none --sign "$2" program >log 2>&1; then
+            if codesign --force --keychain "${3:-$CHAIN}" --options runtime --timestamp=none --sign "$2" program >log 2>&1; then
               codesign --verify --strict program >/dev/null 2>&1 || return 1
               echo "$1 signed and verified"
               return 0
@@ -68,6 +68,33 @@ jobs:
           result=0
           probe fingerprint "$fp" || result=1
           probe common-name "$cn" || :
+          probe "probe logical path" "$fp" "${CHAIN%-db}" || :
+          probe "probe physical path" "$fp" "$(realpath "$CHAIN")" || :
+          pkgbuild --nopayload --identifier org.example.signingprobe --version 1 unsigned.pkg >/dev/null
+          installer=$(printf '%s\n' "$ids" | awk '/"Mac Installer Distribution:|"3rd Party Mac Developer Installer:/ {print $2; exit}')
+          installer_cn=$(printf '%s\n' "$ids" | awk -F '"' -v id="$installer" 'index($0,id) {print $2; exit}')
+          sign_package() {
+            if perl -e 'alarm 18; exec @ARGV' /usr/bin/productsign --keychain "$CHAIN" --sign "${2:-$installer}" unsigned.pkg "$1.pkg" >log 2>&1; then
+              pkgutil --check-signature "$1.pkg" >/dev/null 2>&1 || { echo "installer $1 verification failed"; return 1; }
+              echo "installer $1 signed and verified"
+              return 0
+            else echo "installer $1 failed with status $?"; fi
+            return 1
+          }
+          sign_package private || sign_package private-cn "$installer_cn" || :
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          original=()
+          while IFS= read -r item; do original+=("$item"); done < <(sed -E 's/^ *"//;s/" *$//' search)
+          test "${#original[@]}" -ge 1
+          restore() { security list-keychains -d user -s "${original[@]}"; }
+          trap restore EXIT
+          security list-keychains -d user -s "${original[@]}" "$CHAIN"
+          security default-keychain -d user | cmp -s default -
+          probe "probe in search list" "$fp" || :
+          sign_package listed || sign_package listed-cn "$installer_cn" || :
+          restore
+          trap - EXIT
+          probe "probe after restore" "$fp" || :
           exit "$result"
       - name: Remove the job keychain
         if: always() && steps.signing.outputs.keychain != ''
