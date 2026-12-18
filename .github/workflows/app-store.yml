@@ -1,137 +1,87 @@
-name: Native Mac App Store package
-
-on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: UTC date in YYYY.M.D format. Defaults to today.
-        required: false
-        type: string
-  workflow_call:
-    inputs:
-      version:
-        description: UTC date in YYYY.M.D format. Defaults to today.
-        required: true
-        type: string
-      build_number:
-        description: Apple package build number allocated by the calling delivery.
-        type: string
-        default: ''
-      qualified:
-        description: Reuse native package evidence from the calling release.
-        required: false
-        default: false
-        type: boolean
-
+name: Check private Mac Store signing
+on: workflow_dispatch
 permissions:
   contents: read
-  actions: read
-
 jobs:
-  version:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    outputs:
-      value: ${{ steps.date.outputs.version }}
-    steps:
-      - id: date
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@715e86e6441a0e1d3347798d32609444ca5b61de
-        with:
-          version: ${{ inputs.version }}
-
-  native-preflight:
-    needs: version
-    if: inputs.qualified != true
-    uses: ./.github/workflows/native.yml
-    with:
-      version: ${{ needs.version.outputs.value }}
-
-  package:
-    needs: [version, native-preflight]
-    if: ${{ !cancelled() && needs.version.result == 'success' && (inputs.qualified == true || needs.native-preflight.result == 'success') }}
+  sign:
+    if: github.repository == 'YunaBraska/podlord' && github.ref == 'refs/heads/codex/verify-macos-signing' && github.server_url == 'https://github.com'
     runs-on: macos-latest
-    timeout-minutes: 30
-    env:
-      BUNDLE_ID: berlin.yuna.podlord
+    timeout-minutes: 5
     defaults:
       run:
-        shell: sh
+        shell: bash
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@715e86e6441a0e1d3347798d32609444ca5b61de
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: native-package-store-macos-latest-${{ github.sha }}
-          path: store-arm64
-      - uses: actions/download-artifact@v8
-        with:
-          name: native-package-store-macos-15-intel-${{ github.sha }}
-          path: store-x64
-      - name: Import Mac App Store signing credentials
-        id: signing
+      - name: Compile a disposable executable and record keychain settings
+        run: |
+          set -eu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          umask 077
+          cd "$RUNNER_TEMP"
+          mkdir probe
+          cd probe
+          security default-keychain -d user > default
+          security list-keychains -d user > search
+          printf 'int main(void) { return 0; }\n' | xcrun clang -x c - -o unsigned
+      - id: signing
         uses: YunaBraska/YunaBraska/.github/actions/apple-signing@715e86e6441a0e1d3347798d32609444ca5b61de
         with:
           distribution: macos
         env:
+          BUNDLE_ID: berlin.yuna.podlord
           CERTIFICATE: ${{ secrets.MACOS_APP_STORE_APPLICATION_CERTIFICATE }}
           INSTALLER_CERTIFICATE: ${{ secrets.MACOS_APP_STORE_INSTALLER_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_APP_STORE_CERTIFICATE_PASSWORD }}
           PROFILE: ${{ secrets.MACOS_APP_STORE_PROFILE }}
-      - name: Build native Universal2 package
+      - name: Verify the imported identity with real codesign
         env:
-          APP_STORE_BUNDLE_ID: ${{ env.BUNDLE_ID }}
-          APP_STORE_TEAM_ID: ${{ steps.signing.outputs.team_id }}
-          MACOS_SIGNING_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
-          MACOS_APP_STORE_APPLICATION_IDENTITY: ${{ steps.signing.outputs.identity }}
-          MACOS_APP_STORE_PROFILE_PATH: ${{ steps.signing.outputs.profile_path }}
-          VERSION: ${{ needs.version.outputs.value }}
-          BUILD_NUMBER: ${{ inputs.build_number }}
+          CHAIN: ${{ steps.signing.outputs.keychain }}
         run: |
           set -eu
           umask 077
-          PODLORD_STORE_ARM64_ARCHIVE="$GITHUB_WORKSPACE/store-arm64/native-store-package/podlord-native.zip" \
-            PODLORD_STORE_X64_ARCHIVE="$GITHUB_WORKSPACE/store-x64/native-store-package/podlord-native.zip" \
-            /bin/sh scripts/package-app-store.sh "$VERSION" "${BUILD_NUMBER:-$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT.0}"
-          chmod -R a+rX dist/app-store/Podlord.app
-          unreadable=$(find dist/app-store/Podlord.app -type f ! -perm -004 -print -quit)
-          [ -z "$unreadable" ] || { printf 'Store bundle contains a non-world-readable file: %s\n' "$unreadable" >&2; exit 1; }
-      - uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@715e86e6441a0e1d3347798d32609444ca5b61de
-        with:
-          package: dist/app-store/Podlord.app
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-signing/installer@715e86e6441a0e1d3347798d32609444ca5b61de
-        with:
-          app: dist/app-store/Podlord.app
-          bundle_id: ${{ env.BUNDLE_ID }}
-          keychain: ${{ steps.signing.outputs.keychain }}
-          identity: ${{ steps.signing.outputs.installer_identity }}
-      - name: Record signed package size
-        run: |
-          set -eu
-          bytes=$(/usr/bin/stat -f '%z' dist/app-store/Podlord.pkg)
-          case "$bytes" in ''|*[!0-9]*) printf 'Invalid signed Store PKG measurement.\n' >&2; exit 1 ;; esac
-          [ "$bytes" -gt 0 ] || { printf 'Invalid signed Store PKG measurement.\n' >&2; exit 1; }
-          printf 'Signed Universal2 Store PKG bytes: %s\nAdvisory download target: 80000000\n' "$bytes" >> dist/app-store/size-evidence.txt
-          if [ "$bytes" -gt 80000000 ]; then
-            printf 'WARNING: package-size advisory: platform=macos architecture=universal2 metric=download measured_bytes=%s target_bytes=80000000\n' "$bytes" | tee -a dist/app-store/size-evidence.txt >&2
+          cd "$RUNNER_TEMP/probe"
+          test -f "$CHAIN"
+          security default-keychain -d user | cmp -s default -
+          security list-keychains -d user | cmp -s search -
+          ids=$(security find-identity -v "$CHAIN")
+          fp=$(printf '%s\n' "$ids" | awk '/"Mac App Distribution:|"Apple Distribution:|"3rd Party Mac Developer Application:/ {print $2; exit}')
+          test -n "$fp"
+          cn=$(printf '%s\n' "$ids" | awk -F '"' -v id="$fp" 'index($0,id) {print $2; exit}')
+          test -n "$cn"
+          if security find-identity -v -p codesigning "$CHAIN" | grep -Fq "$fp"; then
+            echo 'Code signing policy accepts the selected identity'
+          else
+            echo 'Selected identity is absent under code signing policy'
           fi
-      - name: Clean signing credentials
+          probe() {
+            cp unsigned program
+            if codesign --force --keychain "$CHAIN" --options runtime --timestamp=none --sign "$2" program >log 2>&1; then
+              codesign --verify --strict program >/dev/null 2>&1 || return 1
+              echo "$1 signed and verified"
+              return 0
+            fi
+            if grep -Fq 'no identity found' log; then echo "$1 no identity found"
+            elif grep -Fq 'unable to build chain' log; then echo "$1 cannot build certificate chain"
+            elif grep -Fq 'errSecInternalComponent' log; then echo "$1 errSecInternalComponent"
+            else echo "$1 signing failed"; fi
+            return 1
+          }
+          result=0
+          probe fingerprint "$fp" || result=1
+          probe common-name "$cn" || :
+          exit "$result"
+      - name: Remove the job keychain
         if: always() && steps.signing.outputs.keychain != ''
         uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@715e86e6441a0e1d3347798d32609444ca5b61de
         with:
           keychain: ${{ steps.signing.outputs.keychain }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: app-store-package
-          path: |
-            dist/app-store/Podlord.pkg
-            dist/app-store/native-build.txt
-            dist/app-store/size-evidence.txt
-          if-no-files-found: error
-          retention-days: 14
-      - name: Retain package diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: native-store-package-diagnostics
-          path: dist/app-store/size-evidence.txt
-          if-no-files-found: ignore
+      - name: Check cleanup
+        if: always()
+        env:
+          CHAIN: ${{ steps.signing.outputs.keychain }}
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/probe"
+          trap 'rm -rf "$RUNNER_TEMP/probe"' EXIT
+          test -z "$CHAIN" || test ! -e "${CHAIN%/*}"
+          security default-keychain -d user | cmp -s default -
+          security list-keychains -d user | cmp -s search -
