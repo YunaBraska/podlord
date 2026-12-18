@@ -2,10 +2,7 @@ name: "🔍 CI · Pull Request"
 
 on:
   pull_request:
-    types:
-      - opened
-      - synchronize
-      - reopened
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
 
 permissions:
@@ -17,5 +14,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  draft:
+    if: github.event.pull_request.draft
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_draft.yml@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
+
   build:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/ci.yml

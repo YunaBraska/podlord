@@ -222,7 +222,7 @@ for (const [scenario, bytes, valid] of [['over target', 80000001, true], ['empty
         const workflow = await fs.readFile(path.join(root, '.github/workflows/app-store.yml'), 'utf8');
         const start = "          bytes=$(/usr/bin/stat -f '%z' dist/app-store/Podlord.pkg)\n";
         assert.ok(workflow.includes(start));
-        const script = workflow.slice(workflow.indexOf(start)).split('\n      - uses:')[0].split('\n').map(line => line.replace(/^ {10}/, '')).join('\n');
+        const script = workflow.slice(workflow.indexOf(start)).split('\n      - ')[0].split('\n').map(line => line.replace(/^ {10}/, '')).join('\n');
         const dist = path.join(directory, 'dist/app-store'); await fs.mkdir(dist, {recursive: true});
         if (bytes !== null) { await fs.writeFile(path.join(dist, 'Podlord.pkg'), ''); await fs.truncate(path.join(dist, 'Podlord.pkg'), bytes); }
         const result = spawnSync('/bin/sh', ['-eu', '-c', script], {cwd: directory, encoding: 'utf8', timeout: 10000});
@@ -375,8 +375,10 @@ test('pull requests and snapshots reuse the same native qualification', async ()
     assert.match(ciJob(workflow, 'changes'), /wc_app_changes\.yml@[a-f0-9]{40}/);
     for (const name of ['native-preflight', 'build'])
         assert.match(ciJob(workflow, name), /needs\.changes\.outputs\.docs_only != 'true'/);
-    for (const event of ['opened', 'synchronize', 'reopened'])
-        assert.ok(pullRequest.includes('      - ' + event));
+    const events = pullRequest.split('types:')[1].match(/\w+/g);
+    assert.deepEqual(events.sort(), ['converted_to_draft', 'opened', 'ready_for_review', 'reopened', 'synchronize']);
+    assert.match(ciJob(request, 'draft'), /if: github\.event\.pull_request\.draft\s*$/m);
+    assert.match(ciJob(request, 'build'), /if: github\.event\.pull_request\.draft != true\s*$/m);
     assert.doesNotMatch(workflow, /  pull_request:|  push:/);
     assert.match(workflow, /  workflow_dispatch:/);
     assert.match(workflow, /  workflow_call:/);
@@ -577,6 +579,7 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
         assert.doesNotMatch(job, /brew install|uses: actions\/cache|\/bin\/sh scripts\/install-native-macos-toolchain\.sh/);
     }
     assert.match(action, /using: composite/);
+    assert.match(action, /node --test .* > "\$RUNNER_TEMP\/native-toolchain\.log" 2>&1/, 'Keep toolchain test failures in the preflight evidence');
     for (const output of ['cmake-prefix-path:', 'openssl-root-dir:', 'Expose validated toolchain locations',
         'test -f "$prefix\/qt-sdk\/lib\/cmake\/Qt6\/Qt6Config.cmake"']) assert.ok(action.includes(output), `Missing toolchain output: ${output}`);
     assert.ok(action.indexOf('Validate pinned macOS toolchain') < action.indexOf('Expose validated toolchain locations'),
@@ -619,7 +622,8 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
     ]) {
         const step = packages.split(`      - name: ${name}\n`)[1]?.split('\n      - name:')[0];
         assert.ok(step?.includes(`!cancelled() && matrix.channel == '${channel}'`), `Missing channel/failure boundary: ${name}`);
-        if (name.startsWith('Verify packaged')) assert.ok(step.includes("steps.package.outcome == 'success'"));
+        const prerequisite = name.startsWith('Verify packaged') ? 'package' : 'toolchain';
+        assert.ok(step.includes(`steps.${prerequisite}.outcome == 'success'`), `${name} must wait for ${prerequisite}`);
     }
     for (const scenarios of [
         'default ambient_kubeconfig ambient_exec profile_file profile_symlink explicit_override explicit_empty',
@@ -681,16 +685,75 @@ test('Store package normalizes application readability before productbuild', asy
     assert.ok(preparation.indexOf(normalize) < preparation.indexOf('productbuild --component dist/app-store/Podlord.app'));
 });
 
+test('iOS signs only with a matching App Store profile and explicit entitlements', async t => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ios profile-'));
+    t.after(() => fs.rm(dir, {recursive: true, force: true}));
+    const tool = path.join(__dirname, 'ios-signing-entitlements.py');
+    const run = code => spawnSync('python3', ['-c', code], {cwd: dir, encoding: 'utf8'});
+    const fixture = run(
+        'import plistlib, datetime\n' +
+        'p = dict(TeamIdentifier=["TEAM"], ExpirationDate=datetime.datetime(2099, 1, 1), ' +
+        'DeveloperCertificates=[b"certificate"], Entitlements={"application-identifier":"TEAM.berlin.yuna.podlord",' +
+        '"com.apple.developer.team-identifier":"TEAM","get-task-allow":False,"beta-reports-active":True,' +
+        '"keychain-access-groups":["TEAM.*"],"unused":"*"})\n' +
+        'plistlib.dump(p, open("profile", "wb"))');
+    assert.equal(fixture.status, 0, fixture.stderr);
+    const sign = input => spawnSync('python3', [tool, 'profile', 'entitlements'], {cwd: dir, input, encoding: 'utf8'});
+    const fingerprint = require('node:crypto').createHash('sha1').update('certificate').digest('hex').toUpperCase();
+    assert.notEqual(sign('1) BAD "Apple Distribution: wrong"').status, 0);
+    const selected = sign('1) ' + fingerprint + ' "Apple Distribution: test"');
+    assert.equal(selected.status, 0, selected.stderr);
+    assert.equal(selected.stdout.trim(), fingerprint);
+    const result = run('import plistlib, json; print(json.dumps(plistlib.load(open("entitlements","rb"))))');
+    assert.deepEqual(JSON.parse(result.stdout), {
+        'application-identifier': 'TEAM.berlin.yuna.podlord', 'com.apple.developer.team-identifier': 'TEAM',
+        'keychain-access-groups': ['TEAM.berlin.yuna.podlord'], 'get-task-allow': false, 'beta-reports-active': true,
+    });
+    for (const change of ['p["ProvisionedDevices"]=["device"]', 'p["Entitlements"]["get-task-allow"]=True',
+        'p["ExpirationDate"]=datetime.datetime(2000,1,1)', 'p["Entitlements"]["application-identifier"]="TEAM.other"']) {
+        await fs.rename(path.join(dir,'profile'), path.join(dir,'backup'));
+        const invalid = run('import plistlib, datetime\np=plistlib.load(open("backup","rb"))\n'+change+'\nplistlib.dump(p,open("profile","wb"))');
+        assert.equal(invalid.status, 0, invalid.stderr);
+        assert.notEqual(sign('1) ' + fingerprint + ' "Apple Distribution: test"').status, 0);
+        await fs.rename(path.join(dir,'backup'),path.join(dir,'profile'));
+    }
+});
+
+test('Apple jobs prepare Node before executing the first Node test', async () => {
+    for (const file of ['actions/native-macos-toolchain/action.yml', 'workflows/native-ios.yml']) {
+        const job = await fs.readFile(path.join(root, '.github', file), 'utf8');
+        assert.ok(job.includes('actions/setup-node@') && job.indexOf('actions/setup-node@') < job.indexOf('node --test'));
+    }
+});
+
+test('Apple release steps leave user keychains and provisioning profiles alone', async () => {
+    for (const file of ['native-ios.yml', 'release.yml', 'app-store.yml']) {
+        const workflow = await fs.readFile(path.join(root, '.github/workflows', file), 'utf8');
+        assert.doesNotMatch(workflow, /security (default-keychain|list-keychains)|Library\/.*Provisioning Profiles/);
+        assert.doesNotMatch(workflow, /import-codesign-certs|security (create-keychain|import)/);
+        assert.match(workflow, /apple-signing@[a-f0-9]{40}/);
+        assert.match(workflow, /apple-signing\/cleanup@[a-f0-9]{40}/);
+        assert.match(workflow, /keychain: \$\{\{ steps\.signing\.outputs\.keychain \}\}/);
+        assert.match(workflow, /if: always\(\)/);
+    }
+    const direct = await fs.readFile(path.join(root, 'scripts/package-direct-macos.sh'), 'utf8');
+    for (const command of direct.split('\n').filter(line => /codesign --force|notarytool submit/.test(line))) {
+        assert.match(command, /--keychain /);
+    }
+});
+
 test('iOS Store package signs and validates final embedded frameworks', async () => {
     const workflow = await fs.readFile(path.join(root, '.github/workflows/native-ios.yml'), 'utf8');
     const privacyInstaller = await fs.readFile(path.join(root, 'scripts/install-native-ios-privacy.cmake'), 'utf8');
     assert.doesNotMatch(workflow, /\bbrew (?:install|upgrade|link)\b/, 'Runner prerequisites must not be reinstalled.');
     assert.doesNotMatch(workflow, /QT_NO_FFMPEG_XCODE_EMBED_FRAMEWORKS_CODE_SIGN_ON_COPY/);
     assert.match(workflow, /find "\$app\/Frameworks" -type d -name '\*\.framework' -print/);
-    assert.match(workflow, /codesign --force --sign "\$SIGNING_IDENTITY" "\$framework"/);
+    assert.match(workflow, /codesign --force --keychain "\$keychain" --sign "\$SIGNING_IDENTITY" "\$framework"/);
     assert.match(workflow, /Authority=Apple Distribution:/);
     assert.match(workflow, /TeamIdentifier=\$SIGNING_TEAM/);
-    assert.match(workflow, /--preserve-metadata=identifier,entitlements,flags,runtime/);
+    assert.match(workflow, /--entitlements "\$signing_dir\/entitlements.plist"/);
+    assert.match(workflow, /CODE_SIGNING_ALLOWED=NO/);
+    assert.match(workflow, /"\$app\/embedded.mobileprovision"/);
     assert.match(workflow, /codesign --verify --deep --strict "\$app"/);
     const policy = workflow.indexOf('uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@');
     assert.ok(policy > workflow.indexOf('codesign --verify --deep --strict "$app"'));
@@ -755,6 +818,8 @@ test('Store signing seals nested code before the app executable', {skip: !mac}, 
     await fs.writeFile(signer,
         "const {spawnSync}=require('node:child_process');const fs=require('node:fs');" +
         "const args=process.argv.slice(2);const stamp=args.indexOf('--timestamp');if(stamp>=0)args.splice(stamp,1);" +
+        "const key=args.indexOf('--keychain');if(args.includes('--sign')){" +
+        "if(key<0||args[key+1]!==process.env.MACOS_SIGNING_KEYCHAIN) throw Error('Wrong signing keychain');args.splice(key,2);}" +
         "const sign=args.indexOf('--sign');if(sign>=0){args[sign+1]='-';fs.appendFileSync(process.env.SIGN_CALLS,args.at(-1)+'\\n');}" +
         "const result=spawnSync('/usr/bin/codesign',args,{stdio:'inherit'});if(result.error)throw result.error;process.exit(result.status??1);"
     );
@@ -768,6 +833,7 @@ test('Store signing seals nested code before the app executable', {skip: !mac}, 
         'codesign() { "' + process.execPath + '" "' + signer + '" "$@"; }\n' + phase], {
         encoding: 'utf8', timeout: 30000,
         env: {...process.env, APP: app, DIST: directory, ENTITLEMENTS: entitlements,
+            MACOS_SIGNING_KEYCHAIN: path.join(directory, 'job signing.keychain-db'),
             MACOS_APP_STORE_APPLICATION_IDENTITY: 'external-distribution-boundary', SIGN_CALLS: calls},
     });
     assert.ifError(result.error);

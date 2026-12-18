@@ -10,6 +10,10 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Set up Node
+      uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      with:
+        node-version: '24'
     - name: Verify native runner dependencies
       shell: sh
       run: |
@@ -19,7 +23,10 @@ runs:
         cmake --version
         ninja --version
         python3 --version
-        node --test scripts/test-native-macos-toolchain.cjs scripts/test-native-store-packaging.cjs
+        node --test scripts/test-native-macos-toolchain.cjs scripts/test-native-store-packaging.cjs > "$RUNNER_TEMP/native-toolchain.log" 2>&1 || {
+          cat "$RUNNER_TEMP/native-toolchain.log"
+          exit 1
+        }
         printf 'PODLORD_NATIVE_BUILD_DIR=%s/podlord-native-build\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
         printf '%s/qt-sdk/bin\n' "$RUNNER_TEMP/native-toolchain" >> "$GITHUB_PATH"
         xcrun clang --version

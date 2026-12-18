@@ -2,6 +2,7 @@ name: "📖 CD · Product Pages"
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - README.md
       - docs/**
@@ -24,6 +25,7 @@ permissions:
 
 jobs:
   pages:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_product_pages.yml@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+    if: github.event.pull_request.draft != true
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_product_pages.yml@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
     with:
       publish: ${{ github.event_name != 'pull_request' }}

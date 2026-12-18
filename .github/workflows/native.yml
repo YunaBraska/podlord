@@ -229,7 +229,7 @@ jobs:
       PODLORD_TEST_JOBS: '6'
     steps:
       - uses: actions/checkout@v7
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
@@ -303,12 +303,12 @@ jobs:
         shell: sh
     steps:
       - uses: actions/checkout@v7
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
       - name: Build direct package test drivers
-        if: ${{ !cancelled() && matrix.channel == 'direct' }}
+        if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' }}
         env:
           CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
           OPENSSL_ROOT_DIR: ${{ steps.toolchain.outputs.openssl-root-dir }}
@@ -321,7 +321,7 @@ jobs:
           if [ "$status" -ne 0 ]; then cat "$RUNNER_TEMP/native-package-drivers.log"; else tail -n 25 "$RUNNER_TEMP/native-package-drivers.log"; fi
           exit "$status"
       - name: Verify native Mac App Store boundaries
-        if: ${{ !cancelled() && matrix.channel == 'store' }}
+        if: ${{ !cancelled() && matrix.channel == 'store' && steps.toolchain.outcome == 'success' }}
         env:
           CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
           OPENSSL_ROOT_DIR: ${{ steps.toolchain.outputs.openssl-root-dir }}
@@ -337,7 +337,7 @@ jobs:
           if [ "$status" -ne 0 ]; then cat "$RUNNER_TEMP/native-store.log"; else tail -n 25 "$RUNNER_TEMP/native-store.log"; fi
           exit "$status"
       - name: Build and inspect the native Store slice
-        if: ${{ !cancelled() && matrix.channel == 'store' }}
+        if: ${{ !cancelled() && matrix.channel == 'store' && steps.toolchain.outcome == 'success' }}
         env:
           CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
           OPENSSL_ROOT_DIR: ${{ steps.toolchain.outputs.openssl-root-dir }}
@@ -348,7 +348,7 @@ jobs:
           exit "$status"
       - name: Build and inspect the native macOS package
         id: package
-        if: ${{ !cancelled() && matrix.channel == 'direct' }}
+        if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' }}
         env:
           CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
           OPENSSL_ROOT_DIR: ${{ steps.toolchain.outputs.openssl-root-dir }}
