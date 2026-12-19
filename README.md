@@ -15,14 +15,7 @@ PodLord is built with C++ and Qt Quick. Native release validation is in progress
 ## Start Developing
 
 Follow the [native build and launch instructions](native/README.md) for the
-pinned toolchain and a separate application profile. From the repository root,
-with that toolchain configured:
-
-```sh
-cmake -S native -B ../podlord-native-build -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
-cmake --build ../podlord-native-build --target podlord-native --parallel 4
-```
+pinned toolchain. On macOS, use `make build`, `make test`, `make run`, `make check` (full local checks) or `make package` (local package only). The launch target uses a separate development profile.
 
 The native guide includes platform launch paths. Kubeconfigs are explicitly
 imported into immutable, app-owned snapshots. Normal use does not modify the
@@ -46,7 +39,7 @@ function, visual and performance checks.
 ## Test
 
 ```sh
-sh scripts/test-native.sh
+make check
 sh scripts/test-native-kubernetes.sh
 ```
 
@@ -54,8 +47,8 @@ The first command builds and runs native tests, benchmarks and coverage reports.
 The second exercises real, disposable local Kubernetes and requires the Docker
 CLI with a compatible local runtime. Owned test containers and data are cleaned up.
 
-Native qualification requires 95% line and 85% branch coverage overall, plus
-90% branch coverage for named critical components. A miss fails qualification.
+Native qualification targets 95% line and 85% branch coverage overall, plus
+90% branch coverage for named critical components. A miss produces a warning.
 Basic and Fusion style runs check the same behavior under different UI styles.
 
 ## Qualification and Release

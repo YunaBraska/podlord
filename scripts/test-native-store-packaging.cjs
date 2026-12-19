@@ -373,14 +373,14 @@ test('pull requests and snapshots reuse the same native qualification', async ()
     for (const path of ['README.md', 'docs/Page/**', 'docs/app-store/**', '.github/workflows/product-pages.yml'])
         assert.ok(snapshotPush.includes('      - ' + path));
     assert.match(ciJob(request, 'scope'), /wc_app_changes\.yml@[a-f0-9]{40}/);
-    for (const name of ['build', 'pages', 'windows', 'snap'])
+    for (const name of ['build', 'windows', 'snap'])
         assert.ok(ciJob(request, name).includes("contains(fromJSON(needs.scope.outputs.required || '[]'), '" + name + "')"));
-    assert.match(ciJob(request, 'ci'), /needs: \[scope, pages, build, windows, snap\]/);
+    assert.match(ciJob(request, 'ci'), /needs: \[scope, build, windows, snap\]/);
     assert.match(ciJob(request, 'ci'), /actions\/app-check@[a-f0-9]{40}/);
     const events = pullRequest.split('types:')[1].match(/\w+/g);
     assert.deepEqual(events.sort(), ['converted_to_draft', 'opened', 'ready_for_review', 'reopened', 'synchronize']);
-    assert.match(ciJob(request, 'draft'), /if: github\.event\.pull_request\.draft\s*$/m);
-    assert.match(ciJob(request, 'scope'), /if: github\.event\.pull_request\.draft != true\s*$/m);
+    assert.doesNotMatch(request, /pages: write|id-token: write|wc_product_pages/);
+    assert.match(ciJob(request, 'ci'), /always\(\) && github\.event\.pull_request\.draft != true/);
     assert.doesNotMatch(workflow, /  pull_request:|  push:/);
     assert.match(workflow, /  workflow_dispatch:/);
     assert.match(workflow, /  workflow_call:/);
