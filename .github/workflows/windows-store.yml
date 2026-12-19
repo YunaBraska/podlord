@@ -6,37 +6,25 @@ on:
       version:
         description: Stable date SemVer from the release coordinator.
         type: string
-        required: true
+        required: false
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - .github/workflows/windows-store.yml
-      - .github/workflows/native.yml
-      - native/CMakeLists.txt
-      - native/src/release_updates.h
-      - native/src/store_release_updates.cpp
-      - native/src/workspace.h
-      - native/tests/store_boundary_test.cpp
-      - scripts/check-native-windows-package.ps1
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: windows-store-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   version:
-    if: github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     outputs:
       value: ${{ steps.version.outputs.version }}
     steps:
       - id: version
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@715e86e6441a0e1d3347798d32609444ca5b61de
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@2962de4ffc9976f6ed2681a8dd056090b2886645
         with:
           version: ${{ inputs.version }}
 
@@ -49,7 +37,7 @@ jobs:
 
   package:
     needs: [version, build]
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_windows_msix.yml@715e86e6441a0e1d3347798d32609444ca5b61de
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_windows_msix.yml@2962de4ffc9976f6ed2681a8dd056090b2886645
     with:
       version: ${{ needs.version.outputs.value }}
       source_artifact: store-windows-x64

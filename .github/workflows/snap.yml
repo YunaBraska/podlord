@@ -1,11 +1,7 @@
 name: Snap package
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - snap/**
-      - .github/workflows/snap.yml
+  workflow_call:
   workflow_dispatch:
     inputs:
       release_tag:
@@ -16,13 +12,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: snap-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   package:
-    if: github.event.pull_request.draft != true
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_snap_package.yml@715e86e6441a0e1d3347798d32609444ca5b61de
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_snap_package.yml@2962de4ffc9976f6ed2681a8dd056090b2886645
     with:
       snap_name: podlord
       amd64_asset: podlord-native-linux-x64.tar.gz

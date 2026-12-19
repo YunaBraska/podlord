@@ -372,13 +372,15 @@ test('pull requests and snapshots reuse the same native qualification', async ()
     assert.doesNotMatch(pullRequest, /paths|branches|if:/);
     for (const path of ['README.md', 'docs/Page/**', 'docs/app-store/**', '.github/workflows/product-pages.yml'])
         assert.ok(snapshotPush.includes('      - ' + path));
-    assert.match(ciJob(workflow, 'changes'), /wc_app_changes\.yml@[a-f0-9]{40}/);
-    for (const name of ['native-preflight', 'build'])
-        assert.match(ciJob(workflow, name), /needs\.changes\.outputs\.docs_only != 'true'/);
+    assert.match(ciJob(request, 'scope'), /wc_app_changes\.yml@[a-f0-9]{40}/);
+    for (const name of ['build', 'windows', 'snap'])
+        assert.ok(ciJob(request, name).includes("contains(fromJSON(needs.scope.outputs.required || '[]'), '" + name + "')"));
+    assert.match(ciJob(request, 'ci'), /needs: \[scope, build, windows, snap\]/);
+    assert.match(ciJob(request, 'ci'), /actions\/app-check@[a-f0-9]{40}/);
     const events = pullRequest.split('types:')[1].match(/\w+/g);
     assert.deepEqual(events.sort(), ['converted_to_draft', 'opened', 'ready_for_review', 'reopened', 'synchronize']);
-    assert.match(ciJob(request, 'draft'), /if: github\.event\.pull_request\.draft\s*$/m);
-    assert.match(ciJob(request, 'build'), /if: github\.event\.pull_request\.draft != true\s*$/m);
+    assert.doesNotMatch(request, /pages: write|id-token: write|wc_product_pages/);
+    assert.match(ciJob(request, 'ci'), /always\(\) && github\.event\.pull_request\.draft != true/);
     assert.doesNotMatch(workflow, /  pull_request:|  push:/);
     assert.match(workflow, /  workflow_dispatch:/);
     assert.match(workflow, /  workflow_call:/);
@@ -386,7 +388,7 @@ test('pull requests and snapshots reuse the same native qualification', async ()
     assert.match(ciJob(snapshot, 'build'), /uses: \.\/\.github\/workflows\/ci\.yml/);
     assert.match(ciJob(workflow, 'native-preflight'), /uses: \.\/\.github\/workflows\/native-qualify\.yml/);
     assert.match(ciJob(workflow, 'build'), /if: always\(\) && !inputs\.preview_ios_build_number/);
-    assert.match(ciJob(workflow, 'build'), /needs: \[changes, native-preflight\]/);
+    assert.match(ciJob(workflow, 'build'), /needs: native-preflight/);
 });
 
 test('a signed iOS preview builds only the device package without a Store upload', async () => {
@@ -395,7 +397,7 @@ test('a signed iOS preview builds only the device package without a Store upload
     assert.match(preview, /if: inputs\.preview_ios_build_number/);
     assert.match(preview, /uses: \.\/\.github\/workflows\/native-ios\.yml/);
     assert.match(preview, /store_package: true/);
-    assert.match(ciJob(workflow, 'native-preflight'), /if: \$\{\{ !cancelled\(\) && needs\.version\.result == 'success' && !inputs\.preview_ios_build_number && needs\.changes\.outputs\.docs_only != 'true' \}\}/);
+    assert.match(ciJob(workflow, 'native-preflight'), /if: \$\{\{ !cancelled\(\) && needs\.version\.result == 'success' && !inputs\.preview_ios_build_number \}\}/);
     assert.doesNotMatch(workflow, /app_store_upload|altool|upload-package/);
 });
 
@@ -433,7 +435,7 @@ test('main snapshots upload only after native qualification and both signed pack
     assert.match(ciJob(snapshot, 'app_store_package'), /qualified: true/);
     for (const name of ['app_store_upload', 'ios_store_upload']) {
         const upload = ciJob(snapshot, name);
-        assert.match(upload, /needs: app_store_package/);
+        assert.match(upload, name === 'ios_store_upload' ? /needs: build\s/ : /needs: app_store_package/);
         assert.match(upload, /if: github\.ref == 'refs\/heads\/main'/);
         assert.match(upload, /wc_macos_app_store_upload\.yml@[a-f0-9]{40}/);
     }
