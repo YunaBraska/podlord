@@ -385,7 +385,9 @@ test('pull requests and snapshots reuse the same native qualification', async ()
     assert.match(workflow, /  workflow_dispatch:/);
     assert.match(workflow, /  workflow_call:/);
     assert.match(ciJob(request, 'build'), /uses: \.\/\.github\/workflows\/ci\.yml/);
-    assert.match(ciJob(snapshot, 'build'), /uses: \.\/\.github\/workflows\/ci\.yml/);
+    const delivery = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
+    assert.match(ciJob(snapshot, 'snapshot'), /uses: \.\/\.github\/workflows\/delivery\.yml/);
+    assert.match(ciJob(delivery, 'build'), /uses: \.\/\.github\/workflows\/ci\.yml/);
     assert.match(ciJob(workflow, 'native-preflight'), /uses: \.\/\.github\/workflows\/native-qualify\.yml/);
     assert.match(ciJob(workflow, 'build'), /if: always\(\) && !inputs\.preview_ios_build_number/);
     assert.match(ciJob(workflow, 'build'), /needs: native-preflight/);
@@ -416,42 +418,40 @@ for (const result of ['success', 'failure', 'cancelled', 'skipped']) {
 test('snapshots never create a GitHub release or release assets', async () => {
     const workflow = await fs.readFile(path.join(root, '.github/workflows/build-merge.yml'), 'utf8');
     assert.match(workflow, /push:\n    branches:\n      - main/);
-    assert.match(ciJob(workflow, 'build'), /uses: \.\/\.github\/workflows\/ci\.yml/);
+    assert.match(ciJob(workflow, 'snapshot'), /mode: snapshot/);
     assert.doesNotMatch(workflow, /contents: write|release-assets|SNAPSHOT|semver-info-action/);
 });
 
 test('main snapshots upload only after native qualification and both signed packages succeed', async () => {
-    const snapshot = await fs.readFile(path.join(root, '.github/workflows/build-merge.yml'), 'utf8');
+    const snapshot = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
     const ci = await fs.readFile(path.join(root, '.github/workflows/ci.yml'), 'utf8');
     const qualify = await fs.readFile(path.join(root, '.github/workflows/native-qualify.yml'), 'utf8');
     const native = await fs.readFile(path.join(root, '.github/workflows/native.yml'), 'utf8');
-    assert.match(ciJob(snapshot, 'version'), /if: github\.ref == 'refs\/heads\/main'/);
-    assert.match(ciJob(snapshot, 'build'), /needs: version/);
-    assert.match(ciJob(snapshot, 'build'), /version: \$\{\{ needs\.version\.outputs\.version \}\}/);
+    assert.match(ciJob(snapshot, 'plan'), /wc_app_plan\.yml@[a-f0-9]{40}/);
+    assert.match(ciJob(snapshot, 'build'), /needs: \[plan, apple_numbers\]/);
+    assert.match(ciJob(snapshot, 'build'), /version: \$\{\{ needs\.plan\.outputs\.version \}\}/);
     for (const workflowJob of [ciJob(snapshot, 'build'), ciJob(ci, 'native-preflight'), ciJob(qualify, 'native-preflight')])
         assert.match(workflowJob, /ios_store_build_number:/);
     assert.match(ciJob(native, 'ios'), /store_package: \$\{\{ inputs\.ios_store_build_number != '' \}\}/);
-    assert.match(ciJob(snapshot, 'app_store_package'), /needs: \[version, build\]/);
+    assert.match(ciJob(snapshot, 'app_store_package'), /needs: \[plan, apple_numbers, build\]/);
     assert.match(ciJob(snapshot, 'app_store_package'), /qualified: true/);
-    for (const name of ['app_store_upload', 'ios_store_upload']) {
-        const upload = ciJob(snapshot, name);
-        assert.match(upload, name === 'ios_store_upload' ? /needs: build\s/ : /needs: app_store_package/);
-        assert.match(upload, /if: github\.ref == 'refs\/heads\/main'/);
-        assert.match(upload, /wc_macos_app_store_upload\.yml@[a-f0-9]{40}/);
-    }
-    assert.match(ciJob(snapshot, 'ios_store_upload'), /artifact_name: ios-app-store-package/);
-    assert.match(ciJob(snapshot, 'ios_store_upload'), /artifact_extension: ipa/);
+    const delivery = ciJob(snapshot, 'delivery');
+    assert.match(delivery, /needs\.build\.result == 'success'/);
+    assert.match(delivery, /needs\.app_store_package\.result == 'success'/);
+    assert.match(delivery, /prebuilt: true/);
+    assert.match(delivery, /ios: true/);
     assert.doesNotMatch(snapshot, /gh release|git tag|submit.*review/i);
 });
 
-test('snapshot and stable Apple uploads share a queue without canceling earlier deliveries', async () => {
+test('all Apple deliveries share a queue and allocate native build numbers once', async () => {
     for (const name of ['build-merge.yml', 'release.yml']) {
         const workflow = await fs.readFile(path.join(root, '.github/workflows', name), 'utf8');
-        assert.match(workflow, /concurrency:\n  group: .*github\.ref == 'refs\/heads\/main' && 'podlord-apple-delivery'.*\n  queue: max/);
-        assert.match(ciJob(workflow, 'version'), /actions\/app-version@[a-f0-9]{40}/);
-        assert.match(ciJob(workflow, 'version'), /metadata=\$\(sh scripts\/apple-delivery-version\.sh\)/);
-        assert.match(ciJob(workflow, 'app_store_package'), /build_number: \$\{\{ needs\.version\.outputs\.macos_build_number \}\}/);
+        assert.match(workflow, /concurrency:\n  group: app-delivery\n  queue: max/);
+        assert.match(workflow, /uses: \.\/\.github\/workflows\/delivery\.yml/);
     }
+    const workflow = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
+    assert.match(ciJob(workflow, 'apple_numbers'), /metadata=\$\(sh scripts\/apple-delivery-version\.sh\)/);
+    assert.match(ciJob(workflow, 'app_store_package'), /build_number: \$\{\{ needs\.apple_numbers\.outputs\.macos_build_number \}\}/);
 });
 
 for (const [scenario, clock, expected] of [
@@ -481,31 +481,24 @@ for (const [scenario, clock, expected] of [
     });
 }
 
-test('stable releases qualify once and publish verified assets independently of Store uploads', async () => {
-    const release = await fs.readFile(path.join(root, '.github/workflows/release.yml'), 'utf8');
+test('signed preflight requires direct packages but cannot trigger public distribution', async () => {
+    const entry = await fs.readFile(path.join(root, '.github/workflows/release.yml'), 'utf8');
+    const release = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
     const direct = await fs.readFile(path.join(root, 'scripts/package-direct-macos.sh'), 'utf8');
-    assert.match(release, /# yuna-release: true/);
-    assert.match(ciJob(release, 'version'), /release: \$\{\{ inputs.force && 'force' \|\| 'auto' \}\}/);
-    assert.doesNotMatch(release, /GITHUB_DEFAULT_BRANCH/);
-    assert.doesNotMatch(release, /semver_strategy|next_patch|next_minor|next_major/);
-    assert.match(ciJob(release, 'version'), /version: \$\{\{ steps\.date\.outputs\.version \}\}/);
-    assert.match(ciJob(release, 'qualify'), /if: needs\.version\.outputs\.release == 'true'/);
-    assert.doesNotMatch(release, /git tag --merged|git show-ref/);
-    assert.match(ciJob(release, 'qualify'), /uses: \.\/\.github\/workflows\/native-qualify\.yml/);
+    assert.match(entry, /# yuna-release: true/);
+    assert.match(ciJob(entry, 'delivery'), /inputs.macos_preflight && 'preflight' \|\| 'release'/);
+    for (const name of ['chocolatey', 'windows_store'])
+        assert.match(ciJob(entry, name), /!inputs\.macos_preflight/);
+    assert.doesNotMatch(release, /semver_strategy|next_patch|next_minor|next_major|git tag --merged|git show-ref/);
+    assert.match(ciJob(release, 'direct_macos'), /needs.plan.outputs.mode != 'snapshot'/);
     assert.match(ciJob(release, 'direct_macos'), /SOURCE_COMMIT/);
     assert.match(ciJob(release, 'direct_macos'), /Sign and notarize direct macOS packages/);
-    assert.match(ciJob(release, 'app_store_package'), /uses: \.\/\.github\/workflows\/app-store\.yml/);
-    assert.match(ciJob(release, 'ios_store_package'), /store_package: true/);
-    assert.match(ciJob(release, 'app_store_upload'), /wc_macos_app_store_upload\.yml@[a-f0-9]{40}/);
-    assert.match(ciJob(release, 'ios_store_upload'), /artifact_name: ios-app-store-package/);
-    assert.match(ciJob(release, 'ios_store_upload'), /artifact_extension: ipa/);
     assert.match(ciJob(release, 'direct_macos'), /shasum -a 256 .* > SHA256SUMS/);
-    const publicRelease = ciJob(release, 'release');
-    assert.match(publicRelease, /wc_github_create_release\.yml@[a-f0-9]{40}/);
-    assert.match(publicRelease, /artifact_name: release-assets-podlord-\$\{\{ github\.sha \}\}/);
-    assert.match(publicRelease, /app_store_package\.result == 'success'/);
-    assert.match(publicRelease, /ios_store_package\.result == 'success'/);
-    assert.doesNotMatch(publicRelease, /app_store_upload|ios_store_upload/);
+    const delivery = ciJob(release, 'delivery');
+    assert.match(delivery, /wc_app_delivery\.yml@[a-f0-9]{40}/);
+    assert.match(delivery, /artifact_name: release-assets-podlord-\$\{\{ github\.sha \}\}/);
+    assert.match(delivery, /needs.plan.outputs.mode == 'snapshot' \|\| needs.direct_macos.result == 'success'/);
+    assert.doesNotMatch(release, /wc_github_create_release|wc_macos_app_store_upload/);
     await assert.rejects(fs.access(path.join(root, '.github/workflows/app-store-upload.yml')), {code: 'ENOENT'});
     for (const command of ['notarytool submit', 'stapler staple', 'spctl --assess', 'podlord-native-macos-$ARCH.dmg'])
         assert.ok(direct.includes(command), `Direct macOS packaging lost ${command}`);
@@ -733,7 +726,7 @@ test('Apple jobs prepare Node before executing the first Node test', async () =>
 });
 
 test('Apple release steps leave user keychains and provisioning profiles alone', async () => {
-    for (const file of ['native-ios.yml', 'release.yml', 'app-store.yml']) {
+    for (const file of ['native-ios.yml', 'delivery.yml', 'app-store.yml']) {
         const workflow = await fs.readFile(path.join(root, '.github/workflows', file), 'utf8');
         assert.doesNotMatch(workflow, /security (default-keychain|list-keychains)|Library\/.*Provisioning Profiles/);
         assert.doesNotMatch(workflow, /import-codesign-certs|security (create-keychain|import)/);

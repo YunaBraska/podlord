@@ -1,0 +1,146 @@
+name: Build and deliver app
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        required: true
+      force:
+        type: boolean
+    outputs:
+      version:
+        description: Published version for downstream distribution.
+        value: ${{ jobs.plan.outputs.mode == 'release' && jobs.plan.outputs.version || '' }}
+
+jobs:
+  plan:
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@c8f909cc0d89594f240a8e05208490d5417f9e70
+    with:
+      mode: ${{ inputs.mode }}
+      force: ${{ inputs.force }}
+
+  apple_numbers:
+    needs: plan
+    if: needs.plan.outputs.mode != ''
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      macos_build_number: ${{ steps.apple.outputs.macos_build_number }}
+      ios_build_number: ${{ steps.apple.outputs.ios_build_number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Allocate Apple build numbers
+        id: apple
+        shell: sh
+        run: |
+          set -eu
+          metadata=$(sh scripts/apple-delivery-version.sh)
+          printf '%s\n' "$metadata" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [plan, apple_numbers]
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      ios_store_build_number: ${{ needs.apple_numbers.outputs.ios_build_number }}
+    secrets: inherit
+
+  app_store_package:
+    needs: [plan, apple_numbers, build]
+    uses: ./.github/workflows/app-store.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      build_number: ${{ needs.apple_numbers.outputs.macos_build_number }}
+      qualified: true
+    secrets: inherit
+
+  direct_macos:
+    needs: [plan, build]
+    if: needs.plan.outputs.mode != 'snapshot'
+    runs-on: macos-latest
+    timeout-minutes: 240
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@c8f909cc0d89594f240a8e05208490d5417f9e70
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: podlord-native-candidates-${{ github.sha }}
+          path: native-candidate
+      - name: Configure Developer ID signing
+        id: signing
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@c8f909cc0d89594f240a8e05208490d5417f9e70
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+          REQUIRE_NOTARY: 'true'
+          NOTARY_PROFILE: podlord-direct
+          KEYCHAIN_TIMEOUT: '14400'
+          PARTITIONS: 'apple-tool:,apple:'
+      - name: Sign and notarize direct macOS packages
+        shell: sh
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          IDENTITY: ${{ steps.signing.outputs.identity }}
+          NOTARY_PROFILE: ${{ steps.signing.outputs.notary_profile }}
+          MACOS_SIGNING_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+        run: |
+          set -eu
+          test -f "${MACOS_SIGNING_KEYCHAIN:?Missing signing keychain}"
+          test "$(cat native-candidate/SOURCE_COMMIT)" = "$GITHUB_SHA"
+          mkdir release-assets
+          for asset in podlord-native-win-x64.zip podlord-native-linux-x64.tar.gz podlord-native-linux-arm64.tar.gz; do
+            test -s "native-candidate/$asset"
+            cp "native-candidate/$asset" "release-assets/$asset"
+          done
+          sh scripts/package-direct-macos.sh "$VERSION" "$IDENTITY" "$NOTARY_PROFILE" \
+            native-candidate/podlord-native-macos-arm64.zip arm64 release-assets
+          sh scripts/package-direct-macos.sh "$VERSION" "$IDENTITY" "$NOTARY_PROFILE" \
+            native-candidate/podlord-native-macos-x64.zip x64 release-assets
+          cd release-assets
+          set -- podlord-native-win-x64.zip podlord-native-linux-x64.tar.gz podlord-native-linux-arm64.tar.gz \
+            podlord-native-macos-arm64.zip podlord-native-macos-x64.zip podlord-native-macos-arm64.dmg podlord-native-macos-x64.dmg
+          for asset do
+            test -s "$asset"
+          done
+          shasum -a 256 "$@" > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-assets-podlord-${{ github.sha }}
+          path: release-assets
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Clean signing credentials
+        if: always() && steps.signing.outputs.keychain != ''
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@c8f909cc0d89594f240a8e05208490d5417f9e70
+        with:
+          keychain: ${{ steps.signing.outputs.keychain }}
+
+  delivery:
+    needs: [plan, build, app_store_package, direct_macos]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.app_store_package.result == 'success' &&
+      (needs.plan.outputs.mode == 'snapshot' || needs.direct_macos.result == 'success')
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@c8f909cc0d89594f240a8e05208490d5417f9e70
+    with:
+      mode: ${{ needs.plan.outputs.mode }}
+      version: ${{ needs.plan.outputs.version }}
+      app_name: Podlord
+      bundle_id: berlin.yuna.podlord
+      ios: true
+      prebuilt: true
+      artifact_name: release-assets-podlord-${{ github.sha }}
+    secrets: inherit
