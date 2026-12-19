@@ -38,7 +38,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: date
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@13000e1173dcb4fb7454ba1edb26551be96fea99
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@2962de4ffc9976f6ed2681a8dd056090b2886645
         with:
           release: ${{ inputs.force && 'force' || 'auto' }}
       - name: Allocate Apple build numbers
@@ -67,7 +67,7 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@13000e1173dcb4fb7454ba1edb26551be96fea99
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@2962de4ffc9976f6ed2681a8dd056090b2886645
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -77,7 +77,7 @@ jobs:
           path: native-candidate
       - name: Configure Developer ID signing
         id: signing
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@13000e1173dcb4fb7454ba1edb26551be96fea99
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@2962de4ffc9976f6ed2681a8dd056090b2886645
         env:
           CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
@@ -124,7 +124,7 @@ jobs:
           retention-days: 14
       - name: Clean signing credentials
         if: always() && steps.signing.outputs.keychain != ''
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@13000e1173dcb4fb7454ba1edb26551be96fea99
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@2962de4ffc9976f6ed2681a8dd056090b2886645
         with:
           keychain: ${{ steps.signing.outputs.keychain }}
 
@@ -157,7 +157,7 @@ jobs:
     if: needs.version.outputs.release == 'true' && needs.app_store_package.result == 'success'
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@13000e1173dcb4fb7454ba1edb26551be96fea99
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@2962de4ffc9976f6ed2681a8dd056090b2886645
     with:
       app_name: Podlord
     secrets: inherit
@@ -167,7 +167,7 @@ jobs:
     if: needs.version.outputs.release == 'true' && needs.ios_store_package.result == 'success'
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@13000e1173dcb4fb7454ba1edb26551be96fea99
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store_upload.yml@2962de4ffc9976f6ed2681a8dd056090b2886645
     with:
       app_name: Podlord
       artifact_name: ios-app-store-package
@@ -180,7 +180,7 @@ jobs:
     permissions:
       actions: read
       contents: write
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@13000e1173dcb4fb7454ba1edb26551be96fea99
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@2962de4ffc9976f6ed2681a8dd056090b2886645
     with:
       artifact_name: release-assets-podlord-${{ github.sha }}
       commit_sha: ${{ github.sha }}
@@ -199,7 +199,7 @@ jobs:
     if: ${{ !cancelled() && (needs.release.result == 'success' || inputs.chocolatey_version != '') }}
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@13000e1173dcb4fb7454ba1edb26551be96fea99
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@2962de4ffc9976f6ed2681a8dd056090b2886645
     with:
       package_id: podlord
       display_name: PodLord
