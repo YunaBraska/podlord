@@ -13,10 +13,6 @@ on:
         description: UTC date in YYYY.M.D format. Defaults to today.
         required: true
         type: string
-      build_number:
-        description: Apple package build number allocated by the calling delivery.
-        type: string
-        default: ''
       qualified:
         description: Reuse native package evidence from the calling release.
         required: false
@@ -33,6 +29,7 @@ jobs:
     timeout-minutes: 2
     outputs:
       value: ${{ steps.date.outputs.version }}
+      build_number: ${{ steps.date.outputs.build_number }}
     steps:
       - id: date
         uses: YunaBraska/YunaBraska/.github/actions/app-version@2962de4ffc9976f6ed2681a8dd056090b2886645
@@ -86,13 +83,13 @@ jobs:
           MACOS_APP_STORE_APPLICATION_IDENTITY: ${{ steps.signing.outputs.identity }}
           MACOS_APP_STORE_PROFILE_PATH: ${{ steps.signing.outputs.profile_path }}
           VERSION: ${{ needs.version.outputs.value }}
-          BUILD_NUMBER: ${{ inputs.build_number }}
+          BUILD_NUMBER: ${{ needs.version.outputs.build_number }}
         run: |
           set -eu
           umask 077
           PODLORD_STORE_ARM64_ARCHIVE="$GITHUB_WORKSPACE/store-arm64/native-store-package/podlord-native.zip" \
             PODLORD_STORE_X64_ARCHIVE="$GITHUB_WORKSPACE/store-x64/native-store-package/podlord-native.zip" \
-            /bin/sh scripts/package-app-store.sh "$VERSION" "${BUILD_NUMBER:-$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT.0}"
+            /bin/sh scripts/package-app-store.sh "$VERSION" "${BUILD_NUMBER:?Missing Apple build number}"
           chmod -R a+rX dist/app-store/Podlord.app
           unreadable=$(find dist/app-store/Podlord.app -type f ! -perm -004 -print -quit)
           [ -z "$unreadable" ] || { printf 'Store bundle contains a non-world-readable file: %s\n' "$unreadable" >&2; exit 1; }

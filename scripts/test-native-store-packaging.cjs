@@ -240,7 +240,9 @@ for (const [name, args, expected] of [
     ['missing arguments', [], /Usage:/],
     ['invalid marketing version', ['1.0;exit', '1'], /Invalid marketing version/],
     ['leading-zero marketing version', ['01.0.0', '1'], /Invalid marketing version/],
-    ['oversized build component', ['1.0.0', '10000.1.0'], /Build number/],
+    ['shared run ID reaches signing boundary', ['2026.12.20', '50623224176'], /APP_STORE_BUNDLE_ID/],
+    ['too many build components', ['1.0.0', '1.2.3.4'], /Build number/],
+    ['multiline build number', ['1.0.0', '123\ninvalid'], /Build number/],
     ['invalid build characters', ['1.0.0', '1;exit'], /Build number/],
     ['valid single-component build reaches signing boundary', ['1.0.0', '1'], /APP_STORE_BUNDLE_ID/],
     ['valid three-component build reaches signing boundary', ['1.0.0', '12.1.0'], /APP_STORE_BUNDLE_ID/],
@@ -345,7 +347,7 @@ test('archive cannot write through an escaping symlink', {skip: !mac}, async t =
 });
 
 function ciJob(workflow, name) {
-    const heading = `  ${name}:\n`;
+    const heading = `\n  ${name}:\n`;
     assert.ok(workflow.includes(heading), `Required independent job is missing: ${name}`);
     return workflow.split(heading)[1].split(/\n  [a-z][a-z0-9_-]*:\n/)[0];
 }
@@ -355,7 +357,8 @@ test('native packages never default to a placeholder version', async () => {
         const flow = await fs.readFile(path.join(root, '.github/workflows', name + '.yml'), 'utf8');
         assert.doesNotMatch(flow, /0\.1\.0/, name);
         if (['ci', 'app-store'].includes(name)) {
-            assert.match(ciJob(flow.split("\njobs:\n")[1], 'version'), /actions\/app-version@[a-f0-9]{40}/);
+            assert.match(ciJob(flow, 'version'), /actions\/app-version@[a-f0-9]{40}/);
+            assert.match(ciJob(flow, 'version'), /build_number: .*steps.date.outputs.build_number/);
             assert.match(ciJob(flow, 'native-preflight'), /needs\.version\.outputs\.value/);
         } else {
             assert.match(flow, /version:\n +description:[^\n]+\n +required: true/);
@@ -428,12 +431,14 @@ test('main snapshots upload only after native qualification and both signed pack
     const qualify = await fs.readFile(path.join(root, '.github/workflows/native-qualify.yml'), 'utf8');
     const native = await fs.readFile(path.join(root, '.github/workflows/native.yml'), 'utf8');
     assert.match(ciJob(snapshot, 'plan'), /wc_app_plan\.yml@[a-f0-9]{40}/);
-    assert.match(ciJob(snapshot, 'build'), /needs: \[plan, apple_numbers\]/);
+    assert.match(ciJob(snapshot, 'build'), /needs: plan/);
     assert.match(ciJob(snapshot, 'build'), /version: \$\{\{ needs\.plan\.outputs\.version \}\}/);
-    for (const workflowJob of [ciJob(snapshot, 'build'), ciJob(ci, 'native-preflight'), ciJob(qualify, 'native-preflight')])
-        assert.match(workflowJob, /ios_store_build_number:/);
+    assert.match(ciJob(snapshot, 'build'), /ios_store_package: .*needs.plan.outputs.mode != 'preflight'/);
+    assert.match(ciJob(ci, 'native-preflight'), /ios_store_build_number: .*inputs.ios_store_package && needs.version.outputs.build_number/);
+    assert.match(ciJob(qualify, 'native-preflight'), /ios_store_build_number:/);
+    assert.match(ciJob(snapshot, 'app_store_package'), /if: needs.plan.outputs.mode != 'preflight'/);
     assert.match(ciJob(native, 'ios'), /store_package: \$\{\{ inputs\.ios_store_build_number != '' \}\}/);
-    assert.match(ciJob(snapshot, 'app_store_package'), /needs: \[plan, apple_numbers, build\]/);
+    assert.match(ciJob(snapshot, 'app_store_package'), /needs: \[plan, build\]/);
     assert.match(ciJob(snapshot, 'app_store_package'), /qualified: true/);
     const delivery = ciJob(snapshot, 'delivery');
     assert.match(delivery, /needs\.build\.result == 'success'/);
@@ -443,43 +448,16 @@ test('main snapshots upload only after native qualification and both signed pack
     assert.doesNotMatch(snapshot, /gh release|git tag|submit.*review/i);
 });
 
-test('all Apple deliveries share a queue and allocate native build numbers once', async () => {
+test('all Apple deliveries share a queue and use the same app-version build number', async () => {
     for (const name of ['build-merge.yml', 'release.yml']) {
         const workflow = await fs.readFile(path.join(root, '.github/workflows', name), 'utf8');
         assert.match(workflow, /concurrency:\n  group: app-delivery\n  queue: max/);
         assert.match(workflow, /uses: \.\/\.github\/workflows\/delivery\.yml/);
     }
-    const workflow = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
-    assert.match(ciJob(workflow, 'apple_numbers'), /metadata=\$\(sh scripts\/apple-delivery-version\.sh\)/);
-    assert.match(ciJob(workflow, 'app_store_package'), /build_number: \$\{\{ needs\.apple_numbers\.outputs\.macos_build_number \}\}/);
+    const store = await fs.readFile(path.join(root, '.github/workflows/app-store.yml'), 'utf8');
+    assert.match(store, /BUILD_NUMBER: .*needs.version.outputs.build_number/);
+    assert.doesNotMatch(store, /GITHUB_RUN_NUMBER|GITHUB_RUN_ATTEMPT/);
 });
-
-for (const [scenario, clock, expected] of [
-    ['first Apple build number pair', '1767312000', ['3003.45.60', '3003.45.61']],
-    ['later build on the same date', '1767312005', ['3003.45.62', '3003.45.63']],
-    ['next UTC date', '1767398400', ['3006.91.20', '3006.91.21']],
-    ['invalid timestamp', 'invalid', null],
-    ['date before reserved epoch', '1767225599', null],
-    ['exhausted Apple number range', '1942225600', null],
-]) {
-    test(`Apple delivery version: ${scenario}`, async t => {
-        const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-apple-clock-'));
-        t.after(() => fs.rm(directory, {recursive: true, force: true}));
-        await fs.writeFile(path.join(directory, 'date'),
-            '#!/bin/sh\n[ "$*" = "-u +%s" ] || exit 1\nprintf "%s\\n" "$CLOCK"\n', {mode: 0o700});
-        const result = spawnSync('/bin/sh', [path.join(__dirname, 'apple-delivery-version.sh')], {
-            encoding: 'utf8', timeout: 10000, env: {...process.env, PATH: `${directory}:${process.env.PATH}`, CLOCK: clock},
-        });
-        assert.ifError(result.error);
-        assert.equal(result.status, expected ? 0 : 1, result.stdout + result.stderr);
-        if (expected) {
-            const [macos, ios] = expected;
-            assert.equal(result.stdout, `macos_build_number=${macos}\nios_build_number=${ios}\n`);
-        } else {
-            assert.equal(result.stdout, '');
-        }
-    });
-}
 
 test('signed preflight requires direct packages but cannot trigger public distribution', async () => {
     const entry = await fs.readFile(path.join(root, '.github/workflows/release.yml'), 'utf8');

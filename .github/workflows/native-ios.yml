@@ -153,7 +153,7 @@ jobs:
             -Dyaml-cpp_DIR="$sdk/yaml/lib/cmake/yaml-cpp" -DBUILD_TESTING=OFF -DPODLORD_GKE_IOS_CLIENT_ID="$PODLORD_GKE_IOS_CLIENT_ID"
           if [ "$STORE_PACKAGE" = true ]; then
             if [ -n "$BUILD_NUMBER" ]; then
-              printf '%s\n' "$BUILD_NUMBER" | grep -Eq '^[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}$'
+              printf '%s\n' "$BUILD_NUMBER" | /usr/bin/awk 'NR > 1 || !/^[1-9][0-9]*(\.[0-9]+){0,2}$/ { exit 1 }'
               set -- "$@" -DPODLORD_IOS_BUILD_NUMBER="$BUILD_NUMBER"
             fi
           fi

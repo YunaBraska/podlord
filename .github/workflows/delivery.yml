@@ -15,47 +15,26 @@ on:
 
 jobs:
   plan:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@c8f909cc0d89594f240a8e05208490d5417f9e70
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@210d68c222310ba7427628e80eb1ddb8ea3f2a42
     with:
       mode: ${{ inputs.mode }}
       force: ${{ inputs.force }}
 
-  apple_numbers:
+  build:
     needs: plan
     if: needs.plan.outputs.mode != ''
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      macos_build_number: ${{ steps.apple.outputs.macos_build_number }}
-      ios_build_number: ${{ steps.apple.outputs.ios_build_number }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Allocate Apple build numbers
-        id: apple
-        shell: sh
-        run: |
-          set -eu
-          metadata=$(sh scripts/apple-delivery-version.sh)
-          printf '%s\n' "$metadata" >> "$GITHUB_OUTPUT"
-
-  build:
-    needs: [plan, apple_numbers]
     uses: ./.github/workflows/ci.yml
     with:
       version: ${{ needs.plan.outputs.version }}
-      ios_store_build_number: ${{ needs.apple_numbers.outputs.ios_build_number }}
+      ios_store_package: ${{ needs.plan.outputs.mode != 'preflight' }}
     secrets: inherit
 
   app_store_package:
-    needs: [plan, apple_numbers, build]
+    needs: [plan, build]
+    if: needs.plan.outputs.mode != 'preflight'
     uses: ./.github/workflows/app-store.yml
     with:
       version: ${{ needs.plan.outputs.version }}
-      build_number: ${{ needs.apple_numbers.outputs.macos_build_number }}
       qualified: true
     secrets: inherit
 
@@ -132,9 +111,10 @@ jobs:
   delivery:
     needs: [plan, build, app_store_package, direct_macos]
     if: >-
-      !cancelled() && needs.build.result == 'success' && needs.app_store_package.result == 'success' &&
+      !cancelled() && needs.build.result == 'success' &&
+      (needs.plan.outputs.mode == 'preflight' || needs.app_store_package.result == 'success') &&
       (needs.plan.outputs.mode == 'snapshot' || needs.direct_macos.result == 'success')
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@c8f909cc0d89594f240a8e05208490d5417f9e70
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@210d68c222310ba7427628e80eb1ddb8ea3f2a42
     with:
       mode: ${{ needs.plan.outputs.mode }}
       version: ${{ needs.plan.outputs.version }}
