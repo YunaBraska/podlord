@@ -111,6 +111,7 @@ description: Find a failing Kubernetes pod, inspect its events and read its cont
     <article class="install-option"><h3>{% include distribution-icon.html channel="microsoft-store" %} Microsoft Store</h3><p>Install PodLord on Windows.</p><a href="{{ site.microsoft_store_url }}">Get PodLord for Windows</a></article>
     <article class="install-option"><h3>Scoop</h3><p>Install PodLord on Windows from the NanoNative bucket.</p><a href="install.html#scoop">Install with Scoop</a></article>
     <article class="install-option"><h3>{% include distribution-icon.html channel="homebrew" %} Homebrew</h3><p>Install on macOS or Linux with the YunaBraska tap.</p><a href="install.html#homebrew">Install with Homebrew</a></article>
+    <article class="install-option"><h3>Snap Store</h3><p>Install PodLord on Linux with Snap.</p><a href="install.html#snap-store">Install with Snap</a></article>
     <article class="install-option"><h3>{% include distribution-icon.html channel="github" %} GitHub downloads</h3><p>Find stable native packages for macOS, Linux and Windows.</p><a href="https://github.com/YunaBraska/podlord/releases">Browse stable releases</a></article>
   </div>
   <p><a href="install.html#planned-distribution">Planned distribution</a></p>
