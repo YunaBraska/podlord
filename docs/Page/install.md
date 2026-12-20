@@ -1,14 +1,14 @@
 ---
 layout: default
 title: Get PodLord
-description: Install PodLord from the Microsoft Store on Windows, with Homebrew on macOS and Linux, or from GitHub.
+description: Install PodLord from the Microsoft Store on Windows, with Homebrew on macOS and Linux, from the Snap Store on Linux, or from GitHub.
 planned_channels: [apple-store, fdroid, flathub, google-play, winget]
 ---
 
 <header class="page-heading">
   <p class="eyebrow">Get PodLord</p>
   <h1>Install PodLord on macOS, Windows or Linux.</h1>
-  <p>Use the Microsoft Store or Scoop on Windows, or Homebrew on macOS and Linux. You can also download a package directly from GitHub.</p>
+  <p>Use the Microsoft Store, Scoop or Chocolatey on Windows, Homebrew on macOS and Linux, or the Snap Store on Linux. You can also download a package directly from GitHub.</p>
 </header>
 
 <section id="microsoft-store" class="install-step">
@@ -38,6 +38,13 @@ scoop install nanonative/podlord</code></pre>
   <h3>Linux</h3>
   <p>PodLord uses your system's OpenGL libraries. On Ubuntu or Debian, install <code>libopengl0</code> if your desktop does not already provide it.</p>
   <pre><code>brew install --formula yunabraska/tap/podlord</code></pre>
+</section>
+
+<section id="snap-store" class="install-step">
+  <h2>Snap Store for Linux</h2>
+  <p>On a Linux system with Snap installed, run:</p>
+  <pre><code>sudo snap install podlord</code></pre>
+  <p><a class="button" href="https://snapcraft.io/podlord">View PodLord in the Snap Store</a></p>
 </section>
 
 <section class="install-step">
