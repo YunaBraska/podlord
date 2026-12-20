@@ -12,8 +12,9 @@ to App Store Connect for TestFlight. They create no tag or GitHub Release and
 do not submit an app or a beta for review. Manual snapshots can only run on `main`.
 
 Snapshot marketing versions follow the UTC date as `YYYY.M.D` without leading
-zeroes. The stable and snapshot workflows share an ordered delivery queue and
-allocate distinct, increasing Apple build numbers. The iOS signing path uses
+zeroes. Stable releases and snapshots share an ordered delivery queue. Both
+Apple platforms use the same workflow run ID from the shared app-version action.
+The iOS signing path uses
 the latest stable Xcode on the runner and requires iOS SDK 27 or later. Apple must process
 uploads before they appear in TestFlight. Tester access is managed there.
 

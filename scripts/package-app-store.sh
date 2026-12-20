@@ -5,7 +5,7 @@ umask 077
 version=$1
 build_number=$2
 printf '%s\n' "$version" | /usr/bin/grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || { printf 'Invalid marketing version.\n' >&2; exit 2; }
-printf '%s\n' "$build_number" | /usr/bin/grep -Eq '^[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}$' || { printf 'Build number must contain up to four, two and two digits, for example 12.1.0.\n' >&2; exit 2; }
+printf '%s\n' "$build_number" | /usr/bin/awk 'NR > 1 || !/^[1-9][0-9]*(\.[0-9]+){0,2}$/ { exit 1 }' || { printf 'Build number must contain one to three integer components.\n' >&2; exit 2; }
 : "${APP_STORE_BUNDLE_ID:?}"
 : "${APP_STORE_TEAM_ID:?}"
 : "${MACOS_APP_STORE_APPLICATION_IDENTITY:?}"
