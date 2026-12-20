@@ -24,7 +24,7 @@ jobs:
       value: ${{ steps.version.outputs.version }}
     steps:
       - id: version
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@2962de4ffc9976f6ed2681a8dd056090b2886645
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
         with:
           version: ${{ inputs.version }}
 
@@ -37,7 +37,7 @@ jobs:
 
   package:
     needs: [version, build]
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_windows_msix.yml@2962de4ffc9976f6ed2681a8dd056090b2886645
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_windows_msix.yml@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
     with:
       version: ${{ needs.version.outputs.value }}
       source_artifact: store-windows-x64

@@ -38,7 +38,7 @@ jobs:
       build_number: ${{ steps.date.outputs.build_number }}
     steps:
       - id: date
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@2962de4ffc9976f6ed2681a8dd056090b2886645
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
         with:
           version: ${{ inputs.version }}
 

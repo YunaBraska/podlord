@@ -50,12 +50,11 @@ jobs:
       (inputs.chocolatey_version != '' || (needs.delivery.result == 'success' && needs.delivery.outputs.version != ''))
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@c8f909cc0d89594f240a8e05208490d5417f9e70
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
     with:
       package_id: podlord
       display_name: PodLord
       version: ${{ inputs.chocolatey_version || needs.delivery.outputs.version }}
-      release_tag: ${{ inputs.chocolatey_version || needs.delivery.outputs.version }}
       asset_name: podlord-native-win-x64.zip
       executable_path: podlord-native.exe
       project_url: https://yunabraska.github.io/podlord/

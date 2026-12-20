@@ -15,7 +15,7 @@ on:
 
 jobs:
   plan:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@210d68c222310ba7427628e80eb1ddb8ea3f2a42
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
     with:
       mode: ${{ inputs.mode }}
       force: ${{ inputs.force }}
@@ -47,7 +47,7 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@c8f909cc0d89594f240a8e05208490d5417f9e70
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -57,7 +57,7 @@ jobs:
           path: native-candidate
       - name: Configure Developer ID signing
         id: signing
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@c8f909cc0d89594f240a8e05208490d5417f9e70
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
         env:
           CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
@@ -104,7 +104,7 @@ jobs:
           retention-days: 14
       - name: Clean signing credentials
         if: always() && steps.signing.outputs.keychain != ''
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@c8f909cc0d89594f240a8e05208490d5417f9e70
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
         with:
           keychain: ${{ steps.signing.outputs.keychain }}
 
@@ -114,7 +114,7 @@ jobs:
       !cancelled() && needs.build.result == 'success' &&
       (needs.plan.outputs.mode == 'preflight' || needs.app_store_package.result == 'success') &&
       (needs.plan.outputs.mode == 'snapshot' || needs.direct_macos.result == 'success')
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@210d68c222310ba7427628e80eb1ddb8ea3f2a42
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
     with:
       mode: ${{ needs.plan.outputs.mode }}
       version: ${{ needs.plan.outputs.version }}

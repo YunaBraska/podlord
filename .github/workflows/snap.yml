@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   package:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_snap_package.yml@2962de4ffc9976f6ed2681a8dd056090b2886645
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_snap_package.yml@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
     with:
       snap_name: podlord
       amd64_asset: podlord-native-linux-x64.tar.gz
