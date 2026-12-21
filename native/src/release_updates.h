@@ -9,7 +9,7 @@
 #include <memory>
 
 namespace podlord {
-/** Anonymous release metadata only; never shares cluster credentials or installs software. */
+/** Anonymous release checks. Direct macOS packages offer a user-confirmed signed update. */
 class ReleaseUpdates final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap state READ state NOTIFY changed)

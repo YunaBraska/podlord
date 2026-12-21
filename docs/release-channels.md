@@ -35,14 +35,17 @@ It publishes Windows, Linux, and two direct macOS assets per architecture:
 
 The macOS ZIP and DMG contain an app signed with the existing Developer ID
 certificate. CI submits the app to Apple notarization, staples the accepted
-ticket, then verifies its signature and Gatekeeper assessment. Required
-repository secrets already exist:
+ticket, then verifies its signature and Gatekeeper assessment. Direct releases
+include a signed Sparkle feed for each ZIP, `appcast-macos-arm64.xml` and
+`appcast-macos-x64.xml`. Configure the matching repository variable
+`MACOS_UPDATE_PUBLIC_KEY` and the following secrets:
 
 - `MACOS_SIGNING_CERTIFICATE`
 - `MACOS_SIGNING_CERTIFICATE_PASSWORD`
 - `MACOS_NOTARY_ISSUER_ID`
 - `MACOS_NOTARY_KEY`
 - `MACOS_NOTARY_KEY_ID`
+- `MACOS_UPDATE_PRIVATE_KEY`
 
 The first hosted stable workflow run is the remaining proof for this path. It
 is not safe to infer a successful notarization from local configuration.

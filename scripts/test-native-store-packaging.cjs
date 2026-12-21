@@ -431,12 +431,13 @@ test('main snapshots upload only after native qualification and both signed pack
     const qualify = await fs.readFile(path.join(root, '.github/workflows/native-qualify.yml'), 'utf8');
     const native = await fs.readFile(path.join(root, '.github/workflows/native.yml'), 'utf8');
     assert.match(ciJob(snapshot, 'plan'), /wc_app_plan\.yml@[a-f0-9]{40}/);
-    assert.match(ciJob(snapshot, 'build'), /needs: plan/);
+    assert.match(ciJob(snapshot, 'build'), /needs: \[plan, updates\]/);
+    assert.match(ciJob(snapshot, 'build'), /needs.plan.outputs.mode == 'snapshot' \|\| needs.updates.result == 'success'/);
     assert.match(ciJob(snapshot, 'build'), /version: \$\{\{ needs\.plan\.outputs\.version \}\}/);
     assert.match(ciJob(snapshot, 'build'), /ios_store_package: .*needs.plan.outputs.mode != 'preflight'/);
     assert.match(ciJob(ci, 'native-preflight'), /ios_store_build_number: .*inputs.ios_store_package && needs.version.outputs.build_number/);
     assert.match(ciJob(qualify, 'native-preflight'), /ios_store_build_number:/);
-    assert.match(ciJob(snapshot, 'app_store_package'), /if: needs.plan.outputs.mode != 'preflight'/);
+    assert.match(ciJob(snapshot, 'app_store_package'), /needs.build.result == 'success' && needs.plan.outputs.mode != 'preflight'/);
     assert.match(ciJob(native, 'ios'), /store_package: \$\{\{ inputs\.ios_store_build_number != '' \}\}/);
     assert.match(ciJob(snapshot, 'app_store_package'), /needs: \[plan, build\]/);
     assert.match(ciJob(snapshot, 'app_store_package'), /qualified: true/);
@@ -457,6 +458,18 @@ test('all Apple deliveries share a queue and use the same app-version build numb
     const store = await fs.readFile(path.join(root, '.github/workflows/app-store.yml'), 'utf8');
     assert.match(store, /BUILD_NUMBER: .*needs.version.outputs.build_number/);
     assert.doesNotMatch(store, /GITHUB_RUN_NUMBER|GITHUB_RUN_ATTEMPT/);
+});
+
+test('direct Mac ZIPs ship signed update feeds for each architecture, never the Store build', async () => {
+    const release = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
+    const direct = await fs.readFile(path.join(root, 'scripts/package-direct-macos.sh'), 'utf8');
+    const store = await fs.readFile(path.join(root, 'scripts/package-app-store.sh'), 'utf8');
+    const job = ciJob(release, 'direct_macos');
+    assert.match(job, /appcast-macos-arm64\.xml appcast-macos-x64\.xml/);
+    assert.match(job, /UPDATE_PRIVATE_KEY: .*secrets\.MACOS_UPDATE_PRIVATE_KEY/);
+    assert.match(direct, /"\$SPARKLE_TOOL" embed "\$APP" --arch "\$ARCH"/);
+    assert.match(job, /"\$SPARKLE_TOOL" feed .* --arch "\$arch"/);
+    assert.doesNotMatch(store, /SPARKLE|appcast|UPDATE_PRIVATE_KEY/);
 });
 
 test('signed preflight requires direct packages but cannot trigger public distribution', async () => {

@@ -50,6 +50,7 @@ scoop install nanonative/podlord</code></pre>
 <section class="install-step">
   <h2>{% include distribution-icon.html channel="github" %} GitHub downloads</h2>
   <p>Choose the package for your operating system and processor from a stable release. Use the DMG on macOS, the archive on Linux or the ZIP on Windows.</p>
+  <p>On Mac, open <strong>About → Check for updates</strong>. If your version opens a browser, install the first release with Sparkle manually or upgrade with Homebrew. Later versions can show the signed update in the app. You decide when to install it.</p>
   <p><a class="button" href="https://github.com/YunaBraska/podlord/releases">Browse stable releases</a></p>
 </section>
 

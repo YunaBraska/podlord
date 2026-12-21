@@ -344,9 +344,13 @@ jobs:
           PODLORD_MAC_APP_STORE=ON /bin/sh scripts/check-native-macos-package.sh "$RUNNER_TEMP/native-store-package" > "$RUNNER_TEMP/native-store-package.log" 2>&1 || status=$?
           tail -n 25 "$RUNNER_TEMP/native-store-package.log"
           exit "$status"
+      - name: 📦 Prepare the direct update SDK
+        id: sparkle
+        if: matrix.channel == 'direct'
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@0602161deda6070815331fc89c8def3ef9157e71
       - name: Build and inspect the native macOS package
         id: package
-        if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' && steps.sparkle.outcome == 'success' }}
         env: *macos-sdk
         run: |
           status=0

@@ -14,6 +14,9 @@
 #include <cmath>
 
 namespace podlord {
+#ifdef PODLORD_SPARKLE
+bool showSignedUpdate();
+#endif
 namespace {
 constexpr qint64 weekMs = 7LL * 24 * 60 * 60 * 1000;
 constexpr qsizetype responseLimit = 1024 * 1024;
@@ -238,8 +241,12 @@ bool ReleaseUpdates::complete(const QString& failure) {
     schedule(); emit changed(); return error.isEmpty() && localError_.isEmpty();
 }
 bool ReleaseUpdates::openDownload() {
-    if (!state().value("available").toBool()) return fail("No compatible newer native package is available.");
+    if (!enabled_ || !state().value("available").toBool()) return fail("No compatible newer native package is available.");
+#ifdef PODLORD_SPARKLE
+    if (!showSignedUpdate()) return fail("Could not start the signed update. Open Release notes for a manual download.");
+#else
     if (!QDesktopServices::openUrl(QUrl(check_.downloadUrl))) return fail("The browser could not open the native download. Retry explicitly.");
+#endif
     localError_.clear(); emit changed(); return true;
 }
 bool ReleaseUpdates::openRelease() {

@@ -72,6 +72,10 @@ APP="$RUN/podlord-native.app"
     printf 'Candidate application architecture differs from the requested asset.\n' >&2
     exit 1
 }
+LC_ALL=C /usr/bin/grep -aq 'SPUStandardUpdaterController' "$APP/Contents/MacOS/podlord-native" || {
+    printf 'Candidate application is missing the signed update controller.\n' >&2
+    exit 1
+}
 
 find "$APP" -type f \( -name '*.dylib' -o -path '*/Contents/MacOS/*' \) -print > "$RUN/binaries"
 while IFS= read -r binary; do
@@ -81,6 +85,7 @@ find "$APP/Contents/Frameworks" -type d -name '*.framework' -prune -print > "$RU
 while IFS= read -r framework; do
     /usr/bin/codesign --force ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --options runtime --timestamp --sign "$IDENTITY" "$framework"
 done < "$RUN/frameworks"
+MACOS_SIGNING_IDENTITY="$IDENTITY" python3 -I "$SPARKLE_TOOL" embed "$APP" --arch "$ARCH"
 /usr/bin/codesign --force ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --options runtime --timestamp --sign "$IDENTITY" "$APP"
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
 
