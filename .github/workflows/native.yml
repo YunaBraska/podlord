@@ -232,7 +232,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@4630c3966b04b4b09c8ced836dae03101aef46d6
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
@@ -307,7 +307,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@4630c3966b04b4b09c8ced836dae03101aef46d6
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain

@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   version:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@4630c3966b04b4b09c8ced836dae03101aef46d6
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
     with:
       version: ${{ inputs.version }}
 
@@ -47,7 +47,7 @@ jobs:
       run:
         shell: sh
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@4630c3966b04b4b09c8ced836dae03101aef46d6
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -61,7 +61,7 @@ jobs:
       - name: Import Mac App Store signing credentials
         id: signing
         timeout-minutes: 5
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@4630c3966b04b4b09c8ced836dae03101aef46d6
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
         with:
           distribution: macos
         env:
@@ -87,10 +87,10 @@ jobs:
           chmod -R a+rX dist/app-store/Podlord.app
           unreadable=$(find dist/app-store/Podlord.app -type f ! -perm -004 -print -quit)
           [ -z "$unreadable" ] || { printf 'Store bundle contains a non-world-readable file: %s\n' "$unreadable" >&2; exit 1; }
-      - uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@4630c3966b04b4b09c8ced836dae03101aef46d6
+      - uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
         with:
           package: dist/app-store/Podlord.app
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-signing/installer@4630c3966b04b4b09c8ced836dae03101aef46d6
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-signing/installer@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
         with:
           app: dist/app-store/Podlord.app
           bundle_id: ${{ env.BUNDLE_ID }}
@@ -108,7 +108,7 @@ jobs:
           fi
       - name: Clean signing credentials
         if: always() && steps.signing.outputs.keychain != ''
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@4630c3966b04b4b09c8ced836dae03101aef46d6
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
         with:
           keychain: ${{ steps.signing.outputs.keychain }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

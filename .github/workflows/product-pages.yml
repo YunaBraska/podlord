@@ -18,4 +18,4 @@ permissions:
 
 jobs:
   pages:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_product_pages.yml@4630c3966b04b4b09c8ced836dae03101aef46d6
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_product_pages.yml@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
