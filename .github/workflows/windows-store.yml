@@ -18,28 +18,22 @@ concurrency:
 
 jobs:
   version:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    outputs:
-      value: ${{ steps.version.outputs.version }}
-    steps:
-      - id: version
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
-        with:
-          version: ${{ inputs.version }}
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
+    with:
+      version: ${{ inputs.version }}
 
   build:
     needs: version
     uses: ./.github/workflows/native.yml
     with:
-      version: ${{ needs.version.outputs.value }}
+      version: ${{ needs.version.outputs.version }}
       windows_store: true
 
   package:
     needs: [version, build]
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_windows_msix.yml@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_windows_msix.yml@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
     with:
-      version: ${{ needs.version.outputs.value }}
+      version: ${{ needs.version.outputs.version }}
       source_artifact: store-windows-x64
       archive: podlord-windows-x64.zip
       executable: podlord-native.exe

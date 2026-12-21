@@ -357,9 +357,9 @@ test('native packages never default to a placeholder version', async () => {
         const flow = await fs.readFile(path.join(root, '.github/workflows', name + '.yml'), 'utf8');
         assert.doesNotMatch(flow, /0\.1\.0/, name);
         if (['ci', 'app-store'].includes(name)) {
-            assert.match(ciJob(flow, 'version'), /actions\/app-version@[a-f0-9]{40}/);
-            assert.match(ciJob(flow, 'version'), /build_number: .*steps.date.outputs.build_number/);
-            assert.match(ciJob(flow, 'native-preflight'), /needs\.version\.outputs\.value/);
+            assert.match(ciJob(flow, 'version'), /workflows\/wc_app_version\.yml@[a-f0-9]{40}/);
+            assert.match(ciJob(flow, 'version'), /version: \$\{\{ inputs.version \}\}/);
+            assert.match(ciJob(flow, 'native-preflight'), /needs\.version\.outputs\.version/);
         } else {
             assert.match(flow, /version:\n +description:[^\n]+\n +required: true/);
         }
