@@ -33,7 +33,7 @@ runs:
     - name: Cache the libvterm source archive
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
-        path: ${{ runner.temp }}/libvterm
+        path: out/libvterm
         key: libvterm-${{ hashFiles('native/libvterm.cmake') }}
     - name: Resolve exact macOS toolchain cache identity
       id: macos-toolchain-key
@@ -55,19 +55,21 @@ runs:
       with:
         key: native-macos-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-toolchain-key.outputs.abi }}-${{ hashFiles('scripts/install-native-macos-toolchain.sh', 'scripts/qt-quick-shutdown.cmake', 'scripts/patches/qtdeclarative-6.11.3-shutdown.diff', 'native/tests/qt_shutdown/**') }}
         path: |
-          ${{ runner.temp }}/native-toolchain/qt
-          ${{ runner.temp }}/native-toolchain/qt-sdk
-          ${{ runner.temp }}/native-toolchain/yaml-cpp
-          ${{ runner.temp }}/native-toolchain/openssl
-          ${{ runner.temp }}/native-toolchain/build-inputs.txt
+          out/native-toolchain/qt
+          out/native-toolchain/qt-sdk
+          out/native-toolchain/yaml-cpp
+          out/native-toolchain/openssl
+          out/native-toolchain/build-inputs.txt
     - name: Install public macOS toolchain on cache miss
       if: steps.macos-toolchain-cache.outputs.cache-hit != 'true'
       shell: sh
       run: |
-        /bin/sh scripts/install-native-macos-toolchain.sh "$RUNNER_TEMP/native-toolchain" > "$RUNNER_TEMP/native-toolchain.log" 2>&1 || { tail -n 30 "$RUNNER_TEMP/native-toolchain.log"; exit 1; }
+        /bin/sh scripts/install-native-macos-toolchain.sh "$GITHUB_WORKSPACE/out/native-toolchain" > "$RUNNER_TEMP/native-toolchain.log" 2>&1 || { tail -n 30 "$RUNNER_TEMP/native-toolchain.log"; exit 1; }
     - name: Validate pinned macOS toolchain
       shell: sh
       run: |
+        # Cache paths must stay relative across runs. Keep the existing paths for package consumers.
+        ln -s "$GITHUB_WORKSPACE/out/native-toolchain" "$RUNNER_TEMP/native-toolchain"
         /bin/sh scripts/install-native-macos-toolchain.sh --check "$RUNNER_TEMP/native-toolchain" >> "$RUNNER_TEMP/native-toolchain.log" 2>&1 || { tail -n 35 "$RUNNER_TEMP/native-toolchain.log"; exit 1; }
         cat "$RUNNER_TEMP/native-toolchain/build-inputs.txt"
         cmake -S native/tests/qt_shutdown -B "$RUNNER_TEMP/qt-shutdown-check" -G Ninja -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/native-toolchain/qt-sdk"
@@ -90,8 +92,8 @@ runs:
       with:
         key: ${{ steps.macos-toolchain-cache.outputs.cache-primary-key }}
         path: |
-          ${{ runner.temp }}/native-toolchain/qt
-          ${{ runner.temp }}/native-toolchain/qt-sdk
-          ${{ runner.temp }}/native-toolchain/yaml-cpp
-          ${{ runner.temp }}/native-toolchain/openssl
-          ${{ runner.temp }}/native-toolchain/build-inputs.txt
+          out/native-toolchain/qt
+          out/native-toolchain/qt-sdk
+          out/native-toolchain/yaml-cpp
+          out/native-toolchain/openssl
+          out/native-toolchain/build-inputs.txt

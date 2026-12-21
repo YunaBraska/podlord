@@ -1,7 +1,7 @@
 include(FetchContent)
 # CI shares the verified source archive across build trees. Keep extracted files per build.
-if(NOT "$ENV{RUNNER_TEMP}" STREQUAL "")
-    set(libvterm_download DOWNLOAD_DIR "$ENV{RUNNER_TEMP}/libvterm")
+if(NOT "$ENV{GITHUB_WORKSPACE}" STREQUAL "")
+    set(libvterm_download DOWNLOAD_DIR "$ENV{GITHUB_WORKSPACE}/out/libvterm")
 endif()
 FetchContent_Declare(libvterm URL https://www.leonerd.org.uk/code/libvterm/libvterm-0.3.3.tar.gz
     ${libvterm_download}
