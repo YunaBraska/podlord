@@ -129,3 +129,14 @@ test('a nested Qt source tree cannot report a successful patch when the target i
         await fs.rm(repo, { recursive: true, force: true });
     }
 });
+test('a relocated macOS toolchain rejects damaged OpenSSL sources before extraction', async () => {
+    const target = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-restore-'));
+    try {
+        await fs.writeFile(path.join(target, 'openssl-source.tar.gz'), 'damaged');
+        await assert.rejects(execute('/bin/sh', [installer, '--restore', target]),
+            error => error.code === 1 && error.stdout.includes('FAILED'));
+        assert.deepEqual(await fs.readdir(target), ['openssl-source.tar.gz']);
+    } finally {
+        await fs.rm(target, { recursive: true, force: true });
+    }
+});

@@ -2,9 +2,11 @@
 set -eu
 umask 077
 MODE=install
-if [ "$#" -eq 2 ] && [ "$1" = --check ]; then MODE=check; shift; fi
+if [ "$#" -eq 2 ]; then
+    case "$1" in --check|--restore) MODE=${1#--}; shift ;; esac
+fi
 if [ "$#" -ne 1 ]; then
-    printf 'Usage: %s [--check] /absolute/toolchain-directory\n' "$0" >&2
+    printf 'Usage: %s [--check|--restore] /absolute/toolchain-directory\n' "$0" >&2
     exit 2
 fi
 case "$1" in /*) TARGET=$1 ;; *) printf 'Toolchain directory must be absolute.\n' >&2; exit 2 ;; esac
@@ -15,6 +17,23 @@ SSL_VERSION=3.5.10
 SSL_SHA=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PATCH_SHA=$(shasum -a 256 "$SCRIPT_DIR/patches/qtdeclarative-6.11.3-shutdown.diff" | awk '{print $1}')
+# The macOS OpenSSL binaries embed absolute library paths. Cache the verified
+# archive and link the tools in the current job's directory.
+build_openssl() (
+    printf '%s  %s\n' "$SSL_SHA" "$TARGET/openssl-source.tar.gz" | shasum -a 256 -c -
+    mkdir "$TARGET/openssl-source" "$TARGET/openssl-build"
+    tar -xzf "$TARGET/openssl-source.tar.gz" --strip-components=1 -C "$TARGET/openssl-source"
+    cd "$TARGET/openssl-build"
+    CFLAGS=-mmacosx-version-min=13.0 perl "$TARGET/openssl-source/Configure" "darwin64-$(uname -m)-cc" \
+        shared no-tests --prefix="$TARGET/openssl" --openssldir="$TARGET/openssl/ssl"
+    make -j "${PODLORD_BUILD_JOBS:-4}"
+    make install_sw
+)
+if [ "$MODE" = restore ]; then
+    test "$(uname -s)" = Darwin
+    build_openssl
+    exit 0
+fi
 if [ "$MODE" = check ]; then
     [ "$(uname -s)" = Darwin ] && [ -d "$TARGET" ]
     test -L "$TARGET/qt-sdk"
@@ -83,16 +102,7 @@ cmake -S "$TARGET/yaml-cpp-source" -B "$TARGET/yaml-cpp-build" -G Ninja \
 cmake --build "$TARGET/yaml-cpp-build" --parallel "${PODLORD_BUILD_JOBS:-4}"
 cmake --install "$TARGET/yaml-cpp-build"
 curl --fail --location --silent --show-error "https://github.com/openssl/openssl/releases/download/openssl-$SSL_VERSION/openssl-$SSL_VERSION.tar.gz" -o "$TARGET/openssl-source.tar.gz"
-printf '%s  %s\n' "$SSL_SHA" "$TARGET/openssl-source.tar.gz" | shasum -a 256 -c -
-mkdir "$TARGET/openssl-source" "$TARGET/openssl-build"
-tar -xzf "$TARGET/openssl-source.tar.gz" --strip-components=1 -C "$TARGET/openssl-source"
-(
-    cd "$TARGET/openssl-build"
-    CFLAGS=-mmacosx-version-min=13.0 perl "$TARGET/openssl-source/Configure" "darwin64-$(uname -m)-cc" \
-        shared no-tests --prefix="$TARGET/openssl" --openssldir="$TARGET/openssl/ssl"
-    make -j "${PODLORD_BUILD_JOBS:-4}"
-    make install_sw
-)
+build_openssl
 {
     printf 'Qt: %s (official macOS desktop archives, qtmultimedia, qtwebsockets and qtshadertools)\n' "$QT_VERSION"
     printf 'Installer: aqtinstall 3.3.0\nyaml-cpp: %s\nyaml-cpp source SHA256: %s\n' "$YAML_VERSION" "$YAML_SHA"
