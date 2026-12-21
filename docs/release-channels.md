@@ -34,8 +34,9 @@ It publishes Windows, Linux, and two direct macOS assets per architecture:
 `podlord-native-macos-x64.zip`, and `podlord-native-macos-x64.dmg`.
 
 The macOS ZIP and DMG contain an app signed with the existing Developer ID
-certificate. CI submits the app to Apple notarization, staples the accepted
-ticket, then verifies its signature and Gatekeeper assessment. Direct releases
+certificate. CI signs and submits the DMG once per architecture. It requires
+Apple to accept the image and validates the notarization tickets for both the
+DMG and the identical signed app before creating the update ZIP. Direct releases
 include a signed Sparkle feed for each ZIP, `appcast-macos-arm64.xml` and
 `appcast-macos-x64.xml`. Configure the matching repository variable
 `MACOS_UPDATE_PUBLIC_KEY` and the following secrets:

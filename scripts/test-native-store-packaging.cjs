@@ -475,7 +475,6 @@ test('direct Mac ZIPs ship signed update feeds for each architecture, never the 
 test('signed preflight requires direct packages but cannot trigger public distribution', async () => {
     const entry = await fs.readFile(path.join(root, '.github/workflows/release.yml'), 'utf8');
     const release = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
-    const direct = await fs.readFile(path.join(root, 'scripts/package-direct-macos.sh'), 'utf8');
     assert.match(entry, /# yuna-release: true/);
     assert.match(ciJob(entry, 'delivery'), /inputs.macos_preflight && 'preflight' \|\| 'release'/);
     for (const name of ['chocolatey', 'windows_store'])
@@ -491,8 +490,41 @@ test('signed preflight requires direct packages but cannot trigger public distri
     assert.match(delivery, /needs.plan.outputs.mode == 'snapshot' \|\| needs.direct_macos.result == 'success'/);
     assert.doesNotMatch(release, /wc_github_create_release|wc_macos_app_store_upload/);
     await assert.rejects(fs.access(path.join(root, '.github/workflows/app-store-upload.yml')), {code: 'ENOENT'});
-    for (const command of ['notarytool submit', 'stapler staple', 'spctl --assess', 'podlord-native-macos-$ARCH.dmg'])
-        assert.ok(direct.includes(command), `Direct macOS packaging lost ${command}`);
+});
+
+test('direct Mac downloads require one accepted signed image and both validated tickets', async t => {
+    const source = await fs.readFile(path.join(root, 'scripts/package-direct-macos.sh'), 'utf8');
+    assert.ok(source.includes('podlord-native-macos-$ARCH.dmg'));
+    const phase = source.slice(source.indexOf('IMAGE_ROOT=')).replaceAll('/usr/bin/', '');
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-notary-'));
+    t.after(() => fs.rm(dir, {recursive: true, force: true}));
+    const boundary = `
+        codesign() { echo "codesign $*" >&2; }
+        hdiutil() { echo "hdiutil $*" >&2; }
+        spctl() { echo "spctl $*" >&2; }
+        ditto() { echo "ditto $*" >&2; }
+        xcrun() {
+            echo "$*" >&2
+            if [ "$1" = notarytool ]; then printf '{"status":"%s"}\\n' "$STATUS"; fi
+            test "$*" != "$FAIL"
+        }
+    `;
+    for (const [status, fail] of [['Invalid', ''], ['Accepted', 'stapler validate Podlord.app'],
+        ['Accepted', 'stapler validate Podlord.dmg'], ['Accepted', '']]) {
+        const run = await fs.mkdtemp(path.join(dir, 'run-'));
+        const result = spawnSync('/bin/sh', ['-eu', '-c', boundary + phase], {encoding: 'utf8', cwd: run,
+            env: {PATH: process.env.PATH, RUN: run, STATUS: status, FAIL: fail, APP: 'Podlord.app', DMG: 'Podlord.dmg',
+                ZIP: 'Podlord.zip', PROFILE: 'notary', IDENTITY: 'identity', ARCH: 'arm64'}});
+        assert.equal(result.status === 0, status === 'Accepted' && !fail, result.stderr);
+        assert.equal(result.stderr.match(/notarytool submit/g)?.length, 1);
+        assert.match(result.stderr, /codesign --force .*Podlord\.dmg[\s\S]*notarytool submit Podlord\.dmg/);
+        if (result.status !== 0) assert.doesNotMatch(result.stderr, /Podlord\.zip/);
+        else {
+            for (const target of ['Podlord.dmg', 'Podlord.app'])
+                assert.ok(result.stderr.includes(`stapler staple ${target}\nstapler validate ${target}`), result.stderr);
+            assert.match(result.stderr, /spctl --assess .*Podlord\.app[\s\S]*ditto .*Podlord\.zip/);
+        }
+    }
 });
 
 test('macOS failure diagnostics retain only new owned crash reports', async t => {
