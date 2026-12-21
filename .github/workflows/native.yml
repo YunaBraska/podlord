@@ -232,7 +232,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@dc65b28eea10f392e925d6655a0a5cf457c531c5
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
@@ -307,14 +307,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@dc65b28eea10f392e925d6655a0a5cf457c531c5
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
-      - name: Prepare the direct update SDK
+      - name: 📦 Prepare the direct update SDK
         id: sparkle
         if: matrix.channel == 'direct'
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@dc65b28eea10f392e925d6655a0a5cf457c531c5
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@b2271bf417e11a2ee619222f294cb7010d3c4cad
       - name: Build direct package test drivers
         if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' && steps.sparkle.outcome == 'success' }}
         env: *macos-sdk

@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   version:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@b2271bf417e11a2ee619222f294cb7010d3c4cad
     with:
       version: ${{ inputs.version }}
 
@@ -31,7 +31,7 @@ jobs:
 
   package:
     needs: [version, build]
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_windows_msix.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_windows_msix.yml@b2271bf417e11a2ee619222f294cb7010d3c4cad
     with:
       version: ${{ needs.version.outputs.version }}
       source_artifact: store-windows-x64

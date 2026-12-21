@@ -41,9 +41,11 @@ file(STRINGS "${QT_SOURCE_DIR}/.cmake.conf" source_version REGEX "QT_REPO_MODULE
 if(NOT source_version)
     message(FATAL_ERROR "The shutdown backport is restricted to the pinned Qt 6.11.3 source.")
 endif()
-execute_process(COMMAND "${git_command}" apply --check "${patch_file}"
-    WORKING_DIRECTORY "${QT_SOURCE_DIR}" COMMAND_ERROR_IS_FATAL ANY)
-execute_process(COMMAND "${git_command}" apply "${patch_file}"
+# Inside a checkout, Git otherwise filters the patch against the outer repository
+# and can exit successfully without touching the extracted Qt sources.
+file(REAL_PATH "${QT_SOURCE_DIR}/.." source_parent)
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${source_parent}"
+    "${git_command}" apply "${patch_file}"
     WORKING_DIRECTORY "${QT_SOURCE_DIR}" COMMAND_ERROR_IS_FATAL ANY)
 file(WRITE "${QT_SOURCE_DIR}/podlord-qtquick-patch.txt"
     "Qt Quick upstream shutdown fix: ${upstream_commit}\nQt Quick patch SHA256: ${patch_sha}\n")

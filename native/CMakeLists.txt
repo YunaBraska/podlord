@@ -31,10 +31,7 @@ if(IOS)
 endif()
 set(CMAKE_AUTOMOC ON)
 find_package(yaml-cpp REQUIRED)
-include(FetchContent)
-FetchContent_Declare(libvterm URL https://www.leonerd.org.uk/code/libvterm/libvterm-0.3.3.tar.gz
-    URL_HASH SHA256=09156f43dd2128bd347cbeebe50d9a571d32c64e0cf18d211197946aff7226e0 DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-FetchContent_MakeAvailable(libvterm)
+include(libvterm.cmake)
 add_library(podlord_vterm STATIC ${libvterm_SOURCE_DIR}/src/encoding.c ${libvterm_SOURCE_DIR}/src/keyboard.c
     ${libvterm_SOURCE_DIR}/src/mouse.c ${libvterm_SOURCE_DIR}/src/parser.c ${libvterm_SOURCE_DIR}/src/pen.c
     ${libvterm_SOURCE_DIR}/src/screen.c ${libvterm_SOURCE_DIR}/src/state.c ${libvterm_SOURCE_DIR}/src/unicode.c ${libvterm_SOURCE_DIR}/src/vterm.c)
