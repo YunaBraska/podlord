@@ -576,9 +576,7 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
     }
     const packages = ciJob(workflow, 'macos-package');
     const native = ciJob(workflow, 'macos');
-    assert.ok(native.includes(prefix) && native.includes(openssl), 'Native macOS tests must use the validated toolchain locations.');
-    assert.equal(packages.split(prefix).length - 1, 4, 'Every CMake package step must use the validated Qt prefix.');
-    assert.equal(packages.split(openssl).length - 1, 4, 'Every CMake package step must use the validated OpenSSL prefix.');
+    assert.ok(native.includes(`env: &macos-sdk\n          ${prefix}\n          ${openssl}`), 'Share the validated macOS SDK paths.');
     const drivers = packages.split('      - name: Build direct package test drivers\n')[1]?.split('\n      - name:')[0];
     assert.ok(drivers, 'The direct package job must build its own real test drivers');
     for (const argument of ['-DCMAKE_PREFIX_PATH="$CMAKE_PREFIX_PATH"', '-DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"',
@@ -596,6 +594,7 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
         const step = packages.split(`      - name: ${name}\n`)[1]?.split('\n      - name:')[0];
         assert.ok(step?.includes(`!cancelled() && matrix.channel == '${channel}'`), `Missing channel/failure boundary: ${name}`);
         const prerequisite = name.startsWith('Verify packaged') ? 'package' : 'toolchain';
+        if (prerequisite === 'toolchain') assert.ok(step.includes('env: *macos-sdk'), `${name} must use the validated SDK`);
         assert.ok(step.includes(`steps.${prerequisite}.outcome == 'success'`), `${name} must wait for ${prerequisite}`);
     }
     for (const scenarios of [
@@ -711,7 +710,8 @@ test('Apple release steps leave user keychains and provisioning profiles alone',
         assert.match(workflow, /apple-signing@[a-f0-9]{40}/);
         assert.match(workflow, /apple-signing\/cleanup@[a-f0-9]{40}/);
         assert.match(workflow, /keychain: \$\{\{ steps\.signing\.outputs\.keychain \}\}/);
-        assert.match(workflow, /if: always\(\)/);
+        assert.match(workflow, /if: always\(\) && steps\.signing\.outputs\.keychain != ''\s+uses: .*apple-signing\/cleanup@/);
+        assert.ok(workflow.indexOf('apple-signing/cleanup@') < workflow.indexOf('actions/upload-artifact@'), file);
     }
     const direct = await fs.readFile(path.join(root, 'scripts/package-direct-macos.sh'), 'utf8');
     for (const command of direct.split('\n').filter(line => /codesign --force|notarytool submit/.test(line))) {

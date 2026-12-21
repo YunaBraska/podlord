@@ -42,7 +42,8 @@ jobs:
       run:
         shell: sh
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
       - name: Build isolated Linux toolchain
         run: docker build --tag "podlord-native-ci:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" - < native/tests/linux.Dockerfile
       - name: Execute native tests and coverage report without host Qt
@@ -59,7 +60,7 @@ jobs:
             sh -c 'dpkg-query -W > /output/packages.txt; sh scripts/test-native.sh > /output/tests.log 2>&1; status=$?; tail -45 /output/tests.log; exit "$status"'
       - name: Retain Linux evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-linux-${{ matrix.runner }}-${{ github.sha }}
           retention-days: 7
@@ -85,8 +86,9 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.13'
       - name: Install official Qt and verified yaml-cpp
@@ -201,7 +203,7 @@ jobs:
           Copy-Item "$evidence\software-Fusion.stderr.log" "$env:RUNNER_TEMP\podlord-windows-package-stderr.log"
       - name: Retain Windows smoke evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ inputs.windows_store && 'store-windows-x64' || format('native-windows-x64-{0}', github.sha) }}
           retention-days: 7
@@ -228,14 +230,15 @@ jobs:
     env:
       PODLORD_TEST_JOBS: '6'
     steps:
-      - uses: actions/checkout@v7
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@4630c3966b04b4b09c8ced836dae03101aef46d6
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
       - name: Native tests, benchmarks and coverage report
         id: tests
-        env:
+        env: &macos-sdk
           CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
           OPENSSL_ROOT_DIR: ${{ steps.toolchain.outputs.openssl-root-dir }}
         run: |
@@ -269,7 +272,7 @@ jobs:
           exit "$status"
       - name: Retain native preflight evidence, not release binaries
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-preflight-${{ matrix.runner }}-${{ github.sha }}
           retention-days: 7
@@ -302,16 +305,15 @@ jobs:
       run:
         shell: sh
     steps:
-      - uses: actions/checkout@v7
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@4630c3966b04b4b09c8ced836dae03101aef46d6
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
       - name: Build direct package test drivers
         if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' }}
-        env:
-          CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
-          OPENSSL_ROOT_DIR: ${{ steps.toolchain.outputs.openssl-root-dir }}
+        env: *macos-sdk
         run: |
           status=0
           {
@@ -322,9 +324,7 @@ jobs:
           exit "$status"
       - name: Verify native Mac App Store boundaries
         if: ${{ !cancelled() && matrix.channel == 'store' && steps.toolchain.outcome == 'success' }}
-        env:
-          CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
-          OPENSSL_ROOT_DIR: ${{ steps.toolchain.outputs.openssl-root-dir }}
+        env: *macos-sdk
         run: |
           store="$RUNNER_TEMP/native-store"
           export PODLORD_SHELL_EVIDENCE="$RUNNER_TEMP/native-store-frames"
@@ -338,9 +338,7 @@ jobs:
           exit "$status"
       - name: Build and inspect the native Store slice
         if: ${{ !cancelled() && matrix.channel == 'store' && steps.toolchain.outcome == 'success' }}
-        env:
-          CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
-          OPENSSL_ROOT_DIR: ${{ steps.toolchain.outputs.openssl-root-dir }}
+        env: *macos-sdk
         run: |
           status=0
           PODLORD_MAC_APP_STORE=ON /bin/sh scripts/check-native-macos-package.sh "$RUNNER_TEMP/native-store-package" > "$RUNNER_TEMP/native-store-package.log" 2>&1 || status=$?
@@ -349,9 +347,7 @@ jobs:
       - name: Build and inspect the native macOS package
         id: package
         if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' }}
-        env:
-          CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
-          OPENSSL_ROOT_DIR: ${{ steps.toolchain.outputs.openssl-root-dir }}
+        env: *macos-sdk
         run: |
           status=0
           /bin/sh scripts/check-native-macos-package.sh "$RUNNER_TEMP/native-package" > "$RUNNER_TEMP/native-package.log" 2>&1 || status=$?
@@ -391,7 +387,7 @@ jobs:
           cat "$RUNNER_TEMP/native-package-tls.log"
       - name: Retain native package evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-package-${{ matrix.channel }}-${{ matrix.runner }}-${{ github.sha }}
           retention-days: 7

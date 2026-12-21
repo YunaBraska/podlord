@@ -39,23 +39,23 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       # Only package inputs, not the Store bundles, SDKs or full preflight evidence.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-package-direct-macos-latest-${{ github.sha }}
           path: native-input/native-package-direct-macos-latest-${{ github.sha }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-package-direct-macos-15-intel-${{ github.sha }}
           path: native-input/native-package-direct-macos-15-intel-${{ github.sha }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-windows-x64-${{ github.sha }}
           path: native-input/native-windows-x64-${{ github.sha }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-linux-trial-x64-${{ github.sha }}
           path: native-input/native-linux-trial-x64-${{ github.sha }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-linux-trial-arm64-${{ github.sha }}
           path: native-input/native-linux-trial-arm64-${{ github.sha }}
@@ -90,7 +90,7 @@ jobs:
           (cd native-candidate && sha256sum ./*.zip ./*.tar.gz > SHA256SUMS)
           printf '%s\n' "$SOURCE_COMMIT" > native-candidate/SOURCE_COMMIT
           printf '%s\n' 'Native desktop candidate archives for macOS, Windows and Linux only. Collection does not establish release approval. Mobile packages, visual and performance evidence, licensing and publisher gates remain separate. Store submission is not performed.' > native-candidate/SCOPE.txt
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: podlord-native-candidates-${{ github.sha }}
           compression-level: 0

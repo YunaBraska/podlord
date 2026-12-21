@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   version:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@4630c3966b04b4b09c8ced836dae03101aef46d6
     with:
       version: ${{ inputs.version }}
 

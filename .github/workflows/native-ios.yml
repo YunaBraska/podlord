@@ -38,8 +38,9 @@ jobs:
     env:
       PODLORD_VERSION: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@4630c3966b04b4b09c8ced836dae03101aef46d6
       - name: Require iOS device SDK 27 or later
         run: |
           set -eu
@@ -68,7 +69,7 @@ jobs:
           printf 'abi=%s\n' "$abi" >> "$GITHUB_OUTPUT"
       - name: Restore exact public iOS toolchain
         id: ios-toolchain-cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           key: native-ios-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain-key.outputs.abi }}-${{ hashFiles('scripts/install-native-macos-toolchain.sh', 'scripts/build-native-ios-toolchain.sh', 'scripts/install-native-ios-privacy.cmake', 'native/ios/*Privacy.xcprivacy', 'scripts/qt-quick-shutdown.cmake', 'scripts/patches/qtdeclarative-6.11.3-shutdown.diff', 'scripts/patches/qtbase-6.11.3-network.diff', 'native/tests/qt_shutdown/**') }}
           path: |
@@ -125,7 +126,7 @@ jobs:
         id: signing
         if: inputs.store_package == true
         timeout-minutes: 5
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@4630c3966b04b4b09c8ced836dae03101aef46d6
         with:
           distribution: ios
         env:
@@ -216,12 +217,17 @@ jobs:
           printf 'package=%s\n' "$package" >> "$GITHUB_OUTPUT"
           printf 'iPhoneOS arm64 compile and iPhone/iPad bundle checks passed. Device runtime was not tested.\n' | tee -a "$log"
       - name: Check Apple Store bundle policy
-        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
+        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@4630c3966b04b4b09c8ced836dae03101aef46d6
         with:
           package: ${{ steps.app.outputs.package }}
+      - name: Clean signing credentials
+        if: always() && steps.signing.outputs.keychain != ''
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@4630c3966b04b4b09c8ced836dae03101aef46d6
+        with:
+          keychain: ${{ steps.signing.outputs.keychain }}
       - name: Upload signed iOS Store package
         if: inputs.store_package == true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ios-app-store-package
           path: |
@@ -231,7 +237,7 @@ jobs:
           retention-days: 14
       - name: Retain native iOS build evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-ios-arm64-${{ github.sha }}
           retention-days: 7
@@ -243,8 +249,3 @@ jobs:
             ${{ runner.temp }}/native-ios.log
             ${{ runner.temp }}/native-ios-toolchain.log
             ${{ runner.temp }}/native-ios-toolchain/build-inputs.txt
-      - name: Clean signing credentials
-        if: always() && steps.signing.outputs.keychain != ''
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
-        with:
-          keychain: ${{ steps.signing.outputs.keychain }}
