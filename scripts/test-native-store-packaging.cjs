@@ -147,6 +147,23 @@ for (const [scenario, bytes, valid, commandStatus = 0] of [
             assert.equal(await fs.readFile(path.join(directory, 'native-candidate/podlord-native-win-x64.zip'), 'utf8'), 'retained candidate');
             assert.match(await fs.readFile(path.join(directory, 'native-candidate/size-evidence.txt'), 'utf8'), /measured_bytes=50000001 target_bytes=50000000/);
             assert.equal((await fs.readFile(path.join(directory, 'native-candidate/SHA256SUMS'), 'utf8')).trim().split('\n').length, 5);
+            const release = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
+            const beforeSigning = ciJob(release, 'direct_macos').split('/apple-signing')[0];
+            const verify = beforeSigning.match(/        run: \|\n((?:          .*\n)+)/)?.[1];
+            assert.ok(verify, 'Verify the collected packages before preparing Sparkle or importing credentials');
+            const check = (commit = 'source') => spawnSync('/bin/sh', ['-eu', '-c', verify], {
+                cwd: directory, encoding: 'utf8', env: {PATH: process.env.PATH, GITHUB_SHA: commit}
+            });
+            assert.equal(check('other').status, 1);
+            const intel = path.join(directory, 'native-candidate/podlord-native-macos-x64.zip');
+            await fs.unlink(intel);
+            assert.equal(check().status, 1);
+            await fs.writeFile(intel, 'changed after qualification');
+            assert.equal(check().status, 1);
+            await fs.writeFile(intel, 'retained candidate');
+            const verified = check();
+            assert.equal(verified.status, 0, verified.stderr);
+            assert.equal((await fs.readdir(path.join(directory, 'release-assets'))).length, 3);
         } else assert.match(result.stderr, commandStatus ? /Candidate download measurement failed/ : /Invalid candidate download measurement/);
     });
 }

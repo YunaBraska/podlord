@@ -70,6 +70,20 @@ jobs:
         with:
           name: podlord-native-candidates-${{ github.sha }}
           path: native-candidate
+      - name: 🔍 Verify qualified desktop packages
+        shell: sh
+        run: |
+          set -eu
+          cd native-candidate
+          test "$(cat SOURCE_COMMIT)" = "$GITHUB_SHA" || { echo "Wrong candidate commit" >&2; exit 1; }
+          set -- ./podlord-native-win-x64.zip ./podlord-native-linux-arm64.tar.gz ./podlord-native-linux-x64.tar.gz
+          for asset in ./podlord-native-macos-arm64.zip ./podlord-native-macos-x64.zip "$@"; do
+            test -s "$asset" || { echo "Missing or empty candidate: $asset" >&2; exit 1; }
+          done
+          shasum -a 256 ./*.zip ./*.tar.gz > verified.sha256
+          cmp -s SHA256SUMS verified.sha256 || { echo "Candidate checksums differ" >&2; exit 1; }
+          mkdir ../release-assets
+          cp "$@" ../release-assets/
       - name: 📦 Prepare Sparkle
         uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@0602161deda6070815331fc89c8def3ef9157e71
       - name: Configure Developer ID signing
@@ -96,16 +110,10 @@ jobs:
         run: |
           set -eu
           test -f "${MACOS_SIGNING_KEYCHAIN:?Missing signing keychain}"
-          test "$(cat native-candidate/SOURCE_COMMIT)" = "$GITHUB_SHA"
-          mkdir release-assets
-          for asset in podlord-native-win-x64.zip podlord-native-linux-x64.tar.gz podlord-native-linux-arm64.tar.gz; do
-            test -s "native-candidate/$asset"
-            cp "native-candidate/$asset" "release-assets/$asset"
+          for arch in arm64 x64; do
+            sh scripts/package-direct-macos.sh "$VERSION" "$IDENTITY" "$NOTARY_PROFILE" \
+              "native-candidate/podlord-native-macos-$arch.zip" "$arch" release-assets
           done
-          sh scripts/package-direct-macos.sh "$VERSION" "$IDENTITY" "$NOTARY_PROFILE" \
-            native-candidate/podlord-native-macos-arm64.zip arm64 release-assets
-          sh scripts/package-direct-macos.sh "$VERSION" "$IDENTITY" "$NOTARY_PROFILE" \
-            native-candidate/podlord-native-macos-x64.zip x64 release-assets
       - name: 🔏 Sign and verify architecture-specific updates
         shell: sh
         env:
