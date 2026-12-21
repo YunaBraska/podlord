@@ -50,7 +50,7 @@ jobs:
       (inputs.chocolatey_version != '' || (needs.delivery.result == 'success' && needs.delivery.outputs.version != ''))
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
     with:
       package_id: podlord
       display_name: PodLord
