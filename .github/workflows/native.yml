@@ -311,14 +311,19 @@ jobs:
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
+      - name: Prepare the direct update SDK
+        id: sparkle
+        if: matrix.channel == 'direct'
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@dc65b28eea10f392e925d6655a0a5cf457c531c5
       - name: Build direct package test drivers
-        if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' && steps.sparkle.outcome == 'success' }}
         env: *macos-sdk
         run: |
           status=0
           {
-            cmake -S native -B "$PODLORD_NATIVE_BUILD_DIR" -DCMAKE_PREFIX_PATH="$CMAKE_PREFIX_PATH" -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DPODLORD_COVERAGE=OFF &&
-            cmake --build "$PODLORD_NATIVE_BUILD_DIR" --target application_startup_test tls-connection-test --parallel 3
+            cmake -S native -B "$PODLORD_NATIVE_BUILD_DIR" -DCMAKE_PREFIX_PATH="$CMAKE_PREFIX_PATH" -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR" -DSPARKLE_ROOT="${SPARKLE_ROOT:?}" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DPODLORD_COVERAGE=OFF &&
+            cmake --build "$PODLORD_NATIVE_BUILD_DIR" --target application_startup_test tls-connection-test release-updates-test --parallel 3 &&
+            ctest --test-dir "$PODLORD_NATIVE_BUILD_DIR" -R '^native\.release_updates\.' --no-tests=error --output-on-failure --parallel 2
           } > "$RUNNER_TEMP/native-package-drivers.log" 2>&1 || status=$?
           if [ "$status" -ne 0 ]; then cat "$RUNNER_TEMP/native-package-drivers.log"; else tail -n 25 "$RUNNER_TEMP/native-package-drivers.log"; fi
           exit "$status"
@@ -344,10 +349,6 @@ jobs:
           PODLORD_MAC_APP_STORE=ON /bin/sh scripts/check-native-macos-package.sh "$RUNNER_TEMP/native-store-package" > "$RUNNER_TEMP/native-store-package.log" 2>&1 || status=$?
           tail -n 25 "$RUNNER_TEMP/native-store-package.log"
           exit "$status"
-      - name: 📦 Prepare the direct update SDK
-        id: sparkle
-        if: matrix.channel == 'direct'
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@dc65b28eea10f392e925d6655a0a5cf457c531c5
       - name: Build and inspect the native macOS package
         id: package
         if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' && steps.sparkle.outcome == 'success' }}

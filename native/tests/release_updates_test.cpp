@@ -59,6 +59,15 @@ bool write(const QString& path, const QByteArray& bytes) {
 QByteArray read(const QString& path) {
     QFile file(path); return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
 }
+QList<QUrl> downloadUrls(const QVariantMap& state) {
+#ifdef PODLORD_SPARKLE
+    // A signed update stays in the app. Only the release notes open in the browser.
+    Q_UNUSED(state);
+    return {};
+#else
+    return {QUrl(state["downloadUrl"].toString())};
+#endif
+}
 bool run(const QString& scenario) {
     QTemporaryDir temporary;
     ReleaseServer server;
@@ -151,10 +160,12 @@ bool run(const QString& scenario) {
         if (!QTest::qWaitFor([&] { return !workspace.releaseUpdates()->state()["busy"].toBool(); })
             || !workspace.releaseUpdates()->state()["available"].toBool()
             || !podlord::test::clickVisible(window, "aboutDownloadUpdate")) return false;
-        if (browser.urls != QList<QUrl>{QUrl(workspace.releaseUpdates()->state()["downloadUrl"].toString())}) return false;
+        const auto result = workspace.releaseUpdates()->state();
+        const auto downloads = downloadUrls(result);
+        if (!result["error"].toString().isEmpty() || browser.urls != downloads) return false;
         if (!podlord::test::clickVisible(window, "aboutReleasePage")) return false;
-        return browser.urls.size() == 2 && server.requests.size() == 1
-            && browser.urls.last() == QUrl(workspace.releaseUpdates()->state()["releaseUrl"].toString());
+        return browser.urls == downloads + QList<QUrl>{QUrl(result["releaseUrl"].toString())}
+            && server.requests.size() == 1;
     }
     if (scenario == "asset_size_large") {
         BrowserBoundary browser;
@@ -233,8 +244,10 @@ bool run(const QString& scenario) {
     if (!state()["available"].toBool() || !state()["error"].toString().isEmpty() || !QFileInfo::exists(cache)) return false;
     if (scenario == "handoff") {
         BrowserBoundary browser;
-        return updates.openDownload() && updates.openRelease() && browser.urls.size() == 2
-            && browser.urls.first() == QUrl(state()["downloadUrl"].toString()) && server.requests.size() == 1;
+        const auto downloads = downloadUrls(state());
+        return updates.openDownload() && browser.urls == downloads
+            && updates.openRelease() && browser.urls == downloads + QList<QUrl>{QUrl(state()["releaseUrl"].toString())}
+            && server.requests.size() == 1;
     }
     if (scenario == "weekly") {
         now = now.addDays(6);

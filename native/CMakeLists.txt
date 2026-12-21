@@ -2147,6 +2147,15 @@ endif()
 if(BUILD_TESTING)
     add_executable(release-updates-test tests/release_updates_test.cpp tests/browser_boundary.h tests/ui_input.h)
     target_link_libraries(release-updates-test PRIVATE podlord_workspace Qt6::Test)
+    if(APPLE AND SPARKLE_ROOT AND NOT PODLORD_MAC_APP_STORE AND NOT IOS)
+        # Sparkle resolves the framework and its update key from the main bundle.
+        set_target_properties(release-updates-test PROPERTIES MACOSX_BUNDLE TRUE
+            MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/tests/release_updates.plist.in")
+        target_compile_definitions(release-updates-test PRIVATE PODLORD_SPARKLE)
+        add_custom_command(TARGET release-updates-test POST_BUILD
+            COMMAND ditto "${SPARKLE_ROOT}/Sparkle.framework"
+                "$<TARGET_BUNDLE_DIR:release-updates-test>/Contents/Frameworks/Sparkle.framework" VERBATIM)
+    endif()
     foreach(scenario idle disabled success weekly scheduled_weekly manual future upgrade restart coalesce owners process_owners handoff handoff_busy permissions preserve_failure legacy_asset no_asset older same draft prerelease missing_draft bad_version overflow_version bad_release_url asset_url asset_state asset_size_zero asset_size_fraction asset_size_large asset_duplicate malformed non_object oversized redirect timeout http_401 http_403 http_404 http_429 http_500 invalid_cache cache_symlink cache_bad_checked_at cache_bad_current_version cache_bad_latest_version cache_bad_release_url cache_bad_download_url cache_bad_error cache_bad_type cache_bad_empty_latest_url cache_oversized lock_directory bad_endpoint empty_clock invalid_clock invalid_current_version)
         add_test(NAME native.release_updates.${scenario} COMMAND release-updates-test ${scenario})
         set_tests_properties(native.release_updates.${scenario} PROPERTIES TIMEOUT 30 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
