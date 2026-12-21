@@ -115,3 +115,17 @@ for (const scenario of ['directory', 'file', 'symlink', 'broken-link', 'missing-
         } finally { await fs.rm(directory, { recursive: true, force: true }); }
     });
 }
+test('a nested Qt source tree cannot report a successful patch when the target is missing', async () => {
+    const repo = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-qt-workspace-'));
+    const source = path.join(repo, 'out', 'qt');
+    try {
+        await execute('git', ['init', '-q', repo]);
+        await fs.mkdir(source, { recursive: true });
+        await fs.writeFile(path.join(source, '.cmake.conf'), 'set(QT_REPO_MODULE_VERSION "6.11.3")\n');
+        await assert.rejects(execute('cmake', [`-DQT_SOURCE_DIR=${source}`, '-P',
+            path.join(__dirname, 'qt-quick-shutdown.cmake')]), /qquickpixmapcache[.]cpp/);
+        await assert.rejects(fs.stat(path.join(source, 'podlord-qtquick-patch.txt')), { code: 'ENOENT' });
+    } finally {
+        await fs.rm(repo, { recursive: true, force: true });
+    }
+});
