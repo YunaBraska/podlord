@@ -30,6 +30,11 @@ runs:
         printf 'PODLORD_NATIVE_BUILD_DIR=%s/podlord-native-build\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
         printf '%s/qt-sdk/bin\n' "$RUNNER_TEMP/native-toolchain" >> "$GITHUB_PATH"
         xcrun clang --version
+    - name: Cache the libvterm source archive
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ runner.temp }}/libvterm
+        key: libvterm-${{ hashFiles('native/libvterm.cmake') }}
     - name: Resolve exact macOS toolchain cache identity
       id: macos-toolchain-key
       shell: sh
