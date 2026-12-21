@@ -2,7 +2,7 @@
 
 > Rule your clusters before they rule you.
 
-[![CI](https://github.com/YunaBraska/podlord/actions/workflows/ci.yml/badge.svg)](https://github.com/YunaBraska/podlord/actions/workflows/ci.yml)
+[![Snapshot](https://github.com/YunaBraska/podlord/actions/workflows/build-merge.yml/badge.svg?branch=main)](https://github.com/YunaBraska/podlord/actions/workflows/build-merge.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A cache-first Kubernetes console with an RTS-inspired map, resource tables,
@@ -32,7 +32,6 @@ function, visual and performance checks.
 - [Operational specification](doc/spec/podlord-operational-spec.md)
 - [Public behavior, Kubernetes scenarios and current evidence](doc/spec/k3d-test-map.md)
 - [Native release gates and reference policy](doc/adr/0035-native-preflight-gates-before-release.md)
-- [Distribution channels and publisher prerequisites](docs/release-channels.md)
 - [Architecture decisions](doc/adr/0015-cpp-rewrite-for-performance-and-device-coverage.md)
 - [Roadmap](doc/ROADMAP.md)
 
@@ -53,22 +52,11 @@ Basic and Fusion style runs check the same behavior under different UI styles.
 
 ## Qualification and Release
 
-Every pull request and merge to `main` runs the same native qualification.
-Merges do not create a tag, GitHub Release or published snapshot. The
-[native qualification workflow](.github/workflows/native-qualify.yml) can also
-be started manually to collect checked artifacts. The [Store preparation
-workflow](.github/workflows/app-store.yml) prepares native macOS packaging
-without uploading to the Store.
+Merging app changes to `main` starts a [snapshot](.github/workflows/build-merge.yml)
+for TestFlight, not a public release or App Review. Website-only changes skip the app build.
 
-Existing [published releases](https://github.com/YunaBraska/podlord/releases)
-and installation channels may predate this source tree. Native distribution names start
-with `podlord-native-`. Final platform support and remaining blockers belong in
-the linked specification and test map, not an inferred download promise.
-
-Stable releases package the qualified artifacts separately. Direct macOS ZIP
-and DMG assets are Developer ID signed and notarized. The native Mac App Store
-package is prepared in the same release. Uploading that package is a separate,
-explicit workflow until the first Store delivery is accepted.
+- [Distribution channels and release checks](docs/release-channels.md)
+- [Published downloads](https://github.com/YunaBraska/podlord/releases)
 
 ## Native Screenshots
 

@@ -42,17 +42,25 @@ Errors and HTTP rate limits never cause immediate retries. No response body,
 credentials, kubeconfig, resource data or machine identifier is sent to or
 copied into an update error.
 
+## Confirmed direct macOS updates
+
+The weekly check still owns discovery. In Developer ID packages only, the
+download action opens Sparkle for the matching architecture instead of the
+browser. It verifies both the signed feed and the ZIP before extraction.
+The user must confirm installation. Sparkle has no separate schedule.
+The release page remains available for manual recovery and for older clients
+that do not contain the updater. Store packages have neither update path.
+
 ## Alternatives rejected
 
 Reusing legacy asset names could replace the native app with an unrelated package. Reusing the
 settings file for release metadata would couple network completion to user
-preference writes. An updater framework or installer is unnecessary for a
-deliberate verified browser handoff.
+preference writes. A second background poller would bypass the weekly lock.
 
 ## Verification and rollback
 
 `native.release_updates.*` drives real HTTP through the public owner and actual
 About buttons. Only GitHub and the browser handoff are external test boundaries.
 Disabling checks or removing this operational cache leaves sessions, sources,
-settings and installed software unchanged. Publishing, signature verification
-and an installer are outside this decision; no public readiness claim follows.
+settings and installed software unchanged. Qualify the signed installer
+separately on both CPU architectures before claiming a successful upgrade.

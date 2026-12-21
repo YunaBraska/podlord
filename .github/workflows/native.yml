@@ -232,7 +232,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@dc65b28eea10f392e925d6655a0a5cf457c531c5
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
@@ -307,7 +307,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@dc65b28eea10f392e925d6655a0a5cf457c531c5
       - name: Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
@@ -344,9 +344,13 @@ jobs:
           PODLORD_MAC_APP_STORE=ON /bin/sh scripts/check-native-macos-package.sh "$RUNNER_TEMP/native-store-package" > "$RUNNER_TEMP/native-store-package.log" 2>&1 || status=$?
           tail -n 25 "$RUNNER_TEMP/native-store-package.log"
           exit "$status"
+      - name: 📦 Prepare the direct update SDK
+        id: sparkle
+        if: matrix.channel == 'direct'
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@dc65b28eea10f392e925d6655a0a5cf457c531c5
       - name: Build and inspect the native macOS package
         id: package
-        if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' && steps.sparkle.outcome == 'success' }}
         env: *macos-sdk
         run: |
           status=0

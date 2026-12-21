@@ -15,14 +15,29 @@ on:
 
 jobs:
   plan:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
     with:
       mode: ${{ inputs.mode }}
       force: ${{ inputs.force }}
 
-  build:
+  updates:
     needs: plan
-    if: needs.plan.outputs.mode != ''
+    if: needs.plan.outputs.mode == 'release' || needs.plan.outputs.mode == 'preflight'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: 🔐 Check update signing keys
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/check-updates@dc65b28eea10f392e925d6655a0a5cf457c531c5
+        env:
+          MACOS_DISTRIBUTION_READY: ${{ secrets.MACOS_SIGNING_CERTIFICATE != '' && secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD != '' && secrets.MACOS_NOTARY_KEY != '' && secrets.MACOS_NOTARY_KEY_ID != '' && secrets.MACOS_NOTARY_ISSUER_ID != '' }}
+          UPDATE_PRIVATE_KEY: ${{ secrets.MACOS_UPDATE_PRIVATE_KEY }}
+          UPDATE_PUBLIC_KEY: ${{ vars.MACOS_UPDATE_PUBLIC_KEY }}
+
+  build:
+    needs: [plan, updates]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.plan.outputs.mode == 'snapshot' || needs.updates.result == 'success')
     uses: ./.github/workflows/ci.yml
     with:
       version: ${{ needs.plan.outputs.version }}
@@ -31,7 +46,7 @@ jobs:
 
   app_store_package:
     needs: [plan, build]
-    if: needs.plan.outputs.mode != 'preflight'
+    if: "!cancelled() && needs.build.result == 'success' && needs.plan.outputs.mode != 'preflight'"
     uses: ./.github/workflows/app-store.yml
     with:
       version: ${{ needs.plan.outputs.version }}
@@ -47,7 +62,7 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@dc65b28eea10f392e925d6655a0a5cf457c531c5
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -55,9 +70,25 @@ jobs:
         with:
           name: podlord-native-candidates-${{ github.sha }}
           path: native-candidate
+      - name: 🔍 Verify qualified desktop packages
+        shell: sh
+        run: |
+          set -eu
+          cd native-candidate
+          test "$(cat SOURCE_COMMIT)" = "$GITHUB_SHA" || { echo "Wrong candidate commit" >&2; exit 1; }
+          set -- ./podlord-native-win-x64.zip ./podlord-native-linux-arm64.tar.gz ./podlord-native-linux-x64.tar.gz
+          for asset in ./podlord-native-macos-arm64.zip ./podlord-native-macos-x64.zip "$@"; do
+            test -s "$asset" || { echo "Missing or empty candidate: $asset" >&2; exit 1; }
+          done
+          shasum -a 256 ./*.zip ./*.tar.gz > verified.sha256
+          cmp -s SHA256SUMS verified.sha256 || { echo "Candidate checksums differ" >&2; exit 1; }
+          mkdir ../release-assets
+          cp "$@" ../release-assets/
+      - name: 📦 Prepare Sparkle
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@dc65b28eea10f392e925d6655a0a5cf457c531c5
       - name: Configure Developer ID signing
         id: signing
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@dc65b28eea10f392e925d6655a0a5cf457c531c5
         env:
           CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
@@ -73,23 +104,30 @@ jobs:
         env:
           VERSION: ${{ needs.plan.outputs.version }}
           IDENTITY: ${{ steps.signing.outputs.identity }}
+          UPDATE_PUBLIC_KEY: ${{ vars.MACOS_UPDATE_PUBLIC_KEY }}
           NOTARY_PROFILE: ${{ steps.signing.outputs.notary_profile }}
           MACOS_SIGNING_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
         run: |
           set -eu
           test -f "${MACOS_SIGNING_KEYCHAIN:?Missing signing keychain}"
-          test "$(cat native-candidate/SOURCE_COMMIT)" = "$GITHUB_SHA"
-          mkdir release-assets
-          for asset in podlord-native-win-x64.zip podlord-native-linux-x64.tar.gz podlord-native-linux-arm64.tar.gz; do
-            test -s "native-candidate/$asset"
-            cp "native-candidate/$asset" "release-assets/$asset"
+          for arch in arm64 x64; do
+            sh scripts/package-direct-macos.sh "$VERSION" "$IDENTITY" "$NOTARY_PROFILE" \
+              "native-candidate/podlord-native-macos-$arch.zip" "$arch" release-assets
           done
-          sh scripts/package-direct-macos.sh "$VERSION" "$IDENTITY" "$NOTARY_PROFILE" \
-            native-candidate/podlord-native-macos-arm64.zip arm64 release-assets
-          sh scripts/package-direct-macos.sh "$VERSION" "$IDENTITY" "$NOTARY_PROFILE" \
-            native-candidate/podlord-native-macos-x64.zip x64 release-assets
+      - name: 🔏 Sign and verify architecture-specific updates
+        shell: sh
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          UPDATE_PUBLIC_KEY: ${{ vars.MACOS_UPDATE_PUBLIC_KEY }}
+          UPDATE_PRIVATE_KEY: ${{ secrets.MACOS_UPDATE_PRIVATE_KEY }}
+        run: |
+          set -eu
           cd release-assets
+          for arch in arm64 x64; do
+            python3 -I "$SPARKLE_TOOL" feed "podlord-native-macos-$arch.zip" --arch "$arch"
+          done
           set -- podlord-native-win-x64.zip podlord-native-linux-x64.tar.gz podlord-native-linux-arm64.tar.gz \
+            appcast-macos-arm64.xml appcast-macos-x64.xml \
             podlord-native-macos-arm64.zip podlord-native-macos-x64.zip podlord-native-macos-arm64.dmg podlord-native-macos-x64.dmg
           for asset do
             test -s "$asset"
@@ -97,7 +135,7 @@ jobs:
           shasum -a 256 "$@" > SHA256SUMS
       - name: Clean signing credentials
         if: always() && steps.signing.outputs.keychain != ''
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@dc65b28eea10f392e925d6655a0a5cf457c531c5
         with:
           keychain: ${{ steps.signing.outputs.keychain }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -114,7 +152,7 @@ jobs:
       !cancelled() && needs.build.result == 'success' &&
       (needs.plan.outputs.mode == 'preflight' || needs.app_store_package.result == 'success') &&
       (needs.plan.outputs.mode == 'snapshot' || needs.direct_macos.result == 'success')
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
     with:
       mode: ${{ needs.plan.outputs.mode }}
       version: ${{ needs.plan.outputs.version }}

@@ -72,6 +72,10 @@ APP="$RUN/podlord-native.app"
     printf 'Candidate application architecture differs from the requested asset.\n' >&2
     exit 1
 }
+LC_ALL=C /usr/bin/grep -aq 'SPUStandardUpdaterController' "$APP/Contents/MacOS/podlord-native" || {
+    printf 'Candidate application is missing the signed update controller.\n' >&2
+    exit 1
+}
 
 find "$APP" -type f \( -name '*.dylib' -o -path '*/Contents/MacOS/*' \) -print > "$RUN/binaries"
 while IFS= read -r binary; do
@@ -81,20 +85,30 @@ find "$APP/Contents/Frameworks" -type d -name '*.framework' -prune -print > "$RU
 while IFS= read -r framework; do
     /usr/bin/codesign --force ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --options runtime --timestamp --sign "$IDENTITY" "$framework"
 done < "$RUN/frameworks"
+MACOS_SIGNING_IDENTITY="$IDENTITY" python3 -I "$SPARKLE_TOOL" embed "$APP" --arch "$ARCH"
 /usr/bin/codesign --force ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --options runtime --timestamp --sign "$IDENTITY" "$APP"
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
 
-SUBMISSION="$RUN/podlord-notarization.zip"
-/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$SUBMISSION"
-xcrun notarytool submit "$SUBMISSION" --keychain-profile "$PROFILE" ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --wait
-xcrun stapler staple "$APP"
-/usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
-spctl --assess --type execute --verbose=4 "$APP"
-
-/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
 IMAGE_ROOT="$RUN/image"
 mkdir "$IMAGE_ROOT"
 /usr/bin/ditto "$APP" "$IMAGE_ROOT/Podlord.app"
 hdiutil create -volname Podlord -srcfolder "$IMAGE_ROOT" -ov -format UDZO "$DMG"
+hdiutil verify "$DMG"
+/usr/bin/codesign --force ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --sign "$IDENTITY" --timestamp --identifier berlin.yuna.podlord.dmg "$DMG"
+/usr/bin/codesign --verify --strict "$DMG"
+
+# One submission covers the image and the identical signed app used for the update ZIP.
+xcrun notarytool submit "$DMG" --keychain-profile "$PROFILE" ${MACOS_SIGNING_KEYCHAIN:+--keychain "$MACOS_SIGNING_KEYCHAIN"} --wait --timeout 90m --output-format json > "$RUN/notary.json"
+jq -e '.status == "Accepted"' "$RUN/notary.json" >/dev/null || {
+    printf 'Apple did not accept the signed disk image.\n' >&2
+    exit 1
+}
+for target in "$DMG" "$APP"; do
+    xcrun stapler staple "$target"
+    xcrun stapler validate "$target"
+done
+/usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
+spctl --assess --type execute --verbose=4 "$APP"
+/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
 
 printf 'Signed and notarized direct macOS %s assets.\n' "$ARCH"

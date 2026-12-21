@@ -1,30 +1,28 @@
 # PodLord distribution channels
 
-This document answers one question: what does each delivery channel do, and
-what must exist before it can publish?
-
 ## Shared CI/CD policy
 
-Pull requests and merges to `main` run the native qualification workflow.
-Pages-only pushes are excluded from the main snapshot. Qualified snapshots
-upload a signed Universal2 macOS package and one signed IPA for iPhone and iPad
-to App Store Connect for TestFlight. They create no tag or GitHub Release and
-do not submit an app or a beta for review. Manual snapshots can only run on `main`.
+| Trigger | Result |
+|---|---|
+| [Pull request](../.github/workflows/build-pr.yml) | Drafts check syntax. Ready PRs check the affected app or website, or both. |
+| [Snapshot on main](../.github/workflows/build-merge.yml) | After qualification, upload signed macOS and iPhone/iPad packages to TestFlight. No tag or GitHub Release. Website-only pushes skip this workflow. |
+| [Release](../.github/workflows/release.yml) with `macos_preflight` | Sign and notarize direct Mac downloads without TestFlight, store submission or publication. |
+| Weekly release | Publish only when product files changed since the last stable tag. A manual run can request an unchanged release with `force`. |
 
-Snapshot marketing versions follow the UTC date as `YYYY.M.D` without leading
-zeroes. Stable releases and snapshots share an ordered delivery queue. Both
-Apple platforms use the same workflow run ID from the shared app-version action.
-The iOS signing path uses
-the latest stable Xcode on the runner and requires iOS SDK 27 or later. Apple must process
-uploads before they appear in TestFlight. Tester access is managed there.
+For artifacts without delivery, run [native qualification](../.github/workflows/native-qualify.yml)
+or [Mac App Store packaging](../.github/workflows/app-store.yml) manually.
 
-The weekly release dispatcher can start `release.yml` only when production
-sources changed since the latest stable tag. The manual release workflow can
-also be forced for a deliberate unchanged release.
+[Delivery](../.github/workflows/delivery.yml) queues snapshots and releases on `main`.
+All platforms use one UTC date (`YYYY.M.D`). Both Apple packages use the GitHub
+run ID as their build number. The iPhone and iPad IPA requires a stable Xcode
+with iOS SDK 27 or later. Apple processes uploads before testers can access them.
+These workflows do not submit builds for beta or public review.
 
-The stable workflow passes one UTC date from the shared `app-version` action to all native packages. The latest tag identifies changes, not the next version. It reuses
-only artifacts created for the same commit. A failed qualification, package,
-signature or notarization stops before tag and GitHub Release creation.
+For each Apple platform, a stable release reuses an eligible TestFlight build
+from a successful snapshot of the same commit and version. If none matches,
+it uploads the qualified package. Pending processing or missing export information
+on a matching build stops delivery when no eligible alternative exists.
+Qualification, signing, notarization and Apple delivery must succeed before tagging.
 
 ## GitHub Releases and direct downloads
 
@@ -34,18 +32,22 @@ It publishes Windows, Linux, and two direct macOS assets per architecture:
 `podlord-native-macos-x64.zip`, and `podlord-native-macos-x64.dmg`.
 
 The macOS ZIP and DMG contain an app signed with the existing Developer ID
-certificate. CI submits the app to Apple notarization, staples the accepted
-ticket, then verifies its signature and Gatekeeper assessment. Required
-repository secrets already exist:
+certificate. CI signs and submits the DMG once per architecture. It requires
+Apple to accept the image and validates the notarization tickets for both the
+DMG and the identical signed app before creating the update ZIP. Direct releases
+include a signed Sparkle feed for each ZIP, `appcast-macos-arm64.xml` and
+`appcast-macos-x64.xml`. Configure the matching repository variable
+`MACOS_UPDATE_PUBLIC_KEY` and the following secrets:
 
 - `MACOS_SIGNING_CERTIFICATE`
 - `MACOS_SIGNING_CERTIFICATE_PASSWORD`
 - `MACOS_NOTARY_ISSUER_ID`
 - `MACOS_NOTARY_KEY`
 - `MACOS_NOTARY_KEY_ID`
+- `MACOS_UPDATE_PRIVATE_KEY`
 
-The first hosted stable workflow run is the remaining proof for this path. It
-is not safe to infer a successful notarization from local configuration.
+Run `macos_preflight` to verify signing and notarization before publishing.
+Install the first Sparkle build manually, then verify the next update on both Mac architectures.
 
 ## Snap Store qualification
 
@@ -66,11 +68,8 @@ the stored App Store application certificate, installer certificate and
 provisioning profile. The Store sandbox requests only selected-file read access
 and outbound network access. It does not request incoming network access.
 
-The snapshot and stable workflows use the same pinned upload workflow. It
-validates and uploads the signed artifact retained for that run without
-rebuilding or submitting to App Review. Retrying a failed upload reuses the
-same signed artifact. If a newer package has already uploaded, dispatch a new
-snapshot on `main` instead of retrying the older package.
+Retry a failed upload job with its retained signed artifact. If a newer build
+has already uploaded, start a new snapshot on `main` instead.
 
 Required repository secrets already exist:
 

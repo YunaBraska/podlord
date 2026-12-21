@@ -147,6 +147,23 @@ for (const [scenario, bytes, valid, commandStatus = 0] of [
             assert.equal(await fs.readFile(path.join(directory, 'native-candidate/podlord-native-win-x64.zip'), 'utf8'), 'retained candidate');
             assert.match(await fs.readFile(path.join(directory, 'native-candidate/size-evidence.txt'), 'utf8'), /measured_bytes=50000001 target_bytes=50000000/);
             assert.equal((await fs.readFile(path.join(directory, 'native-candidate/SHA256SUMS'), 'utf8')).trim().split('\n').length, 5);
+            const release = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
+            const beforeSigning = ciJob(release, 'direct_macos').split('/apple-signing')[0];
+            const verify = beforeSigning.match(/        run: \|\n((?:          .*\n)+)/)?.[1];
+            assert.ok(verify, 'Verify the collected packages before preparing Sparkle or importing credentials');
+            const check = (commit = 'source') => spawnSync('/bin/sh', ['-eu', '-c', verify], {
+                cwd: directory, encoding: 'utf8', env: {PATH: process.env.PATH, GITHUB_SHA: commit}
+            });
+            assert.equal(check('other').status, 1);
+            const intel = path.join(directory, 'native-candidate/podlord-native-macos-x64.zip');
+            await fs.unlink(intel);
+            assert.equal(check().status, 1);
+            await fs.writeFile(intel, 'changed after qualification');
+            assert.equal(check().status, 1);
+            await fs.writeFile(intel, 'retained candidate');
+            const verified = check();
+            assert.equal(verified.status, 0, verified.stderr);
+            assert.equal((await fs.readdir(path.join(directory, 'release-assets'))).length, 3);
         } else assert.match(result.stderr, commandStatus ? /Candidate download measurement failed/ : /Invalid candidate download measurement/);
     });
 }
@@ -431,12 +448,13 @@ test('main snapshots upload only after native qualification and both signed pack
     const qualify = await fs.readFile(path.join(root, '.github/workflows/native-qualify.yml'), 'utf8');
     const native = await fs.readFile(path.join(root, '.github/workflows/native.yml'), 'utf8');
     assert.match(ciJob(snapshot, 'plan'), /wc_app_plan\.yml@[a-f0-9]{40}/);
-    assert.match(ciJob(snapshot, 'build'), /needs: plan/);
+    assert.match(ciJob(snapshot, 'build'), /needs: \[plan, updates\]/);
+    assert.match(ciJob(snapshot, 'build'), /needs.plan.outputs.mode == 'snapshot' \|\| needs.updates.result == 'success'/);
     assert.match(ciJob(snapshot, 'build'), /version: \$\{\{ needs\.plan\.outputs\.version \}\}/);
     assert.match(ciJob(snapshot, 'build'), /ios_store_package: .*needs.plan.outputs.mode != 'preflight'/);
     assert.match(ciJob(ci, 'native-preflight'), /ios_store_build_number: .*inputs.ios_store_package && needs.version.outputs.build_number/);
     assert.match(ciJob(qualify, 'native-preflight'), /ios_store_build_number:/);
-    assert.match(ciJob(snapshot, 'app_store_package'), /if: needs.plan.outputs.mode != 'preflight'/);
+    assert.match(ciJob(snapshot, 'app_store_package'), /needs.build.result == 'success' && needs.plan.outputs.mode != 'preflight'/);
     assert.match(ciJob(native, 'ios'), /store_package: \$\{\{ inputs\.ios_store_build_number != '' \}\}/);
     assert.match(ciJob(snapshot, 'app_store_package'), /needs: \[plan, build\]/);
     assert.match(ciJob(snapshot, 'app_store_package'), /qualified: true/);
@@ -459,10 +477,21 @@ test('all Apple deliveries share a queue and use the same app-version build numb
     assert.doesNotMatch(store, /GITHUB_RUN_NUMBER|GITHUB_RUN_ATTEMPT/);
 });
 
+test('direct Mac ZIPs ship signed update feeds for each architecture, never the Store build', async () => {
+    const release = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
+    const direct = await fs.readFile(path.join(root, 'scripts/package-direct-macos.sh'), 'utf8');
+    const store = await fs.readFile(path.join(root, 'scripts/package-app-store.sh'), 'utf8');
+    const job = ciJob(release, 'direct_macos');
+    assert.match(job, /appcast-macos-arm64\.xml appcast-macos-x64\.xml/);
+    assert.match(job, /UPDATE_PRIVATE_KEY: .*secrets\.MACOS_UPDATE_PRIVATE_KEY/);
+    assert.match(direct, /"\$SPARKLE_TOOL" embed "\$APP" --arch "\$ARCH"/);
+    assert.match(job, /"\$SPARKLE_TOOL" feed .* --arch "\$arch"/);
+    assert.doesNotMatch(store, /SPARKLE|appcast|UPDATE_PRIVATE_KEY/);
+});
+
 test('signed preflight requires direct packages but cannot trigger public distribution', async () => {
     const entry = await fs.readFile(path.join(root, '.github/workflows/release.yml'), 'utf8');
     const release = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
-    const direct = await fs.readFile(path.join(root, 'scripts/package-direct-macos.sh'), 'utf8');
     assert.match(entry, /# yuna-release: true/);
     assert.match(ciJob(entry, 'delivery'), /inputs.macos_preflight && 'preflight' \|\| 'release'/);
     for (const name of ['chocolatey', 'windows_store'])
@@ -478,8 +507,41 @@ test('signed preflight requires direct packages but cannot trigger public distri
     assert.match(delivery, /needs.plan.outputs.mode == 'snapshot' \|\| needs.direct_macos.result == 'success'/);
     assert.doesNotMatch(release, /wc_github_create_release|wc_macos_app_store_upload/);
     await assert.rejects(fs.access(path.join(root, '.github/workflows/app-store-upload.yml')), {code: 'ENOENT'});
-    for (const command of ['notarytool submit', 'stapler staple', 'spctl --assess', 'podlord-native-macos-$ARCH.dmg'])
-        assert.ok(direct.includes(command), `Direct macOS packaging lost ${command}`);
+});
+
+test('direct Mac downloads require one accepted signed image and both validated tickets', async t => {
+    const source = await fs.readFile(path.join(root, 'scripts/package-direct-macos.sh'), 'utf8');
+    assert.ok(source.includes('podlord-native-macos-$ARCH.dmg'));
+    const phase = source.slice(source.indexOf('IMAGE_ROOT=')).replaceAll('/usr/bin/', '');
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-notary-'));
+    t.after(() => fs.rm(dir, {recursive: true, force: true}));
+    const boundary = `
+        codesign() { echo "codesign $*" >&2; }
+        hdiutil() { echo "hdiutil $*" >&2; }
+        spctl() { echo "spctl $*" >&2; }
+        ditto() { echo "ditto $*" >&2; }
+        xcrun() {
+            echo "$*" >&2
+            if [ "$1" = notarytool ]; then printf '{"status":"%s"}\\n' "$STATUS"; fi
+            test "$*" != "$FAIL"
+        }
+    `;
+    for (const [status, fail] of [['Invalid', ''], ['Accepted', 'stapler validate Podlord.app'],
+        ['Accepted', 'stapler validate Podlord.dmg'], ['Accepted', '']]) {
+        const run = await fs.mkdtemp(path.join(dir, 'run-'));
+        const result = spawnSync('/bin/sh', ['-eu', '-c', boundary + phase], {encoding: 'utf8', cwd: run,
+            env: {PATH: process.env.PATH, RUN: run, STATUS: status, FAIL: fail, APP: 'Podlord.app', DMG: 'Podlord.dmg',
+                ZIP: 'Podlord.zip', PROFILE: 'notary', IDENTITY: 'identity', ARCH: 'arm64'}});
+        assert.equal(result.status === 0, status === 'Accepted' && !fail, result.stderr);
+        assert.equal(result.stderr.match(/notarytool submit/g)?.length, 1);
+        assert.match(result.stderr, /codesign --force .*Podlord\.dmg[\s\S]*notarytool submit Podlord\.dmg/);
+        if (result.status !== 0) assert.doesNotMatch(result.stderr, /Podlord\.zip/);
+        else {
+            for (const target of ['Podlord.dmg', 'Podlord.app'])
+                assert.ok(result.stderr.includes(`stapler staple ${target}\nstapler validate ${target}`), result.stderr);
+            assert.match(result.stderr, /spctl --assess .*Podlord\.app[\s\S]*ditto .*Podlord\.zip/);
+        }
+    }
 });
 
 test('macOS failure diagnostics retain only new owned crash reports', async t => {
