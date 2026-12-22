@@ -17,6 +17,7 @@
 #include <QTemporaryDir>
 #include <QUrl>
 #include <cstdio>
+#include <filesystem>
 #include <stdexcept>
 
 namespace {
@@ -67,7 +68,10 @@ bool execute(const QString& binary, const QString& scenario, const QString& expe
     probe.start(QCoreApplication::applicationFilePath(), {"profile-path"});
     require(probe.waitForFinished(5000) && probe.exitCode() == 0, "Cannot resolve isolated platform profile");
     const auto profile = QString::fromUtf8(probe.readAllStandardOutput()).trimmed();
-    require(profile.startsWith(home + "/") && QDir::isAbsolutePath(profile), "Platform profile escaped isolated home; app was not launched");
+    // macOS may report /private/tmp as /tmp. Resolve existing parents before checking the new profile.
+    const auto relative = std::filesystem::relative(QDir(profile).filesystemPath(), QDir(home).filesystemPath());
+    require(QDir::isAbsolutePath(profile) && !relative.empty() && relative != "." && *relative.begin() != "..",
+        "Platform profile escaped isolated home; app was not launched");
 
     QTcpServer boundary;
     require(boundary.listen(QHostAddress::LocalHost, 0), "Cannot listen at external Kubernetes boundary");

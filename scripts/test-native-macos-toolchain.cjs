@@ -115,3 +115,40 @@ for (const scenario of ['directory', 'file', 'symlink', 'broken-link', 'missing-
         } finally { await fs.rm(directory, { recursive: true, force: true }); }
     });
 }
+test('a nested Qt source tree cannot report a successful patch when the target is missing', async () => {
+    const repo = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-qt-workspace-'));
+    const source = path.join(repo, 'out', 'qt');
+    try {
+        await execute('git', ['init', '-q', repo]);
+        await fs.mkdir(source, { recursive: true });
+        await fs.writeFile(path.join(source, '.cmake.conf'), 'set(QT_REPO_MODULE_VERSION "6.11.3")\n');
+        await assert.rejects(execute('cmake', [`-DQT_SOURCE_DIR=${source}`, '-P',
+            path.join(__dirname, 'qt-quick-shutdown.cmake')]), /qquickpixmapcache[.]cpp/);
+        await assert.rejects(fs.stat(path.join(source, 'podlord-qtquick-patch.txt')), { code: 'ENOENT' });
+    } finally {
+        await fs.rm(repo, { recursive: true, force: true });
+    }
+});
+test('a cache restored to its original prefix reuses OpenSSL without the source archive', async () => {
+    const target = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-reuse-'));
+    try {
+        await fs.mkdir(path.join(target, 'openssl/bin'), { recursive: true });
+        await fs.symlink('/usr/bin/openssl', path.join(target, 'openssl/bin/openssl'));
+        await fs.writeFile(path.join(target, 'build-inputs.txt'), `OpenSSL prefix: ${target}/openssl\n`);
+        await execute('/bin/sh', [installer, '--restore', target]);
+        assert.deepEqual((await fs.readdir(target)).sort(), ['build-inputs.txt', 'openssl']);
+    } finally {
+        await fs.rm(target, { recursive: true, force: true });
+    }
+});
+test('a relocated macOS toolchain rejects damaged OpenSSL sources before extraction', async () => {
+    const target = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-restore-'));
+    try {
+        await fs.writeFile(path.join(target, 'openssl-source.tar.gz'), 'damaged');
+        await assert.rejects(execute('/bin/sh', [installer, '--restore', target]),
+            error => error.code === 1 && error.stdout.includes('FAILED'));
+        assert.deepEqual(await fs.readdir(target), ['openssl-source.tar.gz']);
+    } finally {
+        await fs.rm(target, { recursive: true, force: true });
+    }
+});

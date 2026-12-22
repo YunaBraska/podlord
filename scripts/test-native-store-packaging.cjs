@@ -628,8 +628,9 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
         assert.ok(action.includes(command), `Shared setup lost: ${command}`);
     }
     assert.ok(action.includes("native-macos-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-toolchain-key.outputs.abi }}-${{ hashFiles('scripts/install-native-macos-toolchain.sh', 'scripts/qt-quick-shutdown.cmake', 'scripts/patches/qtdeclarative-6.11.3-shutdown.diff', 'native/tests/qt_shutdown/**') }}"));
-    const publicCache = ['qt', 'qt-sdk', 'yaml-cpp', 'openssl', 'build-inputs.txt']
-        .map(part => '${{ runner.temp }}/native-toolchain/' + part);
+    assert.ok(action.includes('path: out/libvterm'), 'Use a stable archive path across clean runners.');
+    const publicCache = ['qt', 'qt-sdk', 'yaml-cpp', 'openssl', 'openssl-source.tar.gz', 'build-inputs.txt']
+        .map(part => 'out/native-toolchain/' + part);
     for (const name of ['Restore exact public macOS toolchain', 'Retain validated public macOS toolchain']) {
         const step = action.split(`    - name: ${name}\n`)[1]?.split('\n    - name:')[0];
         assert.ok(step, `Shared cache step is missing: ${name}`);
