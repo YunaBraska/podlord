@@ -14,7 +14,7 @@ on:
         required: true
         type: string
       ios_store_build_number:
-        description: Sign the iOS qualification build with this Apple build number.
+        description: Archive the iOS qualification build for signing with this build number.
         type: string
         default: ''
 
@@ -28,7 +28,6 @@ jobs:
     with:
       version: ${{ inputs.version }}
       ios_store_build_number: ${{ inputs.ios_store_build_number }}
-    secrets: inherit
 
   linux-package-preflight:
     uses: ./.github/workflows/native-linux-package.yml

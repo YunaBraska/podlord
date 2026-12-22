@@ -7,22 +7,10 @@ on:
         description: Three-part native application version.
         required: true
         type: string
-      store_package:
-        description: Sign and package the verified iPhone and iPad app for App Store Connect.
-        required: false
-        default: false
-        type: boolean
       build_number:
         description: Apple build number when signing for App Store Connect.
         type: string
         default: ''
-    secrets:
-      IOS_DISTRIBUTION_CERTIFICATE:
-        required: false
-      IOS_DISTRIBUTION_CERTIFICATE_PASSWORD:
-        required: false
-      IOS_APP_STORE_PROFILE:
-        required: false
 
 permissions:
   contents: read
@@ -122,27 +110,11 @@ jobs:
         run: |
           CMAKE_BUILD_PARALLEL_LEVEL=4 sh scripts/build-native-ios-toolchain.sh iphoneos \
             "$RUNNER_TEMP/native-toolchain/qt-sdk" "$RUNNER_TEMP/native-ios-toolchain" > "$RUNNER_TEMP/native-ios-toolchain.log" 2>&1 || { tail -40 "$RUNNER_TEMP/native-ios-toolchain.log"; exit 1; }
-      - name: Import App Store signing credentials
-        id: signing
-        if: inputs.store_package == true
-        timeout-minutes: 5
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@b2271bf417e11a2ee619222f294cb7010d3c4cad
-        with:
-          distribution: ios
-        env:
-          BUNDLE_ID: berlin.yuna.podlord
-          CERTIFICATE: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE }}
-          CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
-          PROFILE: ${{ secrets.IOS_APP_STORE_PROFILE }}
       - name: Build iPhone and iPad application
         id: app
         env:
           PODLORD_GKE_IOS_CLIENT_ID: ${{ vars.PODLORD_GKE_IOS_CLIENT_ID }}
-          STORE_PACKAGE: ${{ inputs.store_package }}
           BUILD_NUMBER: ${{ inputs.build_number }}
-          SIGNING_PROFILE: ${{ steps.signing.outputs.profile_path }}
-          SIGNING_TEAM: ${{ steps.signing.outputs.team_id }}
-          SIGNING_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
         run: |
           set -eu
           if [ -n "$PODLORD_GKE_IOS_CLIENT_ID" ]; then printf '::add-mask::%s\n' "$PODLORD_GKE_IOS_CLIENT_ID"; fi
@@ -152,11 +124,9 @@ jobs:
           set -- -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 \
             -DQT_HOST_PATH="$RUNNER_TEMP/native-toolchain/qt-sdk" -DOPENSSL_ROOT_DIR="$sdk/ssl" -DFFMPEG_DIR="$sdk/media" \
             -Dyaml-cpp_DIR="$sdk/yaml/lib/cmake/yaml-cpp" -DBUILD_TESTING=OFF -DPODLORD_GKE_IOS_CLIENT_ID="$PODLORD_GKE_IOS_CLIENT_ID"
-          if [ "$STORE_PACKAGE" = true ]; then
-            if [ -n "$BUILD_NUMBER" ]; then
-              printf '%s\n' "$BUILD_NUMBER" | /usr/bin/awk 'NR > 1 || !/^[1-9][0-9]*(\.[0-9]+){0,2}$/ { exit 1 }'
-              set -- "$@" -DPODLORD_IOS_BUILD_NUMBER="$BUILD_NUMBER"
-            fi
+          if [ -n "$BUILD_NUMBER" ]; then
+            printf '%s\n' "$BUILD_NUMBER" | /usr/bin/awk 'NR > 1 || !/^[1-9][0-9]*(\.[0-9]+){0,2}$/ { exit 1 }'
+            set -- "$@" -DPODLORD_IOS_BUILD_NUMBER="$BUILD_NUMBER"
           fi
           # Sign the finished bundle explicitly. Xcode must not install a user profile.
           set -- "$@" -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
@@ -183,56 +153,25 @@ jobs:
           fi
           for library in libavcodec libavformat libavutil libswresample libswscale; do test -f "$app/Frameworks/$library.framework/$library"; done
           node scripts/check-native-ios-privacy.cjs "$app" >> "$log" 2>&1 || { tail -40 "$log"; exit 1; }
-          package="$app"
-          if [ "$STORE_PACKAGE" = true ]; then
-            keychain=${SIGNING_KEYCHAIN:?Missing signing keychain}
-            signing_dir=${keychain%/*}
-            security cms -D -i "$SIGNING_PROFILE" > "$signing_dir/profile.plist"
-            SIGNING_IDENTITY=$(security find-identity -v -p codesigning "$keychain" |
-              python3 scripts/ios-signing-entitlements.py "$signing_dir/profile.plist" "$signing_dir/entitlements.plist")
-            test -n "$SIGNING_IDENTITY"
-            cp "$SIGNING_PROFILE" "$app/embedded.mobileprovision"
-            find "$app/Frameworks" -type d -name '*.framework' -print > "$RUNNER_TEMP/podlord-ios-frameworks.txt"
-            test -s "$RUNNER_TEMP/podlord-ios-frameworks.txt"
-            while IFS= read -r framework; do
-              codesign --force --keychain "$keychain" --sign "$SIGNING_IDENTITY" "$framework"
-              codesign --verify --strict "$framework"
-              codesign -dvv "$framework" 2>&1 | grep -F 'Authority=Apple Distribution:'
-              codesign -dvv "$framework" 2>&1 | grep -Fx "TeamIdentifier=$SIGNING_TEAM"
-            done < "$RUNNER_TEMP/podlord-ios-frameworks.txt"
-            codesign --force --keychain "$keychain" --sign "$SIGNING_IDENTITY" \
-              --entitlements "$signing_dir/entitlements.plist" "$app"
-            codesign --verify --deep --strict "$app"
-            codesign -d --entitlements :- "$app" 2>/dev/null | /usr/bin/plutil -extract application-identifier raw -o - - | grep -Fx "$SIGNING_TEAM.berlin.yuna.podlord"
-            test -f "$app/embedded.mobileprovision"
-            stage=$(mktemp -d "$RUNNER_TEMP/podlord-ios-package.XXXXXX")
-            mkdir -p "$stage/Payload"
-            ditto "$app" "$stage/Payload/Podlord.app"
-            package="$RUNNER_TEMP/Podlord.ipa"
-            (cd "$stage" && ditto -c -k --sequesterRsrc --keepParent Payload "$package")
-            unzip -Z1 "$package" | grep -Fx 'Payload/Podlord.app/Info.plist'
-            printf 'Signed iPhone and iPad IPA %s (%s) built from %s.\n' \
-              "$PODLORD_VERSION" "${BUILD_NUMBER:-$PODLORD_VERSION}" "$GITHUB_SHA" | tee "$RUNNER_TEMP/ios-store-evidence.txt"
-          fi
-          printf 'package=%s\n' "$package" >> "$GITHUB_OUTPUT"
+          printf 'package=%s\n' "$app" >> "$GITHUB_OUTPUT"
           printf 'iPhoneOS arm64 compile and iPhone/iPad bundle checks passed. Device runtime was not tested.\n' | tee -a "$log"
       - name: Check Apple Store bundle policy
         uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@b2271bf417e11a2ee619222f294cb7010d3c4cad
         with:
           package: ${{ steps.app.outputs.package }}
-      - name: Clean signing credentials
-        if: always() && steps.signing.outputs.keychain != ''
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@b2271bf417e11a2ee619222f294cb7010d3c4cad
+      - name: Archive the checked iPhone and iPad bundle for signing
+        if: inputs.build_number != ''
+        env:
+          APP: ${{ steps.app.outputs.package }}
+        run: |
+          ditto "$APP" "$RUNNER_TEMP/Podlord.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/Podlord.app" "$RUNNER_TEMP/Podlord.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: inputs.build_number != ''
         with:
-          keychain: ${{ steps.signing.outputs.keychain }}
-      - name: Upload signed iOS Store package
-        if: inputs.store_package == true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: ios-app-store-package
-          path: |
-            ${{ runner.temp }}/Podlord.ipa
-            ${{ runner.temp }}/ios-store-evidence.txt
+          name: native-package-store-ios-arm64-${{ github.sha }}
+          path: ${{ runner.temp }}/Podlord.zip
+          compression-level: 0
           if-no-files-found: error
           retention-days: 14
       - name: Retain native iOS build evidence

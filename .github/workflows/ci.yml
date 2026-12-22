@@ -18,7 +18,7 @@ on:
         required: false
         type: string
       ios_store_package:
-        description: Sign the qualified iPhone and iPad build for delivery.
+        description: Keep the qualified iPhone and iPad build for signing.
         type: boolean
 
 permissions:
@@ -41,8 +41,17 @@ jobs:
     uses: ./.github/workflows/native-ios.yml
     with:
       version: ${{ needs.version.outputs.version }}
-      store_package: true
       build_number: ${{ inputs.preview_ios_build_number }}
+
+  sign-preview:
+    needs: [version, ios-package]
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_ios_app_store.yml@809f2087f7145159a227ed5490b71bc7f41dd0e9
+    with:
+      version: ${{ needs.version.outputs.version }}
+      build_number: ${{ inputs.preview_ios_build_number }}
+      qualified_run: ${{ format('{0}', github.run_id) }}
+      app_name: Podlord
+      bundle_id: berlin.yuna.podlord
     secrets: inherit
 
   native-preflight:
@@ -52,7 +61,6 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
       ios_store_build_number: ${{ inputs.ios_store_package && needs.version.outputs.build_number || '' }}
-    secrets: inherit
   build:
     if: always() && !inputs.preview_ios_build_number
     needs: native-preflight

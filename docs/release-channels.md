@@ -20,13 +20,15 @@ These workflows do not submit builds for beta or public review.
 
 For each Apple platform, a stable release reuses an eligible TestFlight build
 from a successful snapshot of the same commit and version. If none matches,
-it uploads the qualified package. Pending processing or missing export information
+it signs the verified Store archives and uploads the result. Pending processing or missing export information
 on a matching build stops delivery when no eligible alternative exists.
-Qualification, signing and notarization precede tagging. Apple delivery does not.
+Native tests and signing and notarization of direct downloads precede tagging.
+Store signing and uploads are separate from publication.
 After publication, [Distribution](../.github/workflows/distribution.yml) runs macOS,
 iPhone/iPad, Chocolatey and Snap packaging independently. To retry one destination
-on main, select the released version and its target. Apple uses the signed package
-from the original release run, retained for 14 days. Snap packaging does not submit
+on main, select the released version and its target. Apple reuses a signed package from distribution or signs the original native
+archives from the release run. Both expire after 14 days. Missing inputs stop
+that destination without rebuilding a different revision. Snap packaging does not submit
 to the Snap Store.
 
 ## GitHub Releases and direct downloads
