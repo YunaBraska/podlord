@@ -11,8 +11,11 @@ printf '%s\n' "$build_number" | /usr/bin/awk 'NR > 1 || !/^[1-9][0-9]*(\.[0-9]+)
 : "${MACOS_APP_STORE_APPLICATION_IDENTITY:?}"
 : "${MACOS_SIGNING_KEYCHAIN:?Missing Store signing keychain}"
 : "${MACOS_APP_STORE_PROFILE_PATH:?}"
-: "${PODLORD_STORE_ARM64_ARCHIVE:?}"
-: "${PODLORD_STORE_X64_ARCHIVE:?}"
+revision=$(git rev-parse HEAD)
+inputs="$RUNNER_TEMP/store-inputs"
+arm64="$inputs/native-package-store-macos-latest-$revision/native-store-package/podlord-native.zip"
+x64="$inputs/native-package-store-macos-15-intel-$revision/native-store-package/podlord-native.zip"
+test -s "$arm64" && test -s "$x64" || { echo 'Missing qualified Store archives' >&2; exit 1; }
 [ "$APP_STORE_BUNDLE_ID" = berlin.yuna.podlord ] || { printf 'Unexpected Store bundle identity.\n' >&2; exit 2; }
 printf '%s\n' "$APP_STORE_TEAM_ID" | /usr/bin/grep -Eq '^[A-Z0-9]{10}$' || { printf 'Invalid Apple team identifier.\n' >&2; exit 2; }
 [ -f "$MACOS_APP_STORE_PROFILE_PATH" ] && [ -r "$MACOS_APP_STORE_PROFILE_PATH" ] && [ ! -L "$MACOS_APP_STORE_PROFILE_PATH" ] || { printf 'A readable regular provisioning profile is required.\n' >&2; exit 2; }
@@ -21,7 +24,7 @@ DIST="$ROOT/dist/app-store"
 [ ! -e "$DIST" ] && [ ! -L "$DIST" ] || { printf 'Store output already exists; refusing to replace it.\n' >&2; exit 2; }
 mkdir -p "$DIST"
 APP="$DIST/Podlord.app"
-/bin/sh "$ROOT/scripts/merge-native-macos-apps.sh" "$PODLORD_STORE_ARM64_ARCHIVE" "$PODLORD_STORE_X64_ARCHIVE" "$APP"
+/bin/sh "$ROOT/scripts/merge-native-macos-apps.sh" "$arm64" "$x64" "$APP"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "$version" ] || { printf 'Candidate version differs from the requested source version.\n' >&2; exit 1; }
 cp "$MACOS_APP_STORE_PROFILE_PATH" "$APP/Contents/embedded.provisionprofile"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$APP/Contents/Info.plist"
@@ -50,6 +53,9 @@ for forbidden_domain in github.com/sponsors buymeacoffee.com ko-fi.com liberapay
         exit 1
     fi
 done
+chmod -R a+rX "$APP"
+unreadable=$(find "$APP" -type f ! -perm -004 -print -quit)
+[ -z "$unreadable" ] || { echo 'Store bundle contains a non-world-readable file' >&2; exit 1; }
 find "$APP" -type f -exec /usr/bin/stat -f '%z' '{}' + > "$DIST/installed-bytes.txt"
 INSTALLED=$(awk '
     $0 !~ /^[0-9]+$/ || $0 + 0 > 9007199254740991 - total { invalid = 1; exit }

@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       ios_store_build_number:
-        description: Sign the iOS qualification build with this Apple build number.
+        description: Archive the verified iOS build for signing with this build number.
         type: string
         default: ''
       windows_store:
@@ -395,7 +395,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-package-${{ matrix.channel }}-${{ matrix.runner }}-${{ github.sha }}
-          retention-days: 7
+          retention-days: ${{ matrix.channel == 'store' && 14 || 7 }}
           if-no-files-found: error
           path: |
             ${{ runner.temp }}/native-toolchain.log
@@ -424,6 +424,4 @@ jobs:
     uses: ./.github/workflows/native-ios.yml
     with:
       version: ${{ inputs.version }}
-      store_package: ${{ inputs.ios_store_build_number != '' }}
       build_number: ${{ inputs.ios_store_build_number }}
-    secrets: inherit

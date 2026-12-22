@@ -1,0 +1,53 @@
+name: "📤 CD · Distribution"
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version: {description: Stable release tag, required: true, type: string}
+      target:
+        description: Retry only this destination
+        type: choice
+        required: true
+        options: [macos, ios, chocolatey, snap]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  apple:
+    if: (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.author.login == 'nanonative-release-publisher[bot]') || (github.ref == 'refs/heads/main' && (inputs.target == 'macos' || inputs.target == 'ios'))
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@809f2087f7145159a227ed5490b71bc7f41dd0e9
+    with:
+      mode: distribution
+      version: &version ${{ github.event.release.tag_name || inputs.version }}
+      target: ${{ inputs.target }}
+      app_name: Podlord
+      bundle_id: berlin.yuna.podlord
+      ios: true
+      qualified_inputs: true
+    secrets: inherit
+
+  chocolatey:
+    if: (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.author.login == 'nanonative-release-publisher[bot]') || (github.ref == 'refs/heads/main' && inputs.target == 'chocolatey')
+    permissions:
+      contents: read
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@809f2087f7145159a227ed5490b71bc7f41dd0e9
+    with:
+      package_id: podlord
+      display_name: PodLord
+      version: *version
+      asset_name: podlord-native-win-x64.zip
+      executable_path: podlord-native.exe
+      project_url: https://yunabraska.github.io/podlord/
+      license_expression: MIT
+    secrets:
+      CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+
+  snap:
+    if: (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.author.login == 'nanonative-release-publisher[bot]') || (github.ref == 'refs/heads/main' && inputs.target == 'snap')
+    uses: ./.github/workflows/snap.yml
+    with:
+      release_tag: *version
