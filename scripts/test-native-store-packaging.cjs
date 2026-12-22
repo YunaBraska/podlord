@@ -494,8 +494,13 @@ test('signed preflight requires direct packages but cannot trigger public distri
     const release = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
     assert.match(entry, /# yuna-release: true/);
     assert.match(ciJob(entry, 'delivery'), /inputs.macos_preflight && 'preflight' \|\| 'release'/);
-    for (const name of ['chocolatey', 'windows_store'])
-        assert.match(ciJob(entry, name), /!inputs\.macos_preflight/);
+    assert.doesNotMatch(entry, /chocolatey|windows_store/);
+    assert.match(ciJob(release, 'windows_store'), /needs.plan.outputs.mode == 'release'/);
+    const channels = await fs.readFile(path.join(root, '.github/workflows/distribution.yml'), 'utf8');
+    assert.match(channels, /types: \[published\]/);
+    assert.match(ciJob(channels, 'chocolatey'), /inputs.target == 'chocolatey'/);
+    assert.doesNotMatch(channels, /needs: delivery/);
+    assert.match(ciJob(channels, 'apple'), /prebuilt: true/);
     assert.doesNotMatch(release, /semver_strategy|next_patch|next_minor|next_major|git tag --merged|git show-ref/);
     assert.match(ciJob(release, 'direct_macos'), /needs.plan.outputs.mode != 'snapshot'/);
     assert.match(ciJob(release, 'direct_macos'), /SOURCE_COMMIT/);

@@ -22,7 +22,12 @@ For each Apple platform, a stable release reuses an eligible TestFlight build
 from a successful snapshot of the same commit and version. If none matches,
 it uploads the qualified package. Pending processing or missing export information
 on a matching build stops delivery when no eligible alternative exists.
-Qualification, signing, notarization and Apple delivery must succeed before tagging.
+Qualification, signing and notarization precede tagging. Apple delivery does not.
+After publication, [Distribution](../.github/workflows/distribution.yml) runs macOS,
+iPhone/iPad, Chocolatey and Snap packaging independently. To retry one destination
+on main, select the released version and its target. Apple uses the signed package
+from the original release run, retained for 14 days. Snap packaging does not submit
+to the Snap Store.
 
 ## GitHub Releases and direct downloads
 

@@ -8,14 +8,10 @@ on:
         required: true
       force:
         type: boolean
-    outputs:
-      version:
-        description: Published version for downstream distribution.
-        value: ${{ jobs.plan.outputs.mode == 'release' && jobs.plan.outputs.version || '' }}
 
 jobs:
   plan:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@b2271bf417e11a2ee619222f294cb7010d3c4cad
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@2e1c17ef015112367306f05441ebe4f72da6bd83
     with:
       mode: ${{ inputs.mode }}
       force: ${{ inputs.force }}
@@ -146,13 +142,22 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  windows_store:
+    needs: plan
+    if: needs.plan.outputs.mode == 'release'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows-store.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
   delivery:
     needs: [plan, build, app_store_package, direct_macos]
     if: >-
       !cancelled() && needs.build.result == 'success' &&
       (needs.plan.outputs.mode == 'preflight' || needs.app_store_package.result == 'success') &&
       (needs.plan.outputs.mode == 'snapshot' || needs.direct_macos.result == 'success')
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@b2271bf417e11a2ee619222f294cb7010d3c4cad
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@2e1c17ef015112367306f05441ebe4f72da6bd83
     with:
       mode: ${{ needs.plan.outputs.mode }}
       version: ${{ needs.plan.outputs.version }}
