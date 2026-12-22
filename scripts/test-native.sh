@@ -55,8 +55,17 @@ export TMPDIR
 LLVM_PROFILE_FILE="$RUN/%p-%4m.profraw"
 export LLVM_PROFILE_FILE
 TEST_STATUS=0
+TEST_JOBS=${PODLORD_TEST_JOBS:-4}
+if [ -z "${PODLORD_TEST_JOBS:-}" ] && [ "$(uname -s)" = Darwin ]; then
+    CORES=$(getconf _NPROCESSORS_ONLN 2>/dev/null || printf '8\n')
+    case "$CORES" in ''|*[!0-9]*|0) CORES=8 ;; esac
+    TEST_JOBS=$((CORES / 2))
+    [ "$TEST_JOBS" -ge 4 ] || TEST_JOBS=4
+    [ "$TEST_JOBS" -le 8 ] || TEST_JOBS=8
+fi
+printf 'Native test workers: %s\n' "$TEST_JOBS"
 run_ctest() {
-    "$CTEST" --test-dir "$BUILD" --parallel "${PODLORD_TEST_JOBS:-4}" --output-on-failure --no-tests=error "$@" || TEST_STATUS=$?
+    "$CTEST" --test-dir "$BUILD" --parallel "$TEST_JOBS" --output-on-failure --no-tests=error "$@" || TEST_STATUS=$?
     if [ -f "$BUILD/Testing/Temporary/LastTest.log" ] &&
         awk '/LLVM Profile (Error|Warning):/ { print; failed=1 } END { exit !failed }' "$BUILD/Testing/Temporary/LastTest.log"; then
         printf 'LLVM could not collect complete coverage from the test processes.\n' >&2

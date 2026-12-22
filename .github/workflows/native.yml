@@ -300,6 +300,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         runner: [macos-latest, macos-15-intel]
         channel: [direct, store]
