@@ -18,8 +18,10 @@ find_llvm() {
 CMAKE=$(find_tool cmake)
 CTEST=$(find_tool ctest)
 NINJA=$(find_tool ninja)
+NODE=$(find_tool node)
 COV=$(find_llvm llvm-cov)
 PROFDATA=$(find_llvm llvm-profdata)
+"$NODE" --test "$ROOT/scripts/test-native-test-plan.cjs"
 PREFIX=${CMAKE_PREFIX_PATH:-/opt/homebrew}
 STARTED=$(date +%s)
 "$CMAKE" -S "$ROOT/native" -B "$BUILD" -G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA" \
@@ -55,14 +57,7 @@ export TMPDIR
 LLVM_PROFILE_FILE="$RUN/%p-%4m.profraw"
 export LLVM_PROFILE_FILE
 TEST_STATUS=0
-TEST_JOBS=${PODLORD_TEST_JOBS:-4}
-if [ -z "${PODLORD_TEST_JOBS:-}" ] && [ "$(uname -s)" = Darwin ]; then
-    CORES=$(getconf _NPROCESSORS_ONLN 2>/dev/null || printf '8\n')
-    case "$CORES" in ''|*[!0-9]*|0) CORES=8 ;; esac
-    TEST_JOBS=$((CORES / 2))
-    [ "$TEST_JOBS" -ge 4 ] || TEST_JOBS=4
-    [ "$TEST_JOBS" -le 8 ] || TEST_JOBS=8
-fi
+TEST_JOBS=$("$NODE" "$ROOT/scripts/native-test-plan.cjs" "$CTEST" "$BUILD" "$BUILD/coverage/test-plan.json")
 printf 'Native test workers: %s\n' "$TEST_JOBS"
 run_ctest() {
     "$CTEST" --test-dir "$BUILD" --parallel "$TEST_JOBS" --output-on-failure --no-tests=error "$@" || TEST_STATUS=$?
