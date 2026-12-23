@@ -123,7 +123,7 @@ for (const [scenario, bytes, valid, commandStatus = 0] of [
         const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-release-size-'));
         t.after(() => fs.rm(directory, {recursive: true, force: true}));
         const workflow = await fs.readFile(path.join(root, '.github/workflows/native-qualify.yml'), 'utf8');
-        const step = workflow.split('      - name: Collect verified native desktop candidates\n')[1].split('\n      - uses:')[0];
+        const step = ciStep(workflow, 'Collect verified native desktop candidates');
         const script = step.split('        run: |\n')[1].split('\n').map(line => line.replace(/^ {10}/, '')).join('\n');
         for (const relative of [
             'native-package-direct-macos-latest-source/native-package/podlord-native.zip',
@@ -260,9 +260,7 @@ for (const [stage, code, calls] of [
 ]) {
     test(`Store CI preserves SDK arguments, logs and exit status: ${stage}`, {skip: !mac}, async t => {
         const workflow = await fs.readFile(path.join(root, '.github/workflows/native.yml'), 'utf8');
-        const heading = '      - name: Verify native Mac App Store boundaries\n';
-        assert.ok(workflow.includes(heading));
-        const step = workflow.split(heading)[1].split('\n      - name:')[0];
+        const step = ciStep(workflow, 'Verify native Mac App Store boundaries');
         const body = step.split('        run: |\n')[1];
         assert.ok(body, 'Store workflow must expose its actual shell entrypoint');
         const script = body.split('\n').map(line => line.replace(/^ {10}/, '')).join('\n');
@@ -341,6 +339,13 @@ test('archive cannot write through an escaping symlink', {skip: !mac}, async t =
     assert.deepEqual(await fs.readdir(outside), []);
     await assert.rejects(fs.access(output), {code: 'ENOENT'});
 });
+
+function ciStep(workflow, name) {
+    const step = workflow.split('\n      - ').find(block =>
+        block.replace(/^name: [^\w\s]+ /u, 'name: ').startsWith(`name: ${name}\n`));
+    assert.ok(step, `Missing workflow step: ${name}`);
+    return step;
+}
 
 function ciJob(workflow, name) {
     const heading = `\n  ${name}:\n`;
@@ -544,8 +549,7 @@ test('macOS failure diagnostics retain only new owned crash reports', async t =>
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-macos-crash-evidence-'));
     t.after(() => fs.rm(directory, {recursive: true, force: true}));
     const workflow = await fs.readFile(path.join(root, '.github/workflows/native.yml'), 'utf8');
-    const step = ciJob(workflow, 'macos').split('      - name: Native tests, benchmarks and coverage report\n')[1]
-        .split('\n      - name:')[0];
+    const step = ciStep(ciJob(workflow, 'macos'), 'Native tests, benchmarks and coverage report');
     const marker = 'reports="$HOME/Library/Logs/DiagnosticReports"';
     assert.ok(step.includes(marker), 'The failing run must retain its original owned crash reports');
     const script = step.slice(step.indexOf(marker)).split('\n          fi')[0]
@@ -636,8 +640,7 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
     const packages = ciJob(workflow, 'macos-package');
     const native = ciJob(workflow, 'macos');
     assert.ok(native.includes(`env: &macos-sdk\n          ${prefix}\n          ${openssl}`), 'Share the validated macOS SDK paths.');
-    const drivers = packages.split('      - name: Build direct package test drivers\n')[1]?.split('\n      - name:')[0];
-    assert.ok(drivers, 'The direct package job must build its own real test drivers');
+    const drivers = ciStep(packages, 'Build direct package test drivers');
     for (const argument of ['-DCMAKE_PREFIX_PATH="$CMAKE_PREFIX_PATH"', '-DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"',
         '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTING=ON', '-DPODLORD_COVERAGE=OFF',
         '--target application_startup_test tls-connection-test']) assert.ok(drivers.includes(argument), argument);
@@ -650,8 +653,8 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
         ['Verify packaged Cocoa startup and command-line metadata', 'direct'],
         ['Verify packaged mutual TLS and certificate rejection', 'direct'],
     ]) {
-        const step = packages.split(`      - name: ${name}\n`)[1]?.split('\n      - name:')[0];
-        assert.ok(step?.includes(`!cancelled() && matrix.channel == '${channel}'`), `Missing channel/failure boundary: ${name}`);
+        const step = ciStep(packages, name);
+        assert.ok(step.includes(`!cancelled() && matrix.channel == '${channel}'`), `Missing channel/failure boundary: ${name}`);
         const prerequisite = name.startsWith('Verify packaged') ? 'package' : 'toolchain';
         if (prerequisite === 'toolchain') assert.ok(step.includes('env: *macos-sdk'), `${name} must use the validated SDK`);
         assert.ok(step.includes(`steps.${prerequisite}.outcome == 'success'`), `${name} must wait for ${prerequisite}`);
@@ -801,7 +804,7 @@ test('iOS Store package signs and validates final embedded frameworks', async ()
     assert.match(workflow, /codesign --verify --deep --strict "\$app"/);
     const policy = build.indexOf('uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@');
     assert.ok(policy > build.indexOf('CODE_SIGNING_ALLOWED=NO'));
-    assert.ok(policy < build.indexOf('name: Archive the checked iPhone'));
+    assert.ok(policy < build.indexOf('ditto "$APP" "$RUNNER_TEMP/Podlord.app"'));
     assert.ok(workflow.includes('native-package-store-ios-arm64-$revision/Podlord.zip'));
     assert.ok(workflow.indexOf('CFBundleVersion') < workflow.indexOf('security cms'));
     assert.ok(workflow.indexOf('codesign --verify --deep --strict "$app"') < workflow.indexOf('ditto -c'));
