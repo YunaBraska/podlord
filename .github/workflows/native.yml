@@ -71,6 +71,8 @@ jobs:
             ${{ runner.temp }}/native-linux/packages.txt
             ${{ runner.temp }}/native-linux/tests.log
             ${{ runner.temp }}/native-linux/build/coverage/report.txt
+            ${{ runner.temp }}/native-linux/build/coverage/timings.txt
+            ${{ runner.temp }}/native-linux/build/coverage/test-plan.json
             ${{ runner.temp }}/native-linux/build/Testing/Temporary/LastTest.log
       - name: 🧹 Remove owned Linux test resources
         if: always()
@@ -231,8 +233,6 @@ jobs:
     defaults:
       run:
         shell: sh
-    env:
-      PODLORD_TEST_JOBS: '6'
     steps:
       - name: 🧑‍💻 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -292,6 +292,8 @@ jobs:
             ${{ runner.temp }}/native-toolchain/build-inputs.txt
             ${{ runner.temp }}/native-macos-cache-inputs.log
             ${{ runner.temp }}/podlord-native-build/coverage/report.txt
+            ${{ runner.temp }}/podlord-native-build/coverage/timings.txt
+            ${{ runner.temp }}/podlord-native-build/coverage/test-plan.json
             ${{ runner.temp }}/podlord-native-build/coverage/native.profdata
             ${{ runner.temp }}/podlord-native-build/Testing/Temporary/LastTest.log
             ${{ runner.temp }}/podlord-native-build/coverage/benchmark.json
@@ -304,6 +306,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         runner: [macos-latest, macos-15-intel]
         channel: [direct, store]

@@ -29,7 +29,7 @@ jobs:
   distribution:
     name: 🐧 Linux ${{ matrix.arch }} standalone trial
     runs-on: ${{ matrix.os }}
-    # A cold SDK build and the full behavior and package checks can exceed 120 minutes.
+    # A cold SDK build and package checks can exceed 90 minutes.
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -131,21 +131,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/linux-sdk-cache
           key: ${{ steps.sdk-inputs.outputs.key }}
-      - name: 🧪 Run complete native behavior and coverage checks
-        shell: bash
-        run: |
-          set -eu
-          out="$RUNNER_TEMP/linux-distribution"
-          # D-Bus needs the host runner's UID in the container password database.
-          docker run --rm --cidfile "$out/tests.cid" --user "$(id -u):$(id -g)" \
-            -v /etc/passwd:/etc/passwd:ro \
-            -v "$GITHUB_WORKSPACE:/source:ro" -v "$out:/output" \
-            -e HOME=/tmp/podlord-home -e PODLORD_NATIVE_BUILD_DIR=/output/tests \
-            -e PODLORD_VERSION \
-            -e PODLORD_BUILD_JOBS=4 -e PODLORD_TEST_JOBS=6 \
-            -e QT_QPA_PLATFORM=offscreen -e QT_QUICK_BACKEND=software \
-            "podlord-linux-sdk:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
-            sh -c 'set -eu; mkdir -p "$HOME"; sh scripts/test-native.sh' > "$out/tests.log" 2>&1
       - name: 📦 Construct the standalone archive and enforce its size
         shell: bash
         run: |
@@ -210,9 +195,6 @@ jobs:
           path: |
             ${{ runner.temp }}/linux-distribution/*.log
             ${{ runner.temp }}/linux-distribution/toolchain-*.txt
-            ${{ runner.temp }}/linux-distribution/tests/coverage/
-            !${{ runner.temp }}/linux-distribution/tests/coverage/run.*/**
-            ${{ runner.temp }}/linux-distribution/tests/Testing/Temporary/
             ${{ runner.temp }}/linux-distribution/package/package-evidence.txt
             ${{ runner.temp }}/linux-distribution/package/elf-dependencies.txt
             ${{ runner.temp }}/linux-distribution/runtime-*/*.txt

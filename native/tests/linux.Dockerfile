@@ -13,7 +13,7 @@ RUN sed -i 's|archive.ubuntu.com|de.archive.ubuntu.com|g; s|security.ubuntu.com|
     && rm -rf /var/lib/apt/lists/*
 
 ENV CC=clang CXX=clang++ HOME=/tmp/podlord-home CMAKE_PREFIX_PATH=/usr \
-    PODLORD_NATIVE_BUILD_DIR=/output/build PODLORD_BUILD_JOBS=4 PODLORD_TEST_JOBS=6 \
+    PODLORD_NATIVE_BUILD_DIR=/output/build PODLORD_BUILD_JOBS=4 \
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software LANG=C.UTF-8 LC_ALL=C.UTF-8
 WORKDIR /source
 CMD ["sh", "scripts/test-native.sh"]

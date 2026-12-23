@@ -18,15 +18,20 @@ find_llvm() {
 CMAKE=$(find_tool cmake)
 CTEST=$(find_tool ctest)
 NINJA=$(find_tool ninja)
+NODE=$(find_tool node)
 COV=$(find_llvm llvm-cov)
 PROFDATA=$(find_llvm llvm-profdata)
+"$NODE" --test "$ROOT/scripts/test-native-test-plan.cjs"
 PREFIX=${CMAKE_PREFIX_PATH:-/opt/homebrew}
+STARTED=$(date +%s)
 "$CMAKE" -S "$ROOT/native" -B "$BUILD" -G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA" \
     -DCMAKE_PREFIX_PATH="$PREFIX" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DPODLORD_COVERAGE=ON
+CONFIGURED=$(date +%s)
 "$CMAKE" --build "$BUILD" --parallel "${PODLORD_BUILD_JOBS:-4}"
 if [ "$(uname -s)" = Darwin ]; then
     "$CMAKE" --build "$BUILD" --target mac-notifications-smoke --parallel "${PODLORD_BUILD_JOBS:-4}"
 fi
+BUILT=$(date +%s)
 # macOS strips inherited DYLD variables when starting /bin/sh. Restore the
 # configured development SDK for test processes, never for distributed packages.
 if [ "$(uname -s)" = Darwin ] && [ -n "${OPENSSL_ROOT_DIR:-}" ]; then
@@ -52,8 +57,10 @@ export TMPDIR
 LLVM_PROFILE_FILE="$RUN/%p-%4m.profraw"
 export LLVM_PROFILE_FILE
 TEST_STATUS=0
+TEST_JOBS=$("$NODE" "$ROOT/scripts/native-test-plan.cjs" "$CTEST" "$BUILD" "$BUILD/coverage/test-plan.json")
+printf 'Native test workers: %s\n' "$TEST_JOBS"
 run_ctest() {
-    "$CTEST" --test-dir "$BUILD" --parallel "${PODLORD_TEST_JOBS:-4}" --output-on-failure --no-tests=error "$@" || TEST_STATUS=$?
+    "$CTEST" --test-dir "$BUILD" --parallel "$TEST_JOBS" --output-on-failure --no-tests=error "$@" || TEST_STATUS=$?
     if [ -f "$BUILD/Testing/Temporary/LastTest.log" ] &&
         awk '/LLVM Profile (Error|Warning):/ { print; failed=1 } END { exit !failed }' "$BUILD/Testing/Temporary/LastTest.log"; then
         printf 'LLVM could not collect complete coverage from the test processes.\n' >&2
@@ -63,9 +70,11 @@ run_ctest() {
 # Run existing default and UI canaries first, without repeating them in the full cohort.
 PREFLIGHT='^native\.(alert_store\.missing|application\.startup_default|settings\.read_denied|read_overlap\.snapshot_fields|forward\.form_refresh_(Basic|Fusion)|authentication\.aws_sso_(success|device_expired)|ui\.(inspector_edit_close_space|ui_density_(filters|single_tab|close|tabs)_Basic|quick_open_narrow_basic|radar(_map)?_info_panel.*))$'
 run_ctest --tests-regex "$PREFLIGHT"
+PREFLIGHT_DONE=$(date +%s)
 if [ "$TEST_STATUS" -eq 0 ]; then
     run_ctest --exclude-regex "$PREFLIGHT"
 fi
+TESTS_DONE=$(date +%s)
 if [ "$TEST_STATUS" -eq 0 ]; then
 BENCHMARK=$("$BUILD/session_cli_test" "$BUILD/podlord-session" benchmark)
 printf '%s\n' "$BENCHMARK" > "$BUILD/coverage/benchmark.json"
@@ -74,6 +83,7 @@ SOURCE_BENCHMARK=$("$BUILD/session_cli_test" "$BUILD/podlord-source" source.benc
 printf '%s\n' "$SOURCE_BENCHMARK" > "$BUILD/coverage/source-benchmark.json"
 printf '%s\n' "$SOURCE_BENCHMARK"
 fi
+BENCHMARKS_DONE=$(date +%s)
 find "$RUN" -maxdepth 1 -type f -name '*.profraw' > "$RUN/profiles.txt"
 "$PROFDATA" merge -sparse --input-files="$RUN/profiles.txt" -o "$BUILD/coverage/native.profdata"
 set -- "$APP"
@@ -277,4 +287,10 @@ END {
     printf '::warning title=Native coverage::context/terminal target: 90%% branches independently for usage ownership, catalog loading, and terminal lexical/contrast behavior.\n' >&2
 fi
 fi
+FINISHED=$(date +%s)
+printf 'Native phase seconds: configure=%s build=%s preflight=%s remaining_tests=%s benchmarks=%s coverage=%s total=%s\n' \
+    "$((CONFIGURED - STARTED))" "$((BUILT - CONFIGURED))" \
+    "$((PREFLIGHT_DONE - BUILT))" "$((TESTS_DONE - PREFLIGHT_DONE))" \
+    "$((BENCHMARKS_DONE - TESTS_DONE))" "$((FINISHED - BENCHMARKS_DONE))" \
+    "$((FINISHED - STARTED))" | tee "$BUILD/coverage/timings.txt"
 [ "$TEST_STATUS" -eq 0 ] || exit "$TEST_STATUS"

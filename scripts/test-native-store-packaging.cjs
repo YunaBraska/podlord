@@ -588,10 +588,13 @@ test('macOS package matrix is independent of the complete native test job', asyn
     for (const job of [native, packages]) assert.match(job, /fail-fast: false/);
     assert.doesNotMatch(packages, /^    needs:/m);
     assert.match(packages, /channel: \[direct, store\]/);
-    assert.match(native, /PODLORD_TEST_JOBS: '6'/);
+    assert.doesNotMatch(native, /PODLORD_TEST_JOBS: '[0-9]+'/);
+    const runner = await fs.readFile(path.join(root, 'scripts/test-native.sh'), 'utf8');
+    assert.match(runner, /native-test-plan\.cjs/);
+    assert.match(runner, /--parallel "\$TEST_JOBS"/);
     assert.match(native, /\/bin\/sh scripts\/test-native\.sh/);
     assert.match(native, /name: native-preflight-\$\{\{ matrix\.runner \}\}-\$\{\{ github\.sha \}\}/);
-    for (const report of ['report.txt', 'native.profdata', 'benchmark.json', 'source-benchmark.json']) {
+    for (const report of ['report.txt', 'native.profdata', 'benchmark.json', 'source-benchmark.json', 'test-plan.json']) {
         assert.ok(native.includes('/podlord-native-build/coverage/' + report));
     }
     assert.doesNotMatch(native, /check-native-macos-package\.sh|test-native-macos-dependencies\.cjs|test-native-tls\.cjs|ctest --test-dir "\$store"/);
