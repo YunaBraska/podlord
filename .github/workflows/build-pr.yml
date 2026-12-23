@@ -18,7 +18,7 @@ concurrency:
 jobs:
   scope:
     name: "${{ github.event_name == 'pull_request' && format('🔎 PR #{0}', github.event.number) || '🧪 Manual' }}"
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@b2271bf417e11a2ee619222f294cb7010d3c4cad
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@eabf1ba679ea75ea248bbe823b27875c86a80469
     with:
       checks: |
         windows .github/workflows/windows-store.yml .github/workflows/native.yml native/CMakeLists.txt native/src/release_updates.h native/src/store_release_updates.cpp native/src/workspace.h native/tests/store_boundary_test.cpp scripts/check-native-windows-package.ps1
