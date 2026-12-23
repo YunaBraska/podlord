@@ -82,7 +82,7 @@ main { padding: 54px 0 76px; }
 .install-step h2 { margin: 0; font-size: 1.45rem; letter-spacing: -0.03em; }
 .install-step p { max-width: 720px; color: #516174; }
 pre { overflow-x: auto; margin: 16px 0 0; padding: 16px 18px; background: #172033; color: #e6edf7; line-height: 1.6; }
-#homebrew pre code { white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.install-step pre code { white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
 pre code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9rem; }
 .help-document { max-width: 900px; }
 .help-document > :first-child { margin-top: 0; }

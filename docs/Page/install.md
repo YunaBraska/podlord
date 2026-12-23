@@ -8,7 +8,8 @@ planned_channels: [apple-store, fdroid, flathub, google-play, winget]
 <header class="page-heading">
   <p class="eyebrow">Get PodLord</p>
   <h1>Install PodLord on macOS, Windows or Linux.</h1>
-  <p>Use the Microsoft Store, Scoop or Chocolatey on Windows, Homebrew on macOS and Linux, or the Snap Store on Linux. You can also download a package directly from GitHub.</p>
+  <p>Use the Microsoft Store, Scoop or Chocolatey on Windows, Homebrew on macOS and Linux, or the Snap Store on Linux.</p>
+  <p>Stores may offer an earlier version. For the latest desktop release, <a href="{{ site.repository }}/releases/latest">download PodLord from GitHub</a>.</p>
 </header>
 
 <section id="microsoft-store" class="install-step">
@@ -21,7 +22,7 @@ planned_channels: [apple-store, fdroid, flathub, google-play, winget]
   <p>In PowerShell with <a href="https://scoop.sh/">Scoop</a> installed, add the <a href="https://github.com/YunaBraska/scoop-bucket">NanoNative bucket</a> once:</p>
   <pre><code>scoop bucket add nanonative https://github.com/YunaBraska/scoop-bucket
 scoop install nanonative/podlord</code></pre>
-  <p>To update PodLord, run <code>scoop update podlord</code>.</p>
+  <p>Already added the bucket? Run <code>scoop update</code> instead of adding it again. To update PodLord, run <code>scoop update podlord</code>.</p>
 </section>
 
 <section id="chocolatey" class="install-step">
@@ -36,7 +37,7 @@ scoop install nanonative/podlord</code></pre>
   <h3>macOS</h3>
   <pre><code>brew install --cask yunabraska/tap/podlord</code></pre>
   <h3>Linux</h3>
-  <p>PodLord uses your system's OpenGL libraries. On Ubuntu or Debian, install <code>libopengl0</code> if your desktop does not already provide it.</p>
+  <p>On Ubuntu or Debian, install <code>libopengl0</code> and <code>libpulse0</code> if your desktop does not already provide them.</p>
   <pre><code>brew install --formula yunabraska/tap/podlord</code></pre>
   <p>Can’t find the app? <a href="https://github.com/YunaBraska/homebrew-tap#homebrew-cannot-find-the-app">Check which package list Homebrew uses</a>.</p>
 </section>
