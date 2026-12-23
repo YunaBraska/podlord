@@ -8,6 +8,14 @@
 #include <memory>
 
 namespace podlord::test {
+inline QByteArray authorizationHeader(const QByteArray& headers) {
+    constexpr QByteArrayView name("Authorization:");
+    for (const auto& line : headers.split('\n'))
+        if (QByteArrayView(line).left(name.size()).compare(name, Qt::CaseInsensitive) == 0)
+            return line.mid(name.size()).trimmed();
+    return {};
+}
+
 class Kubernetes final : public QTcpServer {
 public:
     int calls = 0;
@@ -20,9 +28,10 @@ public:
                 auto bytes = std::make_shared<QByteArray>();
                 connect(socket, &QTcpSocket::readyRead, this, [this, socket, bytes] {
                     bytes->append(socket->readAll());
-                    if (!bytes->contains("\r\n\r\n")) return;
+                    const auto headerEnd = bytes->indexOf("\r\n\r\n");
+                    if (headerEnd < 0) return;
                     socket->disconnect(this); ++calls;
-                    for (const auto& line : bytes->split('\n')) if (line.startsWith("Authorization:")) authorization = line.mid(14).trimmed();
+                    authorization = authorizationHeader(bytes->left(headerEnd));
                     const auto path = QUrl::fromEncoded(bytes->split(' ')[1]).path();
                     QJsonObject document;
                     if (path == "/api") document = {{"versions", QJsonArray{"v1"}}};
