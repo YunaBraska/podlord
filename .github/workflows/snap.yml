@@ -2,6 +2,8 @@ name: Snap package
 
 on:
   workflow_call:
+    secrets:
+      SNAPCRAFT_STORE_CREDENTIALS: {required: false}
     inputs:
       release_tag: {type: string}
   workflow_dispatch:
@@ -19,7 +21,9 @@ concurrency:
 
 jobs:
   package:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_snap_package.yml@b2271bf417e11a2ee619222f294cb7010d3c4cad
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_snap_package.yml@3c459b5fef539691deb4292da69e36555e6024b7
+    secrets:
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
     with:
       snap_name: podlord
       amd64_asset: podlord-native-linux-x64.tar.gz
