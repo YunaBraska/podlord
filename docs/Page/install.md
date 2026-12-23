@@ -37,7 +37,16 @@ scoop install nanonative/podlord</code></pre>
   <h3>macOS</h3>
   <pre><code>brew install --cask yunabraska/tap/podlord</code></pre>
   <h3>Linux</h3>
-  <p>On Ubuntu or Debian, install <code>libopengl0</code> and <code>libpulse0</code> if your desktop does not already provide them.</p>
+  <p>For a single command, use <a href="#snap-store">Snap</a>. With <a href="https://docs.brew.sh/Homebrew-on-Linux">Homebrew on Ubuntu 26.04</a>, install the desktop libraries first.</p>
+  <details>
+    <summary>First install: Ubuntu 26.04 prerequisites</summary>
+    <pre><code>sudo apt update
+sudo apt install --no-install-recommends build-essential libegl1 \
+  libfontconfig1 libgl1 libopengl0 libpulse0 libxkbcommon-x11-0 \
+  libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 \
+  libx11-xcb1 libxcb-xinerama0 libxcb-randr0 libxi6 libsm6 \
+  libxrandr2 libwayland-cursor0 libwayland-egl1</code></pre>
+  </details>
   <pre><code>brew install --formula yunabraska/tap/podlord</code></pre>
   <p>Can’t find the app? <a href="https://github.com/YunaBraska/homebrew-tap#homebrew-cannot-find-the-app">Check which package list Homebrew uses</a>.</p>
 </section>
