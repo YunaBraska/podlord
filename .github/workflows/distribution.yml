@@ -1,4 +1,5 @@
 name: "📤 CD · Distribution"
+run-name: 📤 Distribution · ${{ inputs.target || 'All stores' }} · ${{ github.event.release.tag_name || inputs.version }}
 
 on:
   release:
@@ -18,6 +19,7 @@ permissions:
 
 jobs:
   apple:
+    name: 🍎 Apple
     if: (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.author.login == 'nanonative-release-publisher[bot]') || (github.ref == 'refs/heads/main' && (inputs.target == 'macos' || inputs.target == 'ios'))
     uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@56aa833d2e0a934968fbafe9413c6c25d842e754
     with:
@@ -31,6 +33,7 @@ jobs:
     secrets: inherit
 
   chocolatey:
+    name: 🍫 Chocolatey
     if: (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.author.login == 'nanonative-release-publisher[bot]') || (github.ref == 'refs/heads/main' && inputs.target == 'chocolatey')
     permissions:
       contents: read
@@ -47,6 +50,7 @@ jobs:
       CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
 
   snap:
+    name: 📦 Snap
     if: (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.author.login == 'nanonative-release-publisher[bot]') || (github.ref == 'refs/heads/main' && inputs.target == 'snap')
     uses: ./.github/workflows/snap.yml
     with:

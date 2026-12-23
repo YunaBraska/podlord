@@ -1,4 +1,5 @@
-name: Native preflight
+name: 🧪 CI · Native preflight
+run-name: 🧪 Native preflight · ${{ inputs.version || github.ref_name }}
 
 on:
   workflow_call:
@@ -31,7 +32,7 @@ env:
 jobs:
   linux:
     if: '!inputs.windows_store'
-    name: Native Linux ${{ matrix.runner }}
+    name: 🐧 Linux · ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -42,11 +43,12 @@ jobs:
       run:
         shell: sh
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: 🧑‍💻 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - name: Build isolated Linux toolchain
+      - name: 🔨 Build isolated Linux toolchain
         run: docker build --tag "podlord-native-ci:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" - < native/tests/linux.Dockerfile
-      - name: Execute native tests and coverage report without host Qt
+      - name: 🧪 Execute native tests and coverage report without host Qt
         run: |
           mkdir -p "$RUNNER_TEMP/native-linux"
           # D-Bus needs the host runner's UID in the container password database.
@@ -58,7 +60,7 @@ jobs:
             -e PODLORD_VERSION \
             "podlord-native-ci:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
             sh -c 'dpkg-query -W > /output/packages.txt; sh scripts/test-native.sh > /output/tests.log 2>&1; status=$?; tail -45 /output/tests.log; exit "$status"'
-      - name: Retain Linux evidence
+      - name: 📤 Retain Linux evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -70,7 +72,7 @@ jobs:
             ${{ runner.temp }}/native-linux/tests.log
             ${{ runner.temp }}/native-linux/build/coverage/report.txt
             ${{ runner.temp }}/native-linux/build/Testing/Temporary/LastTest.log
-      - name: Remove owned Linux test resources
+      - name: 🧹 Remove owned Linux test resources
         if: always()
         run: |
           name="podlord-native-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -79,19 +81,21 @@ jobs:
             docker image rm "podlord-native-ci:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           fi
   windows:
-    name: Native Windows x64 build and smoke
+    name: 🪟 Windows x64 build and smoke
     runs-on: windows-2022
     timeout-minutes: 90
     defaults:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: 🧑‍💻 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+      - name: 🐍 Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.13'
-      - name: Install official Qt and verified yaml-cpp
+      - name: 🧰 Install official Qt and verified yaml-cpp
         run: |
           $ErrorActionPreference = 'Stop'
           # aqtinstall 3.3.0 assumes the pre-6.11 Qt archive layout.
@@ -115,7 +119,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not build yaml-cpp.' }
           cmake --install "$env:RUNNER_TEMP\yaml-cpp-build" --config Release
           if ($LASTEXITCODE -ne 0) { throw 'Could not install yaml-cpp.' }
-      - name: Install and exercise the upstream Qt Quick shutdown correction
+      - name: 🧰 Install and exercise the upstream Qt Quick shutdown correction
         run: |
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
           $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -142,7 +146,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not build the Qt shutdown regression.' }
           ctest --test-dir "$env:RUNNER_TEMP/qt-shutdown-check" -C Release --output-on-failure
           if ($LASTEXITCODE -ne 0) { throw 'The Qt image-thread shutdown regression failed.' }
-      - name: Build native Windows application and tests
+      - name: 🔨 Build native Windows application and tests
         env:
           PODLORD_TEST_MACHINE_ROOT: '1'
           WINDOWS_STORE: ${{ inputs.windows_store && 'ON' || 'OFF' }}
@@ -164,7 +168,7 @@ jobs:
           cmake --build $build --config Release --parallel 4
           if ($LASTEXITCODE -ne 0) { throw 'Could not build the native Windows app and tests.' }
           if (!(Test-Path "$build\Release\podlord-native.exe")) { throw 'The native Windows app is missing.' }
-      - name: Exercise public Windows smoke paths
+      - name: 🧪 Exercise public Windows smoke paths
         run: |
           $qt = Join-Path $env:RUNNER_TEMP 'qt\6.11.3\msvc2022_64'
           $env:PATH = "$qt\bin;$env:PATH"
@@ -177,14 +181,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native Windows public smoke tests failed.' }
           ctest --test-dir "$env:RUNNER_TEMP\podlord-windows-build" -C Release --output-on-failure -L 'audio_decode|audio_failure'
           if ($LASTEXITCODE -ne 0) { throw 'Native Windows silent audio tests failed.' }
-      - name: Verify the Store About view and disabled direct updater
+      - name: 🔍 Verify the Store About view and disabled direct updater
         if: inputs.windows_store
         run: |
           $qt = Join-Path $env:RUNNER_TEMP 'qt\6.11.3\msvc2022_64'
           $env:PATH = "$qt\bin;$env:PATH"
           ctest --test-dir "$env:RUNNER_TEMP\podlord-windows-build" -C Release --output-on-failure --no-tests=error -L '^store$'
           if ($LASTEXITCODE -ne 0) { throw 'Windows Store channel tests failed.' }
-      - name: Deploy and start isolated native Windows package
+      - name: 🚀 Deploy and start isolated native Windows package
         env:
           PODLORD_TEST_MACHINE_ROOT: '1'
         run: |
@@ -201,7 +205,7 @@ jobs:
             -PackageDirectory $package -ArchivePath $archive `
             -EvidenceDirectory $evidence
           Copy-Item "$evidence\software-Fusion.stderr.log" "$env:RUNNER_TEMP\podlord-windows-package-stderr.log"
-      - name: Retain Windows smoke evidence
+      - name: 📤 Retain Windows smoke evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -216,7 +220,7 @@ jobs:
             ${{ runner.temp }}/podlord-windows-x64.zip
   macos:
     if: '!inputs.windows_store'
-    name: Native ${{ matrix.runner }}
+    name: 🍎 macOS · ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     # Allow 30 minutes for a cold SDK build in addition to the 90-minute test budget.
     timeout-minutes: 120
@@ -230,13 +234,15 @@ jobs:
     env:
       PODLORD_TEST_JOBS: '6'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: 🧑‍💻 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
-      - name: Set up pinned public macOS toolchain
+      - name: 🛠️ Select Xcode
+        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
+      - name: 🧰 Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
-      - name: Native tests, benchmarks and coverage report
+      - name: 🧪 Native tests, benchmarks and coverage report
         id: tests
         env: &macos-sdk
           CMAKE_PREFIX_PATH: ${{ steps.toolchain.outputs.cmake-prefix-path }}
@@ -270,7 +276,7 @@ jobs:
             fi
           fi
           exit "$status"
-      - name: Retain native preflight evidence, not release binaries
+      - name: 📤 Retain native preflight evidence, not release binaries
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -293,7 +299,7 @@ jobs:
 
   macos-package:
     if: '!inputs.windows_store'
-    name: Native package ${{ matrix.channel }} ${{ matrix.runner }}
+    name: 🍎 Package · ${{ matrix.channel }} · ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -305,17 +311,19 @@ jobs:
       run:
         shell: sh
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: 🧑‍💻 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
-      - name: Set up pinned public macOS toolchain
+      - name: 🛠️ Select Xcode
+        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
+      - name: 🧰 Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
       - name: 📦 Prepare the direct update SDK
         id: sparkle
         if: matrix.channel == 'direct'
         uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@b2271bf417e11a2ee619222f294cb7010d3c4cad
-      - name: Build direct package test drivers
+      - name: 🔨 Build direct package test drivers
         if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' && steps.sparkle.outcome == 'success' }}
         env: *macos-sdk
         run: |
@@ -327,7 +335,7 @@ jobs:
           } > "$RUNNER_TEMP/native-package-drivers.log" 2>&1 || status=$?
           if [ "$status" -ne 0 ]; then cat "$RUNNER_TEMP/native-package-drivers.log"; else tail -n 25 "$RUNNER_TEMP/native-package-drivers.log"; fi
           exit "$status"
-      - name: Verify native Mac App Store boundaries
+      - name: 🔍 Verify native Mac App Store boundaries
         if: ${{ !cancelled() && matrix.channel == 'store' && steps.toolchain.outcome == 'success' }}
         env: *macos-sdk
         run: |
@@ -341,7 +349,7 @@ jobs:
           } > "$RUNNER_TEMP/native-store.log" 2>&1 || status=$?
           if [ "$status" -ne 0 ]; then cat "$RUNNER_TEMP/native-store.log"; else tail -n 25 "$RUNNER_TEMP/native-store.log"; fi
           exit "$status"
-      - name: Build and inspect the native Store slice
+      - name: 🔨 Build and inspect the native Store slice
         if: ${{ !cancelled() && matrix.channel == 'store' && steps.toolchain.outcome == 'success' }}
         env: *macos-sdk
         run: |
@@ -349,7 +357,7 @@ jobs:
           PODLORD_MAC_APP_STORE=ON /bin/sh scripts/check-native-macos-package.sh "$RUNNER_TEMP/native-store-package" > "$RUNNER_TEMP/native-store-package.log" 2>&1 || status=$?
           tail -n 25 "$RUNNER_TEMP/native-store-package.log"
           exit "$status"
-      - name: Build and inspect the native macOS package
+      - name: 🔨 Build and inspect the native macOS package
         id: package
         if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' && steps.sparkle.outcome == 'success' }}
         env: *macos-sdk
@@ -358,14 +366,14 @@ jobs:
           /bin/sh scripts/check-native-macos-package.sh "$RUNNER_TEMP/native-package" > "$RUNNER_TEMP/native-package.log" 2>&1 || status=$?
           tail -n 25 "$RUNNER_TEMP/native-package.log"
           exit "$status"
-      - name: Verify packaged dependency boundaries
+      - name: 🔍 Verify packaged dependency boundaries
         if: ${{ !cancelled() && matrix.channel == 'direct' && steps.package.outcome == 'success' }}
         env:
           PODLORD_NATIVE_PACKAGE: ${{ runner.temp }}/native-package/podlord-native.app
         run: |
           node --test scripts/test-native-macos-dependencies.cjs > "$RUNNER_TEMP/native-package-boundaries.log" 2>&1
           cat "$RUNNER_TEMP/native-package-boundaries.log"
-      - name: Verify packaged Cocoa startup and command-line metadata
+      - name: 🔍 Verify packaged Cocoa startup and command-line metadata
         if: ${{ !cancelled() && matrix.channel == 'direct' && steps.package.outcome == 'success' }}
         env:
           PODLORD_TEST_QPA_PLATFORM: cocoa
@@ -380,7 +388,7 @@ jobs:
             printf 'Packaged command-line metadata: %s PASS\n' "$scenario"
           done >> "$RUNNER_TEMP/native-package-startup.log" 2>&1
           cat "$RUNNER_TEMP/native-package-startup.log"
-      - name: Verify packaged mutual TLS and certificate rejection
+      - name: 🔍 Verify packaged mutual TLS and certificate rejection
         if: ${{ !cancelled() && matrix.channel == 'direct' && steps.package.outcome == 'success' }}
         run: |
           profiles=$(mktemp -d "$RUNNER_TEMP/native-package-tls.XXXXXX")
@@ -390,7 +398,7 @@ jobs:
             node scripts/test-native-tls.cjs "$PODLORD_NATIVE_BUILD_DIR/tls-connection-test" "$RUNNER_TEMP/native-toolchain/openssl/bin/openssl" "$scenario" "$RUNNER_TEMP/native-package/podlord-native.app"
           done > "$RUNNER_TEMP/native-package-tls.log" 2>&1
           cat "$RUNNER_TEMP/native-package-tls.log"
-      - name: Retain native package evidence
+      - name: 📤 Retain native package evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -420,6 +428,7 @@ jobs:
             ${{ runner.temp }}/native-package/podlord-native.zip
 
   ios:
+    name: 📱 iPhone + iPad
     if: '!inputs.windows_store'
     uses: ./.github/workflows/native-ios.yml
     with:

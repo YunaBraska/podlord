@@ -1,4 +1,5 @@
-name: Microsoft Store
+name: 🪟 CI · Microsoft Store
+run-name: 🪟 MSIX · ${{ github.ref_name }}
 
 on:
   workflow_call:
@@ -18,11 +19,13 @@ concurrency:
 
 jobs:
   version:
+    name: 📅 Version
     uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@b2271bf417e11a2ee619222f294cb7010d3c4cad
     with:
       version: ${{ inputs.version }}
 
   build:
+    name: 🧪 Build and test
     needs: version
     uses: ./.github/workflows/native.yml
     with:
@@ -30,6 +33,7 @@ jobs:
       windows_store: true
 
   package:
+    name: 🧪 Install test
     needs: [version, build]
     uses: YunaBraska/YunaBraska/.github/workflows/wc_windows_msix.yml@b2271bf417e11a2ee619222f294cb7010d3c4cad
     with:

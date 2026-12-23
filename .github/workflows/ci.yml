@@ -1,4 +1,5 @@
-name: CI
+name: 🧪 CI · Native build
+run-name: 🧪 Native build · ${{ inputs.version || github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -31,11 +32,13 @@ concurrency:
 
 jobs:
   version:
+    name: 📅 Version
     uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@b2271bf417e11a2ee619222f294cb7010d3c4cad
     with:
       version: ${{ inputs.version }}
 
   ios-package:
+    name: 📱 iPhone + iPad
     needs: version
     if: inputs.preview_ios_build_number
     uses: ./.github/workflows/native-ios.yml
@@ -44,6 +47,7 @@ jobs:
       build_number: ${{ inputs.preview_ios_build_number }}
 
   sign-preview:
+    name: 🔐 Signing preview
     needs: [version, ios-package]
     uses: YunaBraska/YunaBraska/.github/workflows/wc_ios_app_store.yml@809f2087f7145159a227ed5490b71bc7f41dd0e9
     with:
@@ -55,6 +59,7 @@ jobs:
     secrets: inherit
 
   native-preflight:
+    name: 📦 Qualify packages
     needs: version
     if: ${{ !cancelled() && needs.version.result == 'success' && !inputs.preview_ios_build_number }}
     uses: ./.github/workflows/native-qualify.yml
@@ -62,11 +67,12 @@ jobs:
       version: ${{ needs.version.outputs.version }}
       ios_store_build_number: ${{ inputs.ios_store_package && needs.version.outputs.build_number || '' }}
   build:
+    name: 🛡️ Verify candidate
     if: always() && !inputs.preview_ios_build_number
     needs: native-preflight
     runs-on: ubuntu-24.04
     steps:
-      - name: Require the complete native candidate
+      - name: 🔍 Require the complete native candidate
         shell: sh
         env:
           NATIVE_RESULT: ${{ needs.native-preflight.result }}

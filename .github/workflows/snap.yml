@@ -1,4 +1,5 @@
-name: Snap package
+name: 📦 CI · Snap
+run-name: 📦 Snap · ${{ inputs.release_tag || github.ref_name }}
 
 on:
   workflow_call:
@@ -21,6 +22,7 @@ concurrency:
 
 jobs:
   package:
+    name: 📦 Snap
     uses: YunaBraska/YunaBraska/.github/workflows/wc_snap_package.yml@3c459b5fef539691deb4292da69e36555e6024b7
     secrets:
       SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}

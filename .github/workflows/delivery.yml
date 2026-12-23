@@ -1,4 +1,4 @@
-name: Build and deliver app
+name: 📦 CD · Common Delivery
 
 on:
   workflow_call:
@@ -11,12 +11,14 @@ on:
 
 jobs:
   plan:
+    name: 📋 Plan
     uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@56aa833d2e0a934968fbafe9413c6c25d842e754
     with:
       mode: ${{ inputs.mode }}
       force: ${{ inputs.force }}
 
   updates:
+    name: ✨ Sparkle
     needs: plan
     if: needs.plan.outputs.mode == 'release' || needs.plan.outputs.mode == 'preflight'
     runs-on: ubuntu-24.04
@@ -30,6 +32,7 @@ jobs:
           UPDATE_PUBLIC_KEY: ${{ vars.MACOS_UPDATE_PUBLIC_KEY }}
 
   build:
+    name: 🧪 Build and test
     needs: [plan, updates]
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
@@ -40,6 +43,7 @@ jobs:
       ios_store_package: ${{ needs.plan.outputs.mode != 'preflight' }}
 
   direct_macos:
+    name: 🍎 Direct download
     needs: [plan, build]
     if: needs.plan.outputs.mode != 'snapshot'
     runs-on: macos-latest
@@ -48,11 +52,14 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: 🛠️ Select Xcode
+        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
+      - name: 🧑‍💻 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - name: 📥 Download artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: podlord-native-candidates-${{ github.sha }}
           path: native-candidate
@@ -72,7 +79,7 @@ jobs:
           cp "$@" ../release-assets/
       - name: 📦 Prepare Sparkle
         uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@b2271bf417e11a2ee619222f294cb7010d3c4cad
-      - name: Configure Developer ID signing
+      - name: 🔐 Configure Developer ID signing
         id: signing
         uses: YunaBraska/YunaBraska/.github/actions/apple-signing@b2271bf417e11a2ee619222f294cb7010d3c4cad
         env:
@@ -85,7 +92,7 @@ jobs:
           NOTARY_PROFILE: podlord-direct
           KEYCHAIN_TIMEOUT: '14400'
           PARTITIONS: 'apple-tool:,apple:'
-      - name: Sign and notarize direct macOS packages
+      - name: 🔐 Sign and notarize direct macOS packages
         shell: sh
         env:
           VERSION: ${{ needs.plan.outputs.version }}
@@ -119,12 +126,13 @@ jobs:
             test -s "$asset"
           done
           shasum -a 256 "$@" > SHA256SUMS
-      - name: Clean signing credentials
+      - name: 🧹 Clean signing credentials
         if: always() && steps.signing.outputs.keychain != ''
         uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@b2271bf417e11a2ee619222f294cb7010d3c4cad
         with:
           keychain: ${{ steps.signing.outputs.keychain }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - name: 📤 Upload artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-assets-podlord-${{ github.sha }}
           path: release-assets
@@ -133,6 +141,7 @@ jobs:
           retention-days: 14
 
   windows_store:
+    name: 🪟 Microsoft Store
     needs: plan
     if: needs.plan.outputs.mode == 'release'
     permissions:
@@ -142,6 +151,7 @@ jobs:
       version: ${{ needs.plan.outputs.version }}
 
   delivery:
+    name: 📦 Deliver
     needs: [plan, build, direct_macos]
     if: >-
       !cancelled() && needs.build.result == 'success' &&

@@ -1,4 +1,5 @@
 name: "🔍 CI · Pull Request"
+run-name: ${{ github.event_name == 'workflow_dispatch' && '🧪 Manual build' || github.event.pull_request.draft && '📝 Draft' || '🔍 PR' }} · ${{ github.event.pull_request.title || github.ref_name }}
 
 on:
   pull_request:
@@ -16,6 +17,7 @@ concurrency:
 
 jobs:
   scope:
+    name: "${{ github.event_name == 'pull_request' && format('🔎 PR #{0}', github.event.number) || '🧪 Manual' }}"
     uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@b2271bf417e11a2ee619222f294cb7010d3c4cad
     with:
       checks: |
@@ -23,27 +25,31 @@ jobs:
         snap snap/** .github/workflows/snap.yml
 
   build:
+    name: 🧪 ${{ contains(needs.scope.outputs.required, 'build') && join(fromJSON(needs.scope.outputs.required), ' + ') || 'Build and test' }}
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'build')
     uses: ./.github/workflows/ci.yml
 
   windows:
+    name: 🪟 Microsoft Store
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'windows')
     uses: ./.github/workflows/windows-store.yml
 
   snap:
+    name: 📦 Snap
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'snap')
     uses: ./.github/workflows/snap.yml
 
   ci:
-    name: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'CI' || 'Verification' }}
+    name: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'CI' || '🧪 Verification' }}
     needs: [scope, build, windows, snap]
     if: always() && github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/app-check@b2271bf417e11a2ee619222f294cb7010d3c4cad
+      - name: 🛡️ Verify · ${{ join(fromJSON(needs.scope.outputs.required || '[]'), ' + ') || 'scope unavailable' }}
+        uses: YunaBraska/YunaBraska/.github/actions/app-check@b2271bf417e11a2ee619222f294cb7010d3c4cad
         with:
           results: ${{ toJSON(needs) }}

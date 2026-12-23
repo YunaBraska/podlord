@@ -1,4 +1,4 @@
-name: Native iOS build
+name: 📱 CI · iPhone and iPad build
 
 on:
   workflow_call:
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    name: Native iOS ARM64 build and bundle checks
+    name: 🔨 Build and check ARM64 bundle
     runs-on: xcode-27
     timeout-minutes: 120
     defaults:
@@ -26,23 +26,25 @@ jobs:
     env:
       PODLORD_VERSION: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: 🧑‍💻 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
-      - name: Require iOS device SDK 27 or later
+      - name: 🛠️ Select Xcode
+        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
+      - name: 🔍 Require iOS device SDK 27 or later
         run: |
           set -eu
           xcodebuild -version
           sdk_version=$(xcrun --sdk iphoneos --show-sdk-version)
           printf 'iPhoneOS SDK: %s\n' "$sdk_version"
           test "${sdk_version%%.*}" -ge 27
-      - name: Set up Node
+      - name: 🧰 Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - name: Verify iOS installer contracts before building the SDK
+      - name: 🔍 Verify iOS installer contracts before building the SDK
         run: node --test scripts/test-native-ios-toolchain.cjs
-      - name: Resolve exact iOS toolchain cache identity
+      - name: 🔍 Resolve exact iOS toolchain cache identity
         id: toolchain-key
         run: |
           set -eu
@@ -55,7 +57,7 @@ jobs:
           printf 'xcode=%s\niphoneos-sdk=%s (%s)\ncompiler=%s\ncmake=%s\nabi=%s\n' \
             "$xcode" "$sdk_version" "$sdk_path" "$compiler" "$cmake_version" "$abi" | tee "$RUNNER_TEMP/native-ios-cache-inputs.log"
           printf 'abi=%s\n' "$abi" >> "$GITHUB_OUTPUT"
-      - name: Restore exact public iOS toolchain
+      - name: 📥 Restore exact public iOS toolchain
         id: ios-toolchain-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -71,7 +73,7 @@ jobs:
             ${{ runner.temp }}/native-ios-toolchain/yaml
             ${{ runner.temp }}/native-ios-toolchain/media
             ${{ runner.temp }}/native-ios-toolchain/build-inputs.txt
-      - name: Validate restored public iOS toolchain
+      - name: 🔍 Validate restored public iOS toolchain
         if: steps.ios-toolchain-cache.outputs.cache-hit == 'true'
         run: |
           set -eu
@@ -101,16 +103,16 @@ jobs:
           patch_sha=$(shasum -a 256 scripts/patches/qtdeclarative-6.11.3-shutdown.diff | awk '{print $1}')
           grep -Fx "Qt Quick patch SHA256: $patch_sha" "$target/qt/podlord-qtquick-patch.txt"
           printf 'Exact public toolchain cache validated.\n' | tee "$RUNNER_TEMP/native-toolchain.log" "$RUNNER_TEMP/native-ios-toolchain.log"
-      - name: Install native host toolchain on cache miss
+      - name: 🧰 Install native host toolchain on cache miss
         if: steps.ios-toolchain-cache.outputs.cache-hit != 'true'
         run: |
           /bin/sh scripts/install-native-macos-toolchain.sh "$RUNNER_TEMP/native-toolchain" > "$RUNNER_TEMP/native-toolchain.log" 2>&1 || { tail -n 30 "$RUNNER_TEMP/native-toolchain.log"; exit 1; }
-      - name: Build iOS toolchain on cache miss
+      - name: 🔨 Build iOS toolchain on cache miss
         if: steps.ios-toolchain-cache.outputs.cache-hit != 'true'
         run: |
           CMAKE_BUILD_PARALLEL_LEVEL=4 sh scripts/build-native-ios-toolchain.sh iphoneos \
             "$RUNNER_TEMP/native-toolchain/qt-sdk" "$RUNNER_TEMP/native-ios-toolchain" > "$RUNNER_TEMP/native-ios-toolchain.log" 2>&1 || { tail -40 "$RUNNER_TEMP/native-ios-toolchain.log"; exit 1; }
-      - name: Build iPhone and iPad application
+      - name: 🔨 Build iPhone and iPad application
         id: app
         env:
           PODLORD_GKE_IOS_CLIENT_ID: ${{ vars.PODLORD_GKE_IOS_CLIENT_ID }}
@@ -155,18 +157,19 @@ jobs:
           node scripts/check-native-ios-privacy.cjs "$app" >> "$log" 2>&1 || { tail -40 "$log"; exit 1; }
           printf 'package=%s\n' "$app" >> "$GITHUB_OUTPUT"
           printf 'iPhoneOS arm64 compile and iPhone/iPad bundle checks passed. Device runtime was not tested.\n' | tee -a "$log"
-      - name: Check Apple Store bundle policy
+      - name: 🔍 Check Apple Store bundle policy
         uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@b2271bf417e11a2ee619222f294cb7010d3c4cad
         with:
           package: ${{ steps.app.outputs.package }}
-      - name: Archive the checked iPhone and iPad bundle for signing
+      - name: 📦 Archive the checked iPhone and iPad bundle for signing
         if: inputs.build_number != ''
         env:
           APP: ${{ steps.app.outputs.package }}
         run: |
           ditto "$APP" "$RUNNER_TEMP/Podlord.app"
           ditto -c -k --keepParent "$RUNNER_TEMP/Podlord.app" "$RUNNER_TEMP/Podlord.zip"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - name: 📤 Upload artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: inputs.build_number != ''
         with:
           name: native-package-store-ios-arm64-${{ github.sha }}
@@ -174,7 +177,7 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 14
-      - name: Retain native iOS build evidence
+      - name: 📤 Retain native iOS build evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
