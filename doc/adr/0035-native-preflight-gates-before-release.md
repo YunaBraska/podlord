@@ -20,6 +20,7 @@ rerunning every behavior test in the distribution trial.
 
 Merging to main creates qualified candidates without tags or releases. A stable
 release selects one version, signs and notarizes direct macOS packages, prepares
-Store packages and publishes only after required jobs succeed. Store upload is
-an explicit workflow step. The release workflow in `.github/workflows/release.yml`
-is the executable source of truth for these steps.
+Apple packages and publishes only after required jobs succeed. The Windows Store
+variant qualifies independently. A failed store cannot invalidate direct downloads.
+After publication, distribution.yml delivers each target independently from the
+released revision. Retries never publish another release.

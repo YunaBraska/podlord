@@ -79,15 +79,20 @@ bool waitFor(const std::function<bool()>& ready, int timeout = 7000) {
     while (!ready() && timer.elapsed() < timeout) QTest::qWait(10);
     return ready();
 }
+QImage itemFrame(QQuickItem* target) {
+    const auto grab = target->grabToImage();
+    if (!grab) return {};
+    QSignalSpy ready(grab.data(), &QQuickItemGrabResult::ready);
+    if (grab->image().isNull() && !ready.wait(7000)) return {};
+    return grab->image();
+}
 bool saveShellFrame(QQuickWindow* window,const QString& scenario,QQuickItem* target = nullptr) {
     const auto output=qEnvironmentVariable("PODLORD_SHELL_EVIDENCE");
     if (output.isEmpty()) return true;
     QSignalSpy frames(window,&QQuickWindow::frameSwapped); window->update();
     if (!waitFor([&] { return !frames.isEmpty(); }) || !QDir().mkpath(output)) return false;
     const auto path = output+"/"+scenario+"-"+qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE")+".png";
-    if (!target) return window->grabWindow().save(path);
-    const auto grab = target->grabToImage();
-    return grab && waitFor([&] { return !grab->image().isNull(); }) && grab->image().save(path);
+    return (target ? itemFrame(target) : window->grabWindow()).save(path);
 }
 bool displayedWithin(QQuickItem* view, QQuickItem* target) {
     if (!target || !target->isVisible() || target->width() <= 0 || target->height() <= 0) return false;
@@ -6680,22 +6685,27 @@ bool execute(const QString& requestedScenario) {
                 return workspace.alerts()->rules().size()==3 && server.requests.size()==calls;
             }
             if (scenario=="radar_water_interaction") {
+                // Navigation and resource tiles can move while the water layer is paused.
                 QImage paused;
-                bool sampledPause=false;
-                for (int attempt=0;attempt<4 && !sampledPause;++attempt) {
+                for (int attempt=0;attempt<4 && paused.isNull();++attempt) {
                     radar->forceActiveFocus();
+                    const auto pose=water->property("viewPose");
                     QElapsedTimer interaction; interaction.start();
-                    QTest::keyClick(window,Qt::Key_Right); QTest::qWait(15);
-                    const auto first=capture(QRectF(8,8,100,80));
-                    QTest::qWait(35);
-                    const auto second=capture(QRectF(8,8,100,80));
-                    if (interaction.elapsed()>=190) continue;
-                    if (first!=second) { std::fprintf(stderr,"Radar water moved during interaction pause.\n"); return false; }
+                    QTest::keyClick(window,Qt::Key_Right);
+                    if (water->property("viewPose")==pose) return failed("arrow key did not pan radar water");
+                    const auto first=itemFrame(water);
+                    QTest::qWait(75); // Longer than one 55 ms animation tick at full speed.
+                    const auto second=itemFrame(water);
+                    if (first.isNull() || second.isNull()) return failed("missing radar water frame");
+                    if (interaction.elapsed()>=200) continue;
+                    if (first!=second) return failed("radar water moved during interaction pause");
                     paused=second;
-                    sampledPause=true;
                 }
-                if (!sampledPause) { std::fprintf(stderr,"Could not sample the 200 ms radar water pause under load.\n"); return false; }
-                const bool resumed=waitFor([&] { return paused!=capture(QRectF(8,8,100,80)); },1000);
+                if (paused.isNull()) return failed("could not sample the 200 ms radar water pause");
+                const bool resumed=QTest::qWaitFor([&] {
+                    const auto next=itemFrame(water);
+                    return !next.isNull() && next!=paused;
+                },1000);
                 if (!resumed) std::fprintf(stderr,"Radar water did not resume within one second: playing=%d speed=%d visible=%d\n",
                     water->property("playing").toBool(),water->property("speedPercent").toInt(),water->isVisible());
                 return resumed && server.requests.size()==calls;

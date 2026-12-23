@@ -1,4 +1,5 @@
 name: "📖 CD · Product Pages"
+run-name: 📖 Pages · ${{ github.event.head_commit.message || github.ref_name }}
 
 on:
   push:
@@ -18,4 +19,5 @@ permissions:
 
 jobs:
   pages:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_product_pages.yml@b2271bf417e11a2ee619222f294cb7010d3c4cad
+    name: 📖 Publish site
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_product_pages.yml@eabf1ba679ea75ea248bbe823b27875c86a80469

@@ -20,9 +20,15 @@ These workflows do not submit builds for beta or public review.
 
 For each Apple platform, a stable release reuses an eligible TestFlight build
 from a successful snapshot of the same commit and version. If none matches,
-it uploads the qualified package. Pending processing or missing export information
+it signs the verified Store archives and uploads the result. Pending processing or missing export information
 on a matching build stops delivery when no eligible alternative exists.
-Qualification, signing, notarization and Apple delivery must succeed before tagging.
+Native tests and signing and notarization of direct downloads precede tagging.
+Store signing and uploads are separate from publication.
+After publication, [Distribution](../.github/workflows/distribution.yml) runs macOS,
+iPhone/iPad, Chocolatey and Snap publication independently. To retry one destination
+on main, select the released version and its target. Apple reuses a signed package from distribution or signs the original native
+archives from the release run. Both expire after 14 days. Missing inputs stop
+that destination without rebuilding a different revision.
 
 ## GitHub Releases and direct downloads
 
@@ -54,7 +60,8 @@ Install the first Sparkle build manually, then verify the next update on both Ma
 The [Snap package workflow](../.github/workflows/snap.yml) wraps the checksum-verified
 Linux archives from one stable GitHub release. The Snap version is that release's
 tag. The workflow checks the installed strict snap on x64 and arm64 under X11
-and Wayland before retaining it as an artifact. It does not publish to the Snap Store.
+and Wayland. Only Distribution publishes the verified packages to the stable
+channel using `SNAPCRAFT_STORE_CREDENTIALS`. PRs and standalone builds only test.
 
 Snap owns updates and PodLord keeps its profile in the snap's shared user data
 directory across revisions. The pilot covers kubeconfig files selected from

@@ -1,4 +1,5 @@
 #include "kubeconfig_store.h"
+#include "kubernetes_auth_boundary.h"
 #include "native_oci.h"
 #include "resource_client.h"
 #include "workspace.h"
@@ -90,9 +91,8 @@ bool run(const QString& scenario) {
                 socket->setProperty("answered", true);
                 ++requests;
                 if (freshness) {
-                    QByteArray authorization;
-                    for (const auto& line : request.split('\n'))
-                        if (line.startsWith("Authorization:")) authorization = line.mid(14).trimmed();
+                    const auto authorization = test::authorizationHeader(request.left(headerEnd));
+                    if (authorization.isEmpty()) { respond(socket, {}, 401); return; }
                     if (authorizationA.isEmpty()) authorizationA = authorization;
                     if (authorization != authorizationA) authorizationB = authorization;
                     const auto path = QUrl::fromEncoded(request.split(' ')[1]).path();
@@ -165,6 +165,9 @@ bool run(const QString& scenario) {
     const auto configPath = root.filePath("oci-config");
     const auto keyPath = root.filePath("oci-key.pem");
     const auto key = privateKey();
+    // Generate both keys before the UI starts. Never block its event loop with a request held open.
+    const auto replacement = freshness ? privateKey() : QByteArray{};
+    if (freshness && (replacement.isEmpty() || replacement == key)) return false;
     if (key.isEmpty() || !writeFile(configPath,
         "[DEFAULT]\nuser=ocid1.user.oc1..example\ntenancy=ocid1.tenancy.oc1..example\n"
         "fingerprint=00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff\nregion=eu-frankfurt-1\n")
@@ -258,8 +261,7 @@ bool run(const QString& scenario) {
             if (!QTest::qWaitFor([&] { return patches == 1 && recoveryReadbacksA == 1 && workspace.canReadBackYaml()
                     && workspace.yamlApplyStatus().contains("unresolved"); }, 7000)
                 || !workspace.yamlEditing() || !workspace.yamlDirty() || workspace.canReconcileYaml()) return failed("unavailable A read-back");
-            const auto replacement = privateKey();
-            if (replacement.isEmpty() || replacement == key || !writeFile(keyPath, replacement)
+            if (!writeFile(keyPath, replacement)
                 || !workspace.importOciCredentials(contextId, configPath, keyPath)
                 || !QTest::qWaitFor([&] { return !workspace.busy() && workspace.authenticationRequired(); }, 5000)
                 || !workspace.refresh(true) || !QTest::qWaitFor([&] {
@@ -297,25 +299,28 @@ bool run(const QString& scenario) {
                     if (values->index(row, column).data().toString().contains("private-freshness-value")) return true;
             return false;
         };
-        if (!workspace.revealValue("data/password", true) || !secretVisible()) return false;
+        const auto failed = [&](const char* stage) {
+            qWarning("OCI freshness failed at %s: requests=%d patches=%d editable=%d", stage, requests, patches, workspace.canEditYaml());
+            return false;
+        };
+        if (!workspace.revealValue("data/password", true) || !secretVisible()) return failed("initial reveal");
         if (scenario == "freshness_late" || scenario == "freshness_after_b") {
             holdA = true;
-            if (!workspace.refreshInspector() || !QTest::qWaitFor([&] { return !heldA.isNull(); }, 5000)) return false;
+            if (!workspace.refreshInspector() || !QTest::qWaitFor([&] { return !heldA.isNull(); }, 5000)) return failed("hold A");
         }
-        const auto replacement = privateKey();
-        if (replacement.isEmpty() || replacement == key || !writeFile(keyPath, replacement)
+        if (!writeFile(keyPath, replacement)
             || !workspace.importOciCredentials(contextId, configPath, keyPath)
-            || !QTest::qWaitFor([&] { return !workspace.busy() && workspace.authenticationRequired(); }, 5000)) return false;
+            || !QTest::qWaitFor([&] { return !workspace.busy() && workspace.authenticationRequired(); }, 5000)) return failed("import B");
         if (workspace.canEditYaml() || workspace.yamlEditing() != draft || workspace.beginYamlEdit()
             || workspace.revealValue("data/password", true) || secretVisible() || workspace.table()->rowCount() != 1
-            || workspace.yamlText() != (draft ? draftText : cachedYaml)) return false;
+            || workspace.yamlText() != (draft ? draftText : cachedYaml)) return failed("invalidate A");
         holdB = true;
         if (!workspace.refresh(true) || !QTest::qWaitFor([&] {
                 return !workspace.busy() && !workspace.authenticationRunning() && !workspace.authenticationRequired()
                     && !authorizationB.isEmpty();
-            }, 7000) || authorizationB == authorizationA) return false;
+            }, 7000) || authorizationB == authorizationA) return failed("authenticate B");
         if (workspace.canEditYaml() || workspace.yamlEditing() != draft || workspace.beginYamlEdit()
-            || workspace.revealValue("data/password", true) || secretVisible() || patches != 0) return false;
+            || workspace.revealValue("data/password", true) || secretVisible() || patches != 0) return failed("withhold B until detail");
         if (scenario == "freshness_draft") {
             auto* preview = window->findChild<QQuickItem*>("previewYaml");
             if (!preview || !QTest::qWaitFor([&] { return !preview->isEnabled(); }, 2000)) {
@@ -328,7 +333,7 @@ bool run(const QString& scenario) {
         } else if (draft && workspace.previewYamlApply()) return false;
         if (draft && (!workspace.setYamlDraft(draftText + "\n# local edit while awaiting fresh authority\n")
             || !workspace.setYamlDraft(draftText) || !workspace.yamlDirty() || patches != 0)) return false;
-        if (!workspace.refreshInspector() || !QTest::qWaitFor([&] { return !heldB.isNull(); }, 5000)) return false;
+        if (!workspace.refreshInspector() || !QTest::qWaitFor([&] { return !heldB.isNull(); }, 5000)) return failed("hold B");
         if (scenario == "freshness_late") {
             auto old = secret;
             auto metadata = old["metadata"].toObject(); metadata["resourceVersion"] = "late-A"; old["metadata"] = metadata;
@@ -336,19 +341,14 @@ bool run(const QString& scenario) {
             if (!QTest::qWaitFor([&] { return heldA.isNull(); }, 5000)
                 || workspace.yamlText() != cachedYaml || workspace.canEditYaml() || workspace.beginYamlEdit()
                 || workspace.revealValue("data/password", true)
-                || secretVisible() || workspace.table()->rowCount() != 1) return false;
+                || secretVisible() || workspace.table()->rowCount() != 1) return failed("ignore late A");
         }
         holdB = false;
         respond(heldB, secret);
         if (!QTest::qWaitFor([&] { return workspace.revealValue("data/password", true); }, 5000)
             || workspace.yamlEditing() != draft || (!draft && !workspace.canEditYaml()) || !secretVisible()
-            || (draft && workspace.yamlText() != draftText)) return false;
+            || (draft && workspace.yamlText() != draftText)) return failed("accept B");
         if (scenario == "freshness_after_b") {
-            const auto failed = [&](const char* stage) {
-                std::fprintf(stderr, "Freshness after B failed at %s: editable=%d patches=%d status=%s\n",
-                    stage, workspace.canEditYaml(), patches, qPrintable(workspace.inspectorStatus()));
-                return false;
-            };
             auto old = secret;
             auto metadata = old["metadata"].toObject(); metadata["resourceVersion"] = "late-A"; old["metadata"] = metadata;
             respond(heldA, old);
@@ -367,9 +367,10 @@ bool run(const QString& scenario) {
         }
         if ((!draft && !workspace.beginYamlEdit()) || !workspace.setYamlDraft(draftText)
             || !workspace.previewYamlApply() || !QTest::qWaitFor([&] { return workspace.yamlApplyPreview(); }, 5000)
-            || !workspace.confirmYamlApply(true)) return false;
-        return QTest::qWaitFor([&] { return patches == 1 && !workspace.yamlEditing(); }, 5000)
-            && patchAuthorization == authorizationB && workspace.table()->rowCount() == 1;
+            || !workspace.confirmYamlApply(true)) return failed("submit B write");
+        if (!QTest::qWaitFor([&] { return patches == 1 && !workspace.yamlEditing(); }, 5000)
+            || patchAuthorization != authorizationB || workspace.table()->rowCount() != 1) return failed("verify B write");
+        return true;
     }
     if (!workspace.requestSourceRemoval(contextId) || !workspace.confirmSourceRemoval()
         || !QTest::qWaitFor([&] { return !workspace.busy() && workspace.contexts().isEmpty(); }, 5000)) return false;

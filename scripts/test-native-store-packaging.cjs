@@ -123,7 +123,7 @@ for (const [scenario, bytes, valid, commandStatus = 0] of [
         const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-release-size-'));
         t.after(() => fs.rm(directory, {recursive: true, force: true}));
         const workflow = await fs.readFile(path.join(root, '.github/workflows/native-qualify.yml'), 'utf8');
-        const step = workflow.split('      - name: Collect verified native desktop candidates\n')[1].split('\n      - uses:')[0];
+        const step = ciStep(workflow, 'Collect verified native desktop candidates');
         const script = step.split('        run: |\n')[1].split('\n').map(line => line.replace(/^ {10}/, '')).join('\n');
         for (const relative of [
             'native-package-direct-macos-latest-source/native-package/podlord-native.zip',
@@ -232,27 +232,6 @@ for (const [scenario, bytes, valid] of [
     });
 }
 
-for (const [scenario, bytes, valid] of [['over target', 80000001, true], ['empty', 0, false], ['unavailable', null, false]]) {
-    test(`signed Store PKG size advisory: ${scenario}`, {skip: !mac}, async t => {
-        const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-store-size-'));
-        t.after(() => fs.rm(directory, {recursive: true, force: true}));
-        const workflow = await fs.readFile(path.join(root, '.github/workflows/app-store.yml'), 'utf8');
-        const start = "          bytes=$(/usr/bin/stat -f '%z' dist/app-store/Podlord.pkg)\n";
-        assert.ok(workflow.includes(start));
-        const script = workflow.slice(workflow.indexOf(start)).split('\n      - ')[0].split('\n').map(line => line.replace(/^ {10}/, '')).join('\n');
-        const dist = path.join(directory, 'dist/app-store'); await fs.mkdir(dist, {recursive: true});
-        if (bytes !== null) { await fs.writeFile(path.join(dist, 'Podlord.pkg'), ''); await fs.truncate(path.join(dist, 'Podlord.pkg'), bytes); }
-        const result = spawnSync('/bin/sh', ['-eu', '-c', script], {cwd: directory, encoding: 'utf8', timeout: 10000});
-        assert.ifError(result.error);
-        assert.equal(result.status === 0, valid, result.stdout + result.stderr);
-        if (valid) {
-            assert.equal((await fs.stat(path.join(dist, 'Podlord.pkg'))).size, bytes);
-            assert.match(await fs.readFile(path.join(dist, 'size-evidence.txt'), 'utf8'), /measured_bytes=80000001 target_bytes=80000000/);
-            assert.match(result.stderr, /WARNING: package-size advisory:/);
-        }
-    });
-}
-
 for (const [name, args, expected] of [
     ['missing arguments', [], /Usage:/],
     ['invalid marketing version', ['1.0;exit', '1'], /Invalid marketing version/],
@@ -281,9 +260,7 @@ for (const [stage, code, calls] of [
 ]) {
     test(`Store CI preserves SDK arguments, logs and exit status: ${stage}`, {skip: !mac}, async t => {
         const workflow = await fs.readFile(path.join(root, '.github/workflows/native.yml'), 'utf8');
-        const heading = '      - name: Verify native Mac App Store boundaries\n';
-        assert.ok(workflow.includes(heading));
-        const step = workflow.split(heading)[1].split('\n      - name:')[0];
+        const step = ciStep(workflow, 'Verify native Mac App Store boundaries');
         const body = step.split('        run: |\n')[1];
         assert.ok(body, 'Store workflow must expose its actual shell entrypoint');
         const script = body.split('\n').map(line => line.replace(/^ {10}/, '')).join('\n');
@@ -363,6 +340,13 @@ test('archive cannot write through an escaping symlink', {skip: !mac}, async t =
     await assert.rejects(fs.access(output), {code: 'ENOENT'});
 });
 
+function ciStep(workflow, name) {
+    const step = workflow.split('\n      - ').find(block =>
+        block.replace(/^name: [^\w\s]+ /u, 'name: ').startsWith(`name: ${name}\n`));
+    assert.ok(step, `Missing workflow step: ${name}`);
+    return step;
+}
+
 function ciJob(workflow, name) {
     const heading = `\n  ${name}:\n`;
     assert.ok(workflow.includes(heading), `Required independent job is missing: ${name}`);
@@ -418,7 +402,10 @@ test('a signed iOS preview builds only the device package without a Store upload
     const preview = ciJob(workflow, 'ios-package');
     assert.match(preview, /if: inputs\.preview_ios_build_number/);
     assert.match(preview, /uses: \.\/\.github\/workflows\/native-ios\.yml/);
-    assert.match(preview, /store_package: true/);
+    const signing = ciJob(workflow, 'sign-preview');
+    assert.match(signing, /needs: \[version, ios-package\]/);
+    assert.match(signing, /wc_ios_app_store\.yml@/);
+    assert.match(signing, /qualified_run: .*github.run_id/);
     assert.match(ciJob(workflow, 'native-preflight'), /if: \$\{\{ !cancelled\(\) && needs\.version\.result == 'success' && !inputs\.preview_ios_build_number \}\}/);
     assert.doesNotMatch(workflow, /app_store_upload|altool|upload-package/);
 });
@@ -442,7 +429,16 @@ test('snapshots never create a GitHub release or release assets', async () => {
     assert.doesNotMatch(workflow, /contents: write|release-assets|SNAPSHOT|semver-info-action/);
 });
 
-test('main snapshots upload only after native qualification and both signed packages succeed', async () => {
+test('desktop release needs verified binaries but never Store signing or an upload', async () => {
+    const delivery = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
+    assert.match(ciJob(delivery, 'delivery'), /needs: \[plan, build, direct_macos\]/);
+    assert.doesNotMatch(delivery, /app_store_package|app-store\.yml/);
+    const ios = await fs.readFile(path.join(root, '.github/workflows/native-ios.yml'), 'utf8');
+    assert.doesNotMatch(ios, /secrets\.|apple-signing@|codesign --force/);
+    assert.match(ios, /name: native-package-store-ios-/);
+});
+
+test('main snapshots pass the checked native inputs to independent Apple signing jobs', async () => {
     const snapshot = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
     const ci = await fs.readFile(path.join(root, '.github/workflows/ci.yml'), 'utf8');
     const qualify = await fs.readFile(path.join(root, '.github/workflows/native-qualify.yml'), 'utf8');
@@ -454,14 +450,13 @@ test('main snapshots upload only after native qualification and both signed pack
     assert.match(ciJob(snapshot, 'build'), /ios_store_package: .*needs.plan.outputs.mode != 'preflight'/);
     assert.match(ciJob(ci, 'native-preflight'), /ios_store_build_number: .*inputs.ios_store_package && needs.version.outputs.build_number/);
     assert.match(ciJob(qualify, 'native-preflight'), /ios_store_build_number:/);
-    assert.match(ciJob(snapshot, 'app_store_package'), /needs.build.result == 'success' && needs.plan.outputs.mode != 'preflight'/);
-    assert.match(ciJob(native, 'ios'), /store_package: \$\{\{ inputs\.ios_store_build_number != '' \}\}/);
-    assert.match(ciJob(snapshot, 'app_store_package'), /needs: \[plan, build\]/);
-    assert.match(ciJob(snapshot, 'app_store_package'), /qualified: true/);
+    assert.match(ciJob(native, 'ios'), /build_number: .*inputs.ios_store_build_number/);
+    for (const step of [ciJob(snapshot, 'build'), ciJob(ci, 'native-preflight'), ciJob(qualify, 'native-preflight'), ciJob(native, 'ios')]) {
+        assert.doesNotMatch(step, /secrets:/);
+    }
     const delivery = ciJob(snapshot, 'delivery');
     assert.match(delivery, /needs\.build\.result == 'success'/);
-    assert.match(delivery, /needs\.app_store_package\.result == 'success'/);
-    assert.match(delivery, /prebuilt: true/);
+    assert.match(delivery, /qualified_inputs: true/);
     assert.match(delivery, /ios: true/);
     assert.doesNotMatch(snapshot, /gh release|git tag|submit.*review/i);
 });
@@ -473,7 +468,8 @@ test('all Apple deliveries share a queue and use the same app-version build numb
         assert.match(workflow, /uses: \.\/\.github\/workflows\/delivery\.yml/);
     }
     const store = await fs.readFile(path.join(root, '.github/workflows/app-store.yml'), 'utf8');
-    assert.match(store, /BUILD_NUMBER: .*needs.version.outputs.build_number/);
+    assert.match(store, /wc_macos_app_store\.yml@[a-f0-9]{40}/);
+    assert.match(store, /qualified_run: .*github.run_id/);
     assert.doesNotMatch(store, /GITHUB_RUN_NUMBER|GITHUB_RUN_ATTEMPT/);
 });
 
@@ -494,8 +490,13 @@ test('signed preflight requires direct packages but cannot trigger public distri
     const release = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
     assert.match(entry, /# yuna-release: true/);
     assert.match(ciJob(entry, 'delivery'), /inputs.macos_preflight && 'preflight' \|\| 'release'/);
-    for (const name of ['chocolatey', 'windows_store'])
-        assert.match(ciJob(entry, name), /!inputs\.macos_preflight/);
+    assert.doesNotMatch(entry, /chocolatey|windows_store/);
+    assert.match(ciJob(release, 'windows_store'), /needs.plan.outputs.mode == 'release'/);
+    const channels = await fs.readFile(path.join(root, '.github/workflows/distribution.yml'), 'utf8');
+    assert.match(channels, /types: \[published\]/);
+    assert.match(ciJob(channels, 'chocolatey'), /inputs.target == 'chocolatey'/);
+    assert.doesNotMatch(channels, /needs: delivery/);
+    assert.match(ciJob(channels, 'apple'), /qualified_inputs: true/);
     assert.doesNotMatch(release, /semver_strategy|next_patch|next_minor|next_major|git tag --merged|git show-ref/);
     assert.match(ciJob(release, 'direct_macos'), /needs.plan.outputs.mode != 'snapshot'/);
     assert.match(ciJob(release, 'direct_macos'), /SOURCE_COMMIT/);
@@ -548,8 +549,7 @@ test('macOS failure diagnostics retain only new owned crash reports', async t =>
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-macos-crash-evidence-'));
     t.after(() => fs.rm(directory, {recursive: true, force: true}));
     const workflow = await fs.readFile(path.join(root, '.github/workflows/native.yml'), 'utf8');
-    const step = ciJob(workflow, 'macos').split('      - name: Native tests, benchmarks and coverage report\n')[1]
-        .split('\n      - name:')[0];
+    const step = ciStep(ciJob(workflow, 'macos'), 'Native tests, benchmarks and coverage report');
     const marker = 'reports="$HOME/Library/Logs/DiagnosticReports"';
     assert.ok(step.includes(marker), 'The failing run must retain its original owned crash reports');
     const script = step.slice(step.indexOf(marker)).split('\n          fi')[0]
@@ -643,8 +643,7 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
     const packages = ciJob(workflow, 'macos-package');
     const native = ciJob(workflow, 'macos');
     assert.ok(native.includes(`env: &macos-sdk\n          ${prefix}\n          ${openssl}`), 'Share the validated macOS SDK paths.');
-    const drivers = packages.split('      - name: Build direct package test drivers\n')[1]?.split('\n      - name:')[0];
-    assert.ok(drivers, 'The direct package job must build its own real test drivers');
+    const drivers = ciStep(packages, 'Build direct package test drivers');
     for (const argument of ['-DCMAKE_PREFIX_PATH="$CMAKE_PREFIX_PATH"', '-DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"',
         '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTING=ON', '-DPODLORD_COVERAGE=OFF',
         '--target application_startup_test tls-connection-test']) assert.ok(drivers.includes(argument), argument);
@@ -657,8 +656,8 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
         ['Verify packaged Cocoa startup and command-line metadata', 'direct'],
         ['Verify packaged mutual TLS and certificate rejection', 'direct'],
     ]) {
-        const step = packages.split(`      - name: ${name}\n`)[1]?.split('\n      - name:')[0];
-        assert.ok(step?.includes(`!cancelled() && matrix.channel == '${channel}'`), `Missing channel/failure boundary: ${name}`);
+        const step = ciStep(packages, name);
+        assert.ok(step.includes(`!cancelled() && matrix.channel == '${channel}'`), `Missing channel/failure boundary: ${name}`);
         const prerequisite = name.startsWith('Verify packaged') ? 'package' : 'toolchain';
         if (prerequisite === 'toolchain') assert.ok(step.includes('env: *macos-sdk'), `${name} must use the validated SDK`);
         assert.ok(step.includes(`steps.${prerequisite}.outcome == 'success'`), `${name} must wait for ${prerequisite}`);
@@ -695,12 +694,12 @@ test('native package consumers await the complete workflow and select their own 
         assert.ok(dependencies.has(required), `The release collector must await ${required}`);
     }
     assert.ok(ciJob(qualification, 'linux-package-preflight').includes('uses: ./.github/workflows/native-linux-package.yml'));
+    const script = await fs.readFile(packageScript, 'utf8');
     for (const runner of ['macos-latest', 'macos-15-intel']) {
-        assert.ok(store.includes(`name: native-package-store-${runner}-` + '${{ github.sha }}'));
+        assert.ok(script.includes(`native-package-store-${runner}-$revision/native-store-package/podlord-native.zip`));
         assert.ok(qualification.includes(`native-input/native-package-direct-${runner}-$SOURCE_COMMIT/native-package/podlord-native.zip`));
     }
-    assert.ok(store.includes('store-arm64/native-store-package/podlord-native.zip'));
-    assert.ok(store.includes('store-x64/native-store-package/podlord-native.zip'));
+    assert.ok(script.includes('revision=$(git rev-parse HEAD)'));
     const downloaded = [...ciJob(qualification, 'candidate').matchAll(/^\s+name: (native-[^\r\n]+)$/gm)]
         .map(match => match[1]);
     assert.deepEqual(downloaded, [
@@ -715,16 +714,11 @@ test('native package consumers await the complete workflow and select their own 
 
 test('Store package normalizes application readability before productbuild', async () => {
     const workflow = await fs.readFile(path.join(root, '.github/workflows/app-store.yml'), 'utf8');
-    const preparation = ciJob(workflow, 'package');
-    const normalize = 'chmod -R a+rX dist/app-store/Podlord.app';
-    const validate = 'find dist/app-store/Podlord.app -type f ! -perm -004 -print -quit';
-    assert.ok(preparation.includes(normalize));
-    assert.ok(preparation.includes(validate));
-    const installer = preparation.indexOf('/apple-signing/installer@');
-    assert.ok(installer > preparation.indexOf(validate));
-    assert.ok(installer < preparation.indexOf("bytes=$("));
-    assert.ok(preparation.includes("identity: ${{ steps.signing.outputs.installer_identity }}"));
-    assert.doesNotMatch(preparation, /productbuild |productsign /);
+    const script = await fs.readFile(packageScript, 'utf8');
+    assert.ok(script.includes('chmod -R a+rX "$APP"'));
+    assert.ok(script.includes('find "$APP" -type f ! -perm -004 -print -quit'));
+    assert.ok(ciJob(workflow, 'package').includes('wc_macos_app_store.yml@'));
+    assert.doesNotMatch(script, /productbuild |productsign /);
 });
 
 test('iOS signs only with a matching App Store profile and explicit entitlements', async t => {
@@ -769,39 +763,54 @@ test('Apple jobs prepare Node before executing the first Node test', async () =>
 });
 
 test('Apple release steps leave user keychains and provisioning profiles alone', async () => {
-    for (const file of ['native-ios.yml', 'delivery.yml', 'app-store.yml']) {
-        const workflow = await fs.readFile(path.join(root, '.github/workflows', file), 'utf8');
-        assert.doesNotMatch(workflow, /security (default-keychain|list-keychains)|Library\/.*Provisioning Profiles/);
-        assert.doesNotMatch(workflow, /import-codesign-certs|security (create-keychain|import)/);
-        assert.match(workflow, /apple-signing@[a-f0-9]{40}/);
-        assert.match(workflow, /apple-signing\/cleanup@[a-f0-9]{40}/);
-        assert.match(workflow, /keychain: \$\{\{ steps\.signing\.outputs\.keychain \}\}/);
-        assert.match(workflow, /if: always\(\) && steps\.signing\.outputs\.keychain != ''\s+uses: .*apple-signing\/cleanup@/);
-        assert.ok(workflow.indexOf('apple-signing/cleanup@') < workflow.indexOf('actions/upload-artifact@'), file);
-    }
+    const workflow = await fs.readFile(path.join(root, '.github/workflows/delivery.yml'), 'utf8');
+    assert.doesNotMatch(workflow, /security (default-keychain|list-keychains)|Library\/.*Provisioning Profiles/);
+    assert.doesNotMatch(workflow, /import-codesign-certs|security (create-keychain|import)/);
+    assert.match(workflow, /apple-signing@[a-f0-9]{40}/);
+    assert.match(workflow, /apple-signing\/cleanup@[a-f0-9]{40}/);
+    assert.match(workflow, /keychain: \$\{\{ steps\.signing\.outputs\.keychain \}\}/);
+    assert.match(workflow, /if: always\(\) && steps\.signing\.outputs\.keychain != ''\s+uses: .*apple-signing\/cleanup@/);
+    assert.ok(workflow.indexOf('apple-signing/cleanup@') < workflow.indexOf('actions/upload-artifact@'));
     const direct = await fs.readFile(path.join(root, 'scripts/package-direct-macos.sh'), 'utf8');
     for (const command of direct.split('\n').filter(line => /codesign --force|notarytool submit/.test(line))) {
         assert.match(command, /--keychain /);
     }
 });
 
+test('iOS signing refuses a missing qualified input before accessing credentials', async t => {
+    const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'podlord-input-'));
+    t.after(() => fs.rm(temp, {recursive: true, force: true}));
+    const result = spawnSync('sh', ['scripts/package-ios-app-store.sh', '2026.1.1', '123'], {
+        cwd: root, encoding: 'utf8',
+        env: {PATH: process.env.PATH, RUNNER_TEMP: temp, APP_STORE_BUNDLE_ID: 'berlin.yuna.podlord',
+              APP_STORE_TEAM_ID: 'TEST', MACOS_SIGNING_KEYCHAIN: path.join(temp, 'unused'),
+              IOS_APP_STORE_PROFILE_PATH: path.join(temp, 'unused.mobileprovision')},
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Missing qualified iPhone and iPad bundle/);
+    assert.deepEqual(await fs.readdir(temp), []);
+});
+
 test('iOS Store package signs and validates final embedded frameworks', async () => {
-    const workflow = await fs.readFile(path.join(root, '.github/workflows/native-ios.yml'), 'utf8');
+    const build = await fs.readFile(path.join(root, '.github/workflows/native-ios.yml'), 'utf8');
+    const workflow = await fs.readFile(path.join(root, 'scripts/package-ios-app-store.sh'), 'utf8');
     const privacyInstaller = await fs.readFile(path.join(root, 'scripts/install-native-ios-privacy.cmake'), 'utf8');
     assert.doesNotMatch(workflow, /\bbrew (?:install|upgrade|link)\b/, 'Runner prerequisites must not be reinstalled.');
     assert.doesNotMatch(workflow, /QT_NO_FFMPEG_XCODE_EMBED_FRAMEWORKS_CODE_SIGN_ON_COPY/);
     assert.match(workflow, /find "\$app\/Frameworks" -type d -name '\*\.framework' -print/);
     assert.match(workflow, /codesign --force --keychain "\$keychain" --sign "\$SIGNING_IDENTITY" "\$framework"/);
     assert.match(workflow, /Authority=Apple Distribution:/);
-    assert.match(workflow, /TeamIdentifier=\$SIGNING_TEAM/);
+    assert.match(workflow, /TeamIdentifier=\$APP_STORE_TEAM_ID/);
     assert.match(workflow, /--entitlements "\$signing_dir\/entitlements.plist"/);
-    assert.match(workflow, /CODE_SIGNING_ALLOWED=NO/);
+    assert.match(build, /CODE_SIGNING_ALLOWED=NO/);
     assert.match(workflow, /"\$app\/embedded.mobileprovision"/);
     assert.match(workflow, /codesign --verify --deep --strict "\$app"/);
-    const policy = workflow.indexOf('uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@');
-    assert.ok(policy > workflow.indexOf('codesign --verify --deep --strict "$app"'));
-    assert.ok(policy < workflow.indexOf('name: Upload signed iOS Store package'));
-    assert.match(workflow, /package: \$\{\{ steps\.app\.outputs\.package \}\}/);
+    const policy = build.indexOf('uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@');
+    assert.ok(policy > build.indexOf('CODE_SIGNING_ALLOWED=NO'));
+    assert.ok(policy < build.indexOf('ditto "$APP" "$RUNNER_TEMP/Podlord.app"'));
+    assert.ok(workflow.includes('native-package-store-ios-arm64-$revision/Podlord.zip'));
+    assert.ok(workflow.indexOf('CFBundleVersion') < workflow.indexOf('security cms'));
+    assert.ok(workflow.indexOf('codesign --verify --deep --strict "$app"') < workflow.indexOf('ditto -c'));
     assert.match(privacyInstaller, /Run before\n# embedding frameworks so their final contents can be signed without mutation/);
 });
 

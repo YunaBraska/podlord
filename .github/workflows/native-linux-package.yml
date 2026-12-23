@@ -1,4 +1,5 @@
-name: Native Linux distribution trial
+name: 🐧 CI · Linux packages
+run-name: 🐧 Linux packages · ${{ inputs.version || github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -26,7 +27,7 @@ concurrency:
 
 jobs:
   distribution:
-    name: Linux ${{ matrix.arch }} standalone trial
+    name: 🐧 Linux ${{ matrix.arch }} standalone trial
     runs-on: ${{ matrix.os }}
     # A cold SDK build and package checks can exceed 90 minutes.
     timeout-minutes: 150
@@ -39,9 +40,10 @@ jobs:
           - os: ubuntu-24.04-arm
             arch: arm64
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: 🧑‍💻 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - name: Build fresh system dependencies and identify the SDK ABI
+      - name: 🔨 Build fresh system dependencies and identify the SDK ABI
         id: sdk-inputs
         shell: bash
         run: |
@@ -72,13 +74,13 @@ jobs:
           printf '%s\n' "$key" > "$out/toolchain-cache-key.txt"
           docker image inspect --format 'Fresh dependency image: {{.Id}} architecture: {{.Architecture}}' \
             "podlord-linux-sdk-dependencies:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$out/toolchain-dependencies.txt"
-      - name: Restore only an exact public SDK prefix
+      - name: 📥 Restore only an exact public SDK prefix
         id: sdk-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/linux-sdk-cache
           key: ${{ steps.sdk-inputs.outputs.key }}
-      - name: Build and validate the source or cached SDK
+      - name: 🔨 Build and validate the source or cached SDK
         shell: bash
         env:
           SDK_CACHE_HIT: ${{ steps.sdk-cache.outputs.cache-hit }}
@@ -123,13 +125,13 @@ jobs:
             docker cp "$id:/opt/podlord-toolchain/." "$cache"
             docker rm "$id" >> "$out/toolchain-export.log"
           fi
-      - name: Save the validated public SDK prefix
+      - name: 📤 Save the validated public SDK prefix
         if: steps.sdk-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/linux-sdk-cache
           key: ${{ steps.sdk-inputs.outputs.key }}
-      - name: Construct the standalone archive and enforce its size
+      - name: 📦 Construct the standalone archive and enforce its size
         shell: bash
         run: |
           set -eu
@@ -139,7 +141,7 @@ jobs:
             -e PODLORD_VERSION \
             "podlord-linux-sdk:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             sh scripts/check-native-linux-package.sh /output/package > "$out/package.log" 2>&1
-      - name: Exercise current Ubuntu and Debian without installed Qt
+      - name: 🧪 Exercise current Ubuntu and Debian without installed Qt
         shell: bash
         run: |
           set -eu
@@ -161,7 +163,7 @@ jobs:
           printf '%s\n' 'Standalone Linux trial, not release approval.' \
             'The ICU experiment still needs its recorded product decisions and comparison evidence.' \
             'No tag, public release, signing or Store upload is performed.' > "$out/SCOPE.txt"
-      - name: Stop and remove only owned containers and images
+      - name: 🧹 Stop and remove only owned containers and images
         if: always()
         shell: bash
         run: |
@@ -174,7 +176,7 @@ jobs:
           for image in podlord-linux-sdk-dependencies podlord-linux-sdk podlord-linux-runtime-debian podlord-linux-runtime-ubuntu; do
             docker image rm "$image:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >/dev/null 2>&1 || true
           done
-      - name: Retain successful trial archive
+      - name: 📤 Retain successful trial archive
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -185,7 +187,7 @@ jobs:
             ${{ runner.temp }}/linux-distribution/SCOPE.txt
           retention-days: 7
           if-no-files-found: error
-      - name: Retain verification diagnostics
+      - name: 📤 Retain verification diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

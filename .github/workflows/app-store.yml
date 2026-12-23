@@ -1,4 +1,5 @@
-name: Native Mac App Store package
+name: 🛍️ CD · App Store package
+run-name: 🛍️ App Store package · ${{ inputs.version || github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -7,123 +8,31 @@ on:
         description: UTC date in YYYY.M.D format. Defaults to today.
         required: false
         type: string
-  workflow_call:
-    inputs:
-      version:
-        description: UTC date in YYYY.M.D format. Defaults to today.
-        required: true
-        type: string
-      qualified:
-        description: Reuse native package evidence from the calling release.
-        required: false
-        default: false
-        type: boolean
-
 permissions:
   contents: read
   actions: read
 
 jobs:
   version:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@b2271bf417e11a2ee619222f294cb7010d3c4cad
+    name: 📅 Version
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@eabf1ba679ea75ea248bbe823b27875c86a80469
     with:
       version: ${{ inputs.version }}
 
   native-preflight:
+    name: 🧪 Native preflight
     needs: version
-    if: inputs.qualified != true
     uses: ./.github/workflows/native.yml
     with:
       version: ${{ needs.version.outputs.version }}
 
   package:
+    name: 📦 Package
     needs: [version, native-preflight]
-    if: ${{ !cancelled() && needs.version.result == 'success' && (inputs.qualified == true || needs.native-preflight.result == 'success') }}
-    runs-on: macos-latest
-    timeout-minutes: 30
-    env:
-      BUNDLE_ID: berlin.yuna.podlord
-    defaults:
-      run:
-        shell: sh
-    steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: { persist-credentials: false }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: native-package-store-macos-latest-${{ github.sha }}
-          path: store-arm64
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: native-package-store-macos-15-intel-${{ github.sha }}
-          path: store-x64
-      - name: Import Mac App Store signing credentials
-        id: signing
-        timeout-minutes: 5
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@b2271bf417e11a2ee619222f294cb7010d3c4cad
-        with:
-          distribution: macos
-        env:
-          CERTIFICATE: ${{ secrets.MACOS_APP_STORE_APPLICATION_CERTIFICATE }}
-          INSTALLER_CERTIFICATE: ${{ secrets.MACOS_APP_STORE_INSTALLER_CERTIFICATE }}
-          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_APP_STORE_CERTIFICATE_PASSWORD }}
-          PROFILE: ${{ secrets.MACOS_APP_STORE_PROFILE }}
-      - name: Build native Universal2 package
-        env:
-          APP_STORE_BUNDLE_ID: ${{ env.BUNDLE_ID }}
-          APP_STORE_TEAM_ID: ${{ steps.signing.outputs.team_id }}
-          MACOS_SIGNING_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
-          MACOS_APP_STORE_APPLICATION_IDENTITY: ${{ steps.signing.outputs.identity }}
-          MACOS_APP_STORE_PROFILE_PATH: ${{ steps.signing.outputs.profile_path }}
-          VERSION: ${{ needs.version.outputs.version }}
-          BUILD_NUMBER: ${{ needs.version.outputs.build_number }}
-        run: |
-          set -eu
-          umask 077
-          PODLORD_STORE_ARM64_ARCHIVE="$GITHUB_WORKSPACE/store-arm64/native-store-package/podlord-native.zip" \
-            PODLORD_STORE_X64_ARCHIVE="$GITHUB_WORKSPACE/store-x64/native-store-package/podlord-native.zip" \
-            /bin/sh scripts/package-app-store.sh "$VERSION" "${BUILD_NUMBER:?Missing Apple build number}"
-          chmod -R a+rX dist/app-store/Podlord.app
-          unreadable=$(find dist/app-store/Podlord.app -type f ! -perm -004 -print -quit)
-          [ -z "$unreadable" ] || { printf 'Store bundle contains a non-world-readable file: %s\n' "$unreadable" >&2; exit 1; }
-      - uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@b2271bf417e11a2ee619222f294cb7010d3c4cad
-        with:
-          package: dist/app-store/Podlord.app
-      - uses: YunaBraska/YunaBraska/.github/actions/apple-signing/installer@b2271bf417e11a2ee619222f294cb7010d3c4cad
-        with:
-          app: dist/app-store/Podlord.app
-          bundle_id: ${{ env.BUNDLE_ID }}
-          keychain: ${{ steps.signing.outputs.keychain }}
-          identity: ${{ steps.signing.outputs.installer_identity }}
-      - name: Record signed package size
-        run: |
-          set -eu
-          bytes=$(/usr/bin/stat -f '%z' dist/app-store/Podlord.pkg)
-          case "$bytes" in ''|*[!0-9]*) printf 'Invalid signed Store PKG measurement.\n' >&2; exit 1 ;; esac
-          [ "$bytes" -gt 0 ] || { printf 'Invalid signed Store PKG measurement.\n' >&2; exit 1; }
-          printf 'Signed Universal2 Store PKG bytes: %s\nAdvisory download target: 80000000\n' "$bytes" >> dist/app-store/size-evidence.txt
-          if [ "$bytes" -gt 80000000 ]; then
-            printf 'WARNING: package-size advisory: platform=macos architecture=universal2 metric=download measured_bytes=%s target_bytes=80000000\n' "$bytes" | tee -a dist/app-store/size-evidence.txt >&2
-          fi
-      - name: Clean signing credentials
-        if: always() && steps.signing.outputs.keychain != ''
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@b2271bf417e11a2ee619222f294cb7010d3c4cad
-        with:
-          keychain: ${{ steps.signing.outputs.keychain }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: app-store-package
-          path: |
-            dist/app-store/Podlord.pkg
-            dist/app-store/native-build.txt
-            dist/app-store/size-evidence.txt
-          if-no-files-found: error
-          retention-days: 14
-      - name: Retain package diagnostics
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: native-store-package-diagnostics
-          path: dist/app-store/size-evidence.txt
-          if-no-files-found: ignore
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store.yml@eabf1ba679ea75ea248bbe823b27875c86a80469
+    with:
+      version: ${{ needs.version.outputs.version }}
+      qualified_run: ${{ format('{0}', github.run_id) }}
+      app_name: Podlord
+      bundle_id: berlin.yuna.podlord
+    secrets: inherit
