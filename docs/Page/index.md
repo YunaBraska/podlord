@@ -104,15 +104,15 @@ description: Find a failing Kubernetes pod, inspect its events and read its cont
 </section>
 
 <section class="section">
-  <h2>Get PodLord your way.</h2>
-  <p class="section-intro">Install the native desktop app on macOS, Linux or Windows. Choose the package that matches your system and processor.</p>
-  <div class="install-options">
-    <article class="install-option"><h3>{% include distribution-icon.html channel="opendmg" %} OpenDMG</h3><p>Install the Mac app from its published GitHub release.</p><a href="{{ site.opendmg_url }}">View PodLord on OpenDMG</a></article>
-    <article class="install-option"><h3>{% include distribution-icon.html channel="microsoft-store" %} Microsoft Store</h3><p>Install PodLord on Windows.</p><a href="{{ site.microsoft_store_url }}">Get PodLord for Windows</a></article>
-    <article class="install-option"><h3>Scoop</h3><p>Install PodLord on Windows from the NanoNative bucket.</p><a href="install.html#scoop">Install with Scoop</a></article>
-    <article class="install-option"><h3>{% include distribution-icon.html channel="homebrew" %} Homebrew</h3><p>Install on macOS or Linux with the YunaBraska tap.</p><a href="install.html#homebrew">Install with Homebrew</a></article>
-    <article class="install-option"><h3>Snap Store</h3><p>Install PodLord on Linux with Snap.</p><a href="install.html#snap-store">Install with Snap</a></article>
-    <article class="install-option"><h3>{% include distribution-icon.html channel="github" %} GitHub downloads</h3><p>Find stable native packages for macOS, Linux and Windows.</p><a href="https://github.com/YunaBraska/podlord/releases">Browse stable releases</a></article>
+  <h2>Get PodLord</h2>
+  <div class="actions">
+    <a class="button" href="install.html">All downloads</a>
+    <a class="button secondary" href="{{ site.opendmg_url }}">{% include distribution-icon.html channel="opendmg" %} OpenDMG</a>
+    <a class="button secondary" href="{{ site.microsoft_store_url }}">{% include distribution-icon.html channel="microsoft-store" %} Microsoft Store</a>
+    <a class="button secondary" href="install.html#chocolatey">{% include distribution-icon.html channel="chocolatey" %} Chocolatey</a>
+    <a class="button secondary" href="install.html#scoop">Scoop</a>
+    <a class="button secondary" href="install.html#snap-store">Snap Store</a>
+    <a class="button secondary" href="install.html#homebrew">{% include distribution-icon.html channel="homebrew" %} Homebrew</a>
+    <a class="button secondary" href="{{ site.repository }}/releases/latest">{% include distribution-icon.html channel="github" %} GitHub</a>
   </div>
-  <p><a href="install.html#planned-distribution">Planned distribution</a></p>
 </section>
