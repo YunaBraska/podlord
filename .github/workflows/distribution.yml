@@ -19,7 +19,7 @@ permissions:
 jobs:
   apple:
     if: (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.author.login == 'nanonative-release-publisher[bot]') || (github.ref == 'refs/heads/main' && (inputs.target == 'macos' || inputs.target == 'ios'))
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@809f2087f7145159a227ed5490b71bc7f41dd0e9
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@56aa833d2e0a934968fbafe9413c6c25d842e754
     with:
       mode: distribution
       version: &version ${{ github.event.release.tag_name || inputs.version }}
@@ -34,7 +34,7 @@ jobs:
     if: (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.author.login == 'nanonative-release-publisher[bot]') || (github.ref == 'refs/heads/main' && inputs.target == 'chocolatey')
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@809f2087f7145159a227ed5490b71bc7f41dd0e9
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@56aa833d2e0a934968fbafe9413c6c25d842e754
     with:
       package_id: podlord
       display_name: PodLord

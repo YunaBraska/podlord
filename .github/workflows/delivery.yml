@@ -11,7 +11,7 @@ on:
 
 jobs:
   plan:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@809f2087f7145159a227ed5490b71bc7f41dd0e9
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@56aa833d2e0a934968fbafe9413c6c25d842e754
     with:
       mode: ${{ inputs.mode }}
       force: ${{ inputs.force }}
@@ -146,7 +146,7 @@ jobs:
     if: >-
       !cancelled() && needs.build.result == 'success' &&
       (needs.plan.outputs.mode == 'snapshot' || needs.direct_macos.result == 'success')
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@809f2087f7145159a227ed5490b71bc7f41dd0e9
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@56aa833d2e0a934968fbafe9413c6c25d842e754
     with:
       mode: ${{ needs.plan.outputs.mode }}
       version: ${{ needs.plan.outputs.version }}
