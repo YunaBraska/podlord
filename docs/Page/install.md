@@ -38,6 +38,7 @@ scoop install nanonative/podlord</code></pre>
   <h3>Linux</h3>
   <p>PodLord uses your system's OpenGL libraries. On Ubuntu or Debian, install <code>libopengl0</code> if your desktop does not already provide it.</p>
   <pre><code>brew install --formula yunabraska/tap/podlord</code></pre>
+  <p>Can’t find the app? <a href="https://github.com/YunaBraska/homebrew-tap#homebrew-cannot-find-the-app">Check which package list Homebrew uses</a>.</p>
 </section>
 
 <section id="snap-store" class="install-step">
