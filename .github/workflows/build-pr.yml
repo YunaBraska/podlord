@@ -1,5 +1,5 @@
 name: "🔍 CI · Pull Request"
-run-name: ${{ github.event_name == 'workflow_dispatch' && '🧪 Manual build' || github.event.pull_request.draft && '📝 Draft' || '🔍 PR' }} · ${{ github.event.pull_request.title || github.ref_name }}
+run-name: "${{ github.event.pull_request.draft && '📝 Draft' || '🔍 CI' }} · ${{ github.event.number && format('PR #{0}', github.event.number) || format('Manual · {0}', github.ref_name) }}"
 
 on:
   pull_request:
