@@ -1,5 +1,5 @@
 name: "📖 CD · Product Pages"
-run-name: 📖 Pages · ${{ github.event.head_commit.message || github.ref_name }}
+run-name: 📖 Pages · ${{ github.ref_name }}
 
 on:
   push:
