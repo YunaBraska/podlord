@@ -21,7 +21,7 @@ jobs:
   apple:
     name: 🍎 Apple
     if: (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.author.login == 'nanonative-release-publisher[bot]') || (github.ref == 'refs/heads/main' && (inputs.target == 'macos' || inputs.target == 'ios'))
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@eabf1ba679ea75ea248bbe823b27875c86a80469
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@ef6a515de7495f4026a95ad52f01244eff3e36d7
     with:
       mode: distribution
       version: &version ${{ github.event.release.tag_name || inputs.version }}
