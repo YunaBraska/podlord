@@ -128,7 +128,7 @@ for (const [scenario, bytes, valid, commandStatus = 0] of [
         for (const relative of [
             'native-package-direct-macos-latest-source/native-package/podlord-native.zip',
             'native-package-direct-macos-15-intel-source/native-package/podlord-native.zip',
-            'native-windows-x64-source/podlord-windows-x64.zip',
+            'release-windows-x86_64/podlord-windows-x64.zip',
             'native-linux-trial-x64-source/package/podlord-native-linux-x64.tar.gz',
             'native-linux-trial-arm64-source/package/podlord-native-linux-arm64.tar.gz',
         ]) {
@@ -700,12 +700,17 @@ test('native package consumers await the complete workflow and select their own 
         assert.ok(qualification.includes(`native-input/native-package-direct-${runner}-$SOURCE_COMMIT/native-package/podlord-native.zip`));
     }
     assert.ok(script.includes('revision=$(git rev-parse HEAD)'));
-    const downloaded = [...ciJob(qualification, 'candidate').matchAll(/^\s+name: (native-[^\r\n]+)$/gm)]
+    const native = await fs.readFile(path.join(root, '.github/workflows/native.yml'), 'utf8');
+    const windows = ciJob(native, 'windows');
+    assert.match(windows, /workflows\/wc_cpp_windows_build\.yml@[a-f0-9]{40}/);
+    assert.ok(windows.includes('store_build: ${{ inputs.windows_store }}'));
+    assert.ok(windows.includes('package_paths: ~/podlord-windows-x64.zip'));
+    const downloaded = [...ciJob(qualification, 'candidate').matchAll(/^\s+name: ((?:native-|release-)[^\r\n]+)$/gm)]
         .map(match => match[1]);
     assert.deepEqual(downloaded, [
         'native-package-direct-macos-latest-${{ github.sha }}',
         'native-package-direct-macos-15-intel-${{ github.sha }}',
-        'native-windows-x64-${{ github.sha }}',
+        'release-windows-x86_64',
         'native-linux-trial-x64-${{ github.sha }}',
         'native-linux-trial-arm64-${{ github.sha }}',
     ], 'Collect only the exact direct-download packages for this commit');

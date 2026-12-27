@@ -83,143 +83,84 @@ jobs:
             docker image rm "podlord-native-ci:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           fi
   windows:
-    name: 🪟 Windows x64 build and smoke
-    runs-on: windows-2022
-    timeout-minutes: 90
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - name: 🧑‍💻 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: { persist-credentials: false }
-      - name: 🐍 Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: '3.13'
-      - name: 🧰 Install official Qt and verified yaml-cpp
-        run: |
-          $ErrorActionPreference = 'Stop'
-          # aqtinstall 3.3.0 assumes the pre-6.11 Qt archive layout.
-          python -m pip install git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b
-          if ($LASTEXITCODE -ne 0) { throw 'Could not install the Qt installer.' }
-          aqt install-qt windows desktop 6.11.3 win64_msvc2022_64 -m qtmultimedia qtwebsockets qtshadertools -O "$env:RUNNER_TEMP\qt"
-          if ($LASTEXITCODE -ne 0) { throw 'Could not install Qt 6.11.3 for MSVC 2022.' }
-          $archive = Join-Path $env:RUNNER_TEMP 'yaml-cpp-0.9.0.tar.gz'
-          Invoke-WebRequest 'https://github.com/jbeder/yaml-cpp/archive/refs/tags/yaml-cpp-0.9.0.tar.gz' -OutFile $archive
-          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '25cb043240f828a8c51beb830569634bc7ac603978e0f69d6b63558dadefd49a') {
-            throw 'yaml-cpp archive checksum mismatch.'
-          }
-          $source = Join-Path $env:RUNNER_TEMP 'yaml-cpp-source'
-          New-Item -ItemType Directory -Path $source | Out-Null
-          tar -xzf $archive --strip-components=1 -C $source
-          if ($LASTEXITCODE -ne 0) { throw 'Could not extract yaml-cpp.' }
-          $install = Join-Path $env:RUNNER_TEMP 'yaml-cpp-install'
-          cmake -S $source -B "$env:RUNNER_TEMP\yaml-cpp-build" -G 'Visual Studio 17 2022' -A x64 -DCMAKE_INSTALL_PREFIX="$install" -DYAML_BUILD_SHARED_LIBS=OFF -DYAML_CPP_BUILD_TESTS=OFF -DYAML_CPP_BUILD_TOOLS=OFF
-          if ($LASTEXITCODE -ne 0) { throw 'Could not configure yaml-cpp.' }
-          cmake --build "$env:RUNNER_TEMP\yaml-cpp-build" --config Release --parallel 4
-          if ($LASTEXITCODE -ne 0) { throw 'Could not build yaml-cpp.' }
-          cmake --install "$env:RUNNER_TEMP\yaml-cpp-build" --config Release
-          if ($LASTEXITCODE -ne 0) { throw 'Could not install yaml-cpp.' }
-      - name: 🧰 Install and exercise the upstream Qt Quick shutdown correction
-        run: |
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-          $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($vs)) { throw 'MSVC 2022 development tools are required.' }
-          & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
-          $null = Get-Command cl, ninja -ErrorAction Stop
-          # Preserve the official SDK's Vulkan-enabled RHI during the source rebuild.
-          $archive = Join-Path $env:RUNNER_TEMP 'vulkan-headers-1.4.363.0.tar.gz'
-          Invoke-WebRequest 'https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/vulkan-sdk-1.4.363.0.tar.gz' -OutFile $archive
-          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '4a078be12bef21cfebc09d878b77a63cff9d68f899254a0b00d0e37ef73e7f7e') {
-            throw 'Vulkan headers archive checksum mismatch.'
-          }
-          $headers = Join-Path $env:RUNNER_TEMP 'vulkan-headers'
-          New-Item -ItemType Directory -Path $headers | Out-Null
-          tar -xzf $archive --strip-components=1 -C $headers
-          if ($LASTEXITCODE -ne 0) { throw 'Could not extract Vulkan development headers.' }
-          $env:INCLUDE = "$headers/include;$env:INCLUDE"
-          $qt = Join-Path $env:RUNNER_TEMP 'qt/6.11.3/msvc2022_64'
-          cmake "-DQT_SDK_PREFIX=$qt" "-DWORK_ROOT=$env:RUNNER_TEMP/qt-quick-fix" -P scripts/qt-quick-shutdown.cmake
-          if ($LASTEXITCODE -ne 0) { throw 'Could not build the pinned Qt Quick shutdown correction.' }
-          cmake -S native/tests/qt_shutdown -B "$env:RUNNER_TEMP/qt-shutdown-check" -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_PREFIX_PATH=$qt"
-          if ($LASTEXITCODE -ne 0) { throw 'Could not configure the Qt shutdown regression.' }
-          cmake --build "$env:RUNNER_TEMP/qt-shutdown-check" --config Release --parallel 2
-          if ($LASTEXITCODE -ne 0) { throw 'Could not build the Qt shutdown regression.' }
-          ctest --test-dir "$env:RUNNER_TEMP/qt-shutdown-check" -C Release --output-on-failure
-          if ($LASTEXITCODE -ne 0) { throw 'The Qt image-thread shutdown regression failed.' }
-      - name: 🔨 Build native Windows application and tests
-        env:
-          PODLORD_TEST_MACHINE_ROOT: '1'
-          WINDOWS_STORE: ${{ inputs.windows_store && 'ON' || 'OFF' }}
-        run: |
-          $qt = Join-Path $env:RUNNER_TEMP 'qt\6.11.3\msvc2022_64'
-          $yaml = Join-Path $env:RUNNER_TEMP 'yaml-cpp-install'
-          $build = Join-Path $env:RUNNER_TEMP 'podlord-windows-build'
-          cmake -S native -B $build -G 'Visual Studio 17 2022' -A x64 -DCMAKE_PREFIX_PATH="$qt;$yaml" -DBUILD_TESTING=ON -DPODLORD_COVERAGE=OFF -DPODLORD_WINDOWS_STORE=$env:WINDOWS_STORE
-          if ($LASTEXITCODE -ne 0) { throw 'Could not configure the native Windows app.' }
-          # Check the same disposable store fixture before spending time compiling.
-          # This does not replace the extracted application's full TLS probes below.
-          $sslEntry = @(Select-String -LiteralPath (Join-Path $build 'CMakeCache.txt') -Pattern '^OPENSSL_INCLUDE_DIR:[^=]+=(.+)$')
-          if ($sslEntry.Count -ne 1) { throw 'Expected one actual OpenSSL include directory.' }
-          $openssl = Join-Path (Split-Path -Parent $sslEntry[0].Matches[0].Groups[1].Value) 'bin\openssl.exe'
-          node scripts/test-native-tls.cjs --check-system-store $openssl *> "$env:RUNNER_TEMP\podlord-windows-certificate-store.log"
-          $storeStatus = $LASTEXITCODE
-          Get-Content -LiteralPath "$env:RUNNER_TEMP\podlord-windows-certificate-store.log"
-          if ($storeStatus -ne 0) { throw 'The disposable Windows certificate-store fixture failed before compilation.' }
-          cmake --build $build --config Release --parallel 4
-          if ($LASTEXITCODE -ne 0) { throw 'Could not build the native Windows app and tests.' }
-          if (!(Test-Path "$build\Release\podlord-native.exe")) { throw 'The native Windows app is missing.' }
-      - name: 🧪 Exercise public Windows smoke paths
-        run: |
-          $qt = Join-Path $env:RUNNER_TEMP 'qt\6.11.3\msvc2022_64'
-          $env:PATH = "$qt\bin;$env:PATH"
-          $env:QT_PLUGIN_PATH = "$qt\plugins"
-          $env:QML_IMPORT_PATH = "$qt\qml"
-          $env:QT_QPA_PLATFORM = 'offscreen'
-          $env:QT_QUICK_BACKEND = 'software'
-          $env:QT_QUICK_CONTROLS_STYLE = 'Basic'
-          ctest --test-dir "$env:RUNNER_TEMP\podlord-windows-build" -C Release --parallel 4 --output-on-failure -R '^native\.(metrics\.|notifications\.(permission_and_incidents|click_opens_inspector|reopen_context_from_click)$|window\.(active|close_isolation)_Basic$|ui\.empty_brand_Basic$|sessions\.empty_profile$|sources\.success$)'
-          if ($LASTEXITCODE -ne 0) { throw 'Native Windows public smoke tests failed.' }
-          ctest --test-dir "$env:RUNNER_TEMP\podlord-windows-build" -C Release --output-on-failure -L 'audio_decode|audio_failure'
-          if ($LASTEXITCODE -ne 0) { throw 'Native Windows silent audio tests failed.' }
-      - name: 🔍 Verify the Store About view and disabled direct updater
-        if: inputs.windows_store
-        run: |
-          $qt = Join-Path $env:RUNNER_TEMP 'qt\6.11.3\msvc2022_64'
-          $env:PATH = "$qt\bin;$env:PATH"
-          ctest --test-dir "$env:RUNNER_TEMP\podlord-windows-build" -C Release --output-on-failure --no-tests=error -L '^store$'
-          if ($LASTEXITCODE -ne 0) { throw 'Windows Store channel tests failed.' }
-      - name: 🚀 Deploy and start isolated native Windows package
-        env:
-          PODLORD_TEST_MACHINE_ROOT: '1'
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $qt = Join-Path $env:RUNNER_TEMP 'qt\6.11.3\msvc2022_64'
-          $build = Join-Path $env:RUNNER_TEMP 'podlord-windows-build'
-          $package = Join-Path $env:RUNNER_TEMP 'podlord-windows-package'
-          $evidence = Join-Path $env:RUNNER_TEMP 'podlord-windows-package-evidence'
-          $archive = Join-Path $env:RUNNER_TEMP 'podlord-windows-x64.zip'
-          node --test scripts/test-native-windows-package.cjs
-          if ($LASTEXITCODE -ne 0) { throw 'Windows package CLI checks failed.' }
-          & ./scripts/check-native-windows-package.ps1 `
-            -BuildDirectory $build -QtDirectory $qt `
-            -PackageDirectory $package -ArchivePath $archive `
-            -EvidenceDirectory $evidence
-          Copy-Item "$evidence\software-Fusion.stderr.log" "$env:RUNNER_TEMP\podlord-windows-package-stderr.log"
-      - name: 📤 Retain Windows smoke evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: ${{ inputs.windows_store && 'store-windows-x64' || format('native-windows-x64-{0}', github.sha) }}
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            ${{ runner.temp }}/podlord-windows-build/Testing/Temporary/LastTest.log
-            ${{ runner.temp }}/podlord-windows-package-stderr.log
-            ${{ runner.temp }}/podlord-windows-certificate-store.log
-            ${{ runner.temp }}/podlord-windows-package-evidence/
-            ${{ runner.temp }}/podlord-windows-x64.zip
+    name: 🪟 Windows
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_windows_build.yml@c9fdce9ef3c12d1ba6d4ddb26937056478184119
+    with:
+      ref: ${{ github.sha }}
+      version: ${{ inputs.version }}
+      store_build: ${{ inputs.windows_store }}
+      qt_version: '6.11.3'
+      qt_modules: qtmultimedia qtwebsockets qtshadertools
+      cache_inputs: '[".github/workflows/native.yml", "scripts/qt-quick-shutdown.cmake", "scripts/patches/qtdeclarative-6.11.3-shutdown.diff"]'
+      cache_paths: build/windows-deps
+      prepare_command: |
+        $PSNativeCommandUseErrorActionPreference = $true
+        function Expand-Verified($url, $hash, $folder) {
+          $archive = "$folder.tar.gz"
+          Invoke-WebRequest $url -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $hash) { throw "Invalid checksum: $archive" }
+          New-Item -ItemType Directory -Path $folder | Out-Null
+          tar -xzf $archive --strip-components=1 -C $folder
+        }
+        $deps = "$env:GITHUB_WORKSPACE/build/windows-deps"
+        New-Item -ItemType Directory -Force -Path $deps | Out-Null
+        $yaml = "$deps/yaml-cpp"
+        if (!(Test-Path "$yaml/lib/cmake/yaml-cpp/yaml-cpp-config.cmake")) {
+          Expand-Verified 'https://github.com/jbeder/yaml-cpp/archive/refs/tags/yaml-cpp-0.9.0.tar.gz' '25cb043240f828a8c51beb830569634bc7ac603978e0f69d6b63558dadefd49a' "$env:RUNNER_TEMP/yaml-src"
+          cmake -S "$env:RUNNER_TEMP/yaml-src" -B "$env:RUNNER_TEMP/yaml-build" -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_INSTALL_PREFIX=$yaml" -DYAML_BUILD_SHARED_LIBS=OFF -DYAML_CPP_BUILD_TESTS=OFF -DYAML_CPP_BUILD_TOOLS=OFF
+          cmake --build "$env:RUNNER_TEMP/yaml-build" --config Release --parallel 4
+          cmake --install "$env:RUNNER_TEMP/yaml-build" --config Release
+        }
+        # The Qt Quick shutdown backport must keep the SDK's Vulkan runtime support.
+        $headers = "$env:RUNNER_TEMP/vulkan-headers"
+        Expand-Verified 'https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/vulkan-sdk-1.4.363.0.tar.gz' '4a078be12bef21cfebc09d878b77a63cff9d68f899254a0b00d0e37ef73e7f7e' $headers
+        $env:INCLUDE = "$headers/include;$env:INCLUDE"
+        $qt = $env:QT_ROOT_DIR
+        cmake "-DQT_SDK_PREFIX=$qt" "-DWORK_ROOT=$env:RUNNER_TEMP/qt-quick-fix" -P scripts/qt-quick-shutdown.cmake
+        cmake -S native/tests/qt_shutdown -B "$env:RUNNER_TEMP/qt-shutdown-check" -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_PREFIX_PATH=$qt"
+        cmake --build "$env:RUNNER_TEMP/qt-shutdown-check" --config Release --parallel 2
+        ctest --test-dir "$env:RUNNER_TEMP/qt-shutdown-check" -C Release --output-on-failure --no-tests=error
+      build_command: |
+        $PSNativeCommandUseErrorActionPreference = $true
+        $env:PODLORD_TEST_MACHINE_ROOT = '1'
+        $qt = $env:QT_ROOT_DIR
+        $yaml = "$env:GITHUB_WORKSPACE/build/windows-deps/yaml-cpp"
+        $build = "$env:USERPROFILE/podlord-windows-build"
+        cmake -S native -B $build -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_PREFIX_PATH=$qt;$yaml" "-DPODLORD_VERSION=$env:VERSION" -DBUILD_TESTING=ON -DPODLORD_COVERAGE=OFF -DPODLORD_WINDOWS_STORE=${{ inputs.windows_store && 'ON' || 'OFF' }}
+        # Fail before compiling if the disposable TLS fixture cannot use the system store.
+        $sslEntry = @(Select-String -LiteralPath (Join-Path $build 'CMakeCache.txt') -Pattern '^OPENSSL_INCLUDE_DIR:[^=]+=(.+)$')
+        if ($sslEntry.Count -ne 1) { throw 'Expected one actual OpenSSL include directory.' }
+        $openssl = Join-Path (Split-Path -Parent $sslEntry[0].Matches[0].Groups[1].Value) 'bin\openssl.exe'
+        node scripts/test-native-tls.cjs --check-system-store $openssl 2>&1 | Tee-Object "$env:USERPROFILE/podlord-windows-certificate-store.log"
+        cmake --build $build --config Release --parallel 4
+        if (!(Test-Path "$build/Release/podlord-native.exe")) { throw 'The native Windows app is missing.' }
+      test_command: |
+        $PSNativeCommandUseErrorActionPreference = $true
+        $qt = $env:QT_ROOT_DIR
+        $env:PATH = "$qt\bin;$env:PATH"
+        $env:QT_PLUGIN_PATH = "$qt\plugins"
+        $env:QML_IMPORT_PATH = "$qt\qml"
+        $env:QT_QPA_PLATFORM = 'offscreen'
+        $env:QT_QUICK_BACKEND = 'software'
+        $env:QT_QUICK_CONTROLS_STYLE = 'Basic'
+        ctest --test-dir "$env:USERPROFILE/podlord-windows-build" -C Release --parallel 4 --no-tests=error --output-on-failure -R '^native\.(metrics\.|notifications\.(permission_and_incidents|click_opens_inspector|reopen_context_from_click)$|window\.(active|close_isolation)_Basic$|ui\.empty_brand_Basic$|sessions\.empty_profile$|sources\.success$)'
+        ctest --test-dir "$env:USERPROFILE/podlord-windows-build" -C Release --output-on-failure --no-tests=error -L 'audio_decode|audio_failure'
+        if ('${{ inputs.windows_store }}' -eq 'true') {
+          ctest --test-dir "$env:USERPROFILE/podlord-windows-build" -C Release --output-on-failure --no-tests=error -L '^store$'
+        }
+      package_command: |
+        $PSNativeCommandUseErrorActionPreference = $true
+        $env:PODLORD_TEST_MACHINE_ROOT = '1'
+        node --test scripts/test-native-windows-package.cjs
+        & ./scripts/check-native-windows-package.ps1 `
+          -BuildDirectory "$env:USERPROFILE/podlord-windows-build" -QtDirectory $env:QT_ROOT_DIR `
+          -PackageDirectory "$env:RUNNER_TEMP/podlord-windows-package" -ArchivePath "$env:USERPROFILE/podlord-windows-x64.zip" `
+          -EvidenceDirectory "$env:USERPROFILE/podlord-windows-package-evidence"
+      package_paths: ~/podlord-windows-x64.zip
+      report_paths: |
+        ~/podlord-windows-build/Testing/Temporary/LastTest.log
+        ~/podlord-windows-certificate-store.log
+        ~/podlord-windows-package-evidence/
   macos:
     if: '!inputs.windows_store'
     name: 🍎 macOS · ${{ matrix.runner }}

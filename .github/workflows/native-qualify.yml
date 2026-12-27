@@ -55,8 +55,8 @@ jobs:
       - name: 📥 Download Windows x64
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: native-windows-x64-${{ github.sha }}
-          path: native-input/native-windows-x64-${{ github.sha }}
+          name: release-windows-x86_64
+          path: native-input/release-windows-x86_64
       - name: 📥 Download Linux x64
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -76,7 +76,7 @@ jobs:
           mkdir native-candidate
           cp "native-input/native-package-direct-macos-latest-$SOURCE_COMMIT/native-package/podlord-native.zip" native-candidate/podlord-native-macos-arm64.zip
           cp "native-input/native-package-direct-macos-15-intel-$SOURCE_COMMIT/native-package/podlord-native.zip" native-candidate/podlord-native-macos-x64.zip
-          cp "native-input/native-windows-x64-$SOURCE_COMMIT/podlord-windows-x64.zip" native-candidate/podlord-native-win-x64.zip
+          cp "native-input/release-windows-x86_64/podlord-windows-x64.zip" native-candidate/podlord-native-win-x64.zip
           for arch in x64 arm64; do
             cp "native-input/native-linux-trial-$arch-$SOURCE_COMMIT/package/podlord-native-linux-$arch.tar.gz" "native-candidate/podlord-native-linux-$arch.tar.gz"
           done
