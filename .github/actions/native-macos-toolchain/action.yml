@@ -38,17 +38,7 @@ runs:
     - name: Resolve exact macOS toolchain cache identity
       id: macos-toolchain-key
       shell: sh
-      run: |
-        set -eu
-        xcode=$(xcodebuild -version)
-        sdk_path=$(xcrun --sdk macosx --show-sdk-path)
-        sdk_version=$(xcrun --sdk macosx --show-sdk-version)
-        compiler=$(xcrun --sdk macosx clang --version)
-        cmake_version=$(cmake --version)
-        abi=$(printf '%s\n%s\n%s\n%s\n%s\n' "$xcode" "$sdk_path" "$sdk_version" "$compiler" "$cmake_version" | shasum -a 256 | awk '{print $1}')
-        printf 'xcode=%s\nmacos-sdk=%s (%s)\ncompiler=%s\ncmake=%s\nabi=%s\n' \
-          "$xcode" "$sdk_version" "$sdk_path" "$compiler" "$cmake_version" "$abi" | tee "$RUNNER_TEMP/native-macos-cache-inputs.log"
-        printf 'abi=%s\n' "$abi" >> "$GITHUB_OUTPUT"
+      run: sh scripts/install-native-macos-toolchain.sh --cache-key macosx >> "$GITHUB_OUTPUT"
     - name: Restore exact public macOS toolchain
       id: macos-toolchain-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
