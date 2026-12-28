@@ -15,17 +15,25 @@ set -- -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES="$(uname -m
 "$sdk/qt/bin/qt-cmake" -S native -B "$build" -G Xcode "$@"
 cmake --build "$build" --config Release --target workspace_ui_test --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 
-runtime=$(xcrun simctl list runtimes available -j | jq -er '[.runtimes[] | select(.identifier | startswith("com.apple.CoreSimulator.SimRuntime.iOS-"))] | max_by(.version | split(".") | map(tonumber)) | .identifier')
-# Apple requires the large display. A Pro without Max only fills the optional medium slot.
-iphone=$(xcrun simctl list devicetypes -j | jq -er '[.devicetypes[] | select(.name | test("^iPhone (17|16) Pro Max$"))] | last | .identifier')
-ipad=$(xcrun simctl list devicetypes -j | jq -er '[.devicetypes[] | select(.name | test("^iPad Pro 13-inch"))] | last | .identifier')
+# Global device types can be incompatible with the installed runtime.
+# The large Pro Max and 13-inch iPad fill the two mandatory listing slots.
+targets=$(xcrun simctl list runtimes available -j | jq -er '
+    def device(pattern): [.supportedDeviceTypes[]? | select(.name | test(pattern)) | .identifier] | last;
+    [.runtimes[] | select(.isAvailable and (.identifier | startswith("com.apple.CoreSimulator.SimRuntime.iOS-")))
+     | {runtime:.identifier, version:(.version | split(".") | map(tonumber)),
+        iphone:device("^iPhone (17|16) Pro Max$"), ipad:device("^iPad Pro 13-inch")}
+     | select(.iphone and .ipad)]
+    | max_by(.version) // error("No available iOS runtime supports both required displays")')
+runtime=$(printf '%s\n' "$targets" | jq -er '.runtime')
+iphone=$(printf '%s\n' "$targets" | jq -er '.iphone')
+ipad=$(printf '%s\n' "$targets" | jq -er '.ipad')
 capture() (
     set -eu
     family=$1
+    printf 'Creating %s using %s on %s\n' "$family" "$2" "$runtime"
     device=$(xcrun simctl create "PodLord $family" "$2" "$runtime")
     trap 'xcrun simctl shutdown "$device" >/dev/null 2>&1 || true
           xcrun simctl delete "$device"' EXIT
-    xcrun simctl boot "$device" --arch="$(uname -m)"
     xcrun simctl bootstatus "$device" -b
     xcrun simctl install "$device" "$build/Release-iphonesimulator/workspace_ui_test.app"
     data=$(xcrun simctl get_app_container "$device" berlin.yuna.podlord.tests data)

@@ -74,8 +74,8 @@ jobs:
           printf 'abi=%s\n' "$abi" >> "$GITHUB_OUTPUT"
       - name: Restore exact public iOS toolchain
         id: ios-toolchain-cache
-        uses: actions/cache@v6
-        with:
+        uses: actions/cache/restore@v6
+        with: &toolchain
           key: native-ios-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain-key.outputs.abi }}-${{ hashFiles('scripts/install-native-macos-toolchain.sh', 'scripts/build-native-ios-toolchain.sh', 'scripts/install-native-ios-privacy.cmake', 'native/ios/*Privacy.xcprivacy', 'scripts/qt-quick-shutdown.cmake', 'scripts/patches/qtdeclarative-6.11.3-shutdown.diff', 'native/tests/qt_shutdown/**') }}
           path: |
             ${{ runner.temp }}/native-toolchain/qt
@@ -127,6 +127,10 @@ jobs:
         run: |
           CMAKE_BUILD_PARALLEL_LEVEL=4 sh scripts/build-native-ios-toolchain.sh "$TARGET_SDK" \
             "$RUNNER_TEMP/native-toolchain/qt-sdk" "$RUNNER_TEMP/native-ios-toolchain" > "$RUNNER_TEMP/native-ios-toolchain.log" 2>&1 || { tail -40 "$RUNNER_TEMP/native-ios-toolchain.log"; exit 1; }
+      - name: Preserve the compiled public SDK before starting the simulators
+        if: steps.ios-toolchain-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with: *toolchain
       - name: Capture the resources view on both simulator families
         if: inputs.capture_listing
         run: sh scripts/ios-store-screenshots.sh
