@@ -1,12 +1,25 @@
 #!/bin/sh
 set -eu
 umask 077
+if [ "$#" -eq 2 ] && [ "$1" = --cache-key ]; then
+    case "$2" in macosx) platform=macos ;; iphoneos) platform=ios ;; *) printf 'Expected macosx or iphoneos.\n' >&2; exit 2 ;; esac
+    xcode=$(xcodebuild -version)
+    sdk_path=$(xcrun --sdk "$2" --show-sdk-path)
+    sdk_version=$(xcrun --sdk "$2" --show-sdk-version)
+    compiler=$(xcrun --sdk "$2" clang --version)
+    cmake_version=$(cmake --version)
+    abi=$(printf '%s\n' "$xcode" "$sdk_path" "$sdk_version" "$compiler" "$cmake_version" | shasum -a 256)
+    printf 'xcode=%s\n%s-sdk=%s (%s)\ncompiler=%s\ncmake=%s\nabi=%s\n' \
+        "$xcode" "${2%x}" "$sdk_version" "$sdk_path" "$compiler" "$cmake_version" "${abi%% *}" > "$RUNNER_TEMP/native-$platform-cache-inputs.log"
+    printf 'abi=%s\n' "${abi%% *}"
+    exit 0
+fi
 MODE=install
 if [ "$#" -eq 2 ]; then
     case "$1" in --check|--restore) MODE=${1#--}; shift ;; esac
 fi
 if [ "$#" -ne 1 ]; then
-    printf 'Usage: %s [--check|--restore] /absolute/toolchain-directory\n' "$0" >&2
+    printf 'Usage: %s [--check|--restore] /absolute/toolchain-directory | --cache-key macosx|iphoneos\n' "$0" >&2
     exit 2
 fi
 case "$1" in /*) TARGET=$1 ;; *) printf 'Toolchain directory must be absolute.\n' >&2; exit 2 ;; esac
@@ -15,7 +28,7 @@ YAML_VERSION=0.9.0
 YAML_SHA=25cb043240f828a8c51beb830569634bc7ac603978e0f69d6b63558dadefd49a
 SSL_VERSION=3.5.10
 SSL_SHA=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 PATCH_SHA=$(shasum -a 256 "$SCRIPT_DIR/patches/qtdeclarative-6.11.3-shutdown.diff" | awk '{print $1}')
 # OpenSSL embeds absolute library paths. Only rebuild a relocated installation.
 build_openssl() (
