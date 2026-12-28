@@ -85,7 +85,10 @@ bool saveShellFrame(QQuickWindow* window,const QString& scenario,QQuickItem* tar
     QSignalSpy frames(window,&QQuickWindow::frameSwapped); window->update();
     if (!waitFor([&] { return !frames.isEmpty(); }) || !QDir().mkpath(output)) return false;
     const auto path = output+"/"+scenario+"-"+qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE")+".png";
-    if (!target) return window->grabWindow().save(path);
+    if (!target) {
+        const auto image = window->grabWindow();
+        return scenario == "store_screenshot" ? image.convertToFormat(QImage::Format_RGB32).save(path) : image.save(path);
+    }
     const auto grab = target->grabToImage();
     return grab && waitFor([&] { return !grab->image().isNull(); }) && grab->image().save(path);
 }

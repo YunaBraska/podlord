@@ -16,7 +16,8 @@ set -- -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES="$(uname -m
 cmake --build "$build" --config Release --target workspace_ui_test --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 
 runtime=$(xcrun simctl list runtimes available -j | jq -er '[.runtimes[] | select(.identifier | startswith("com.apple.CoreSimulator.SimRuntime.iOS-"))] | max_by(.version | split(".") | map(tonumber)) | .identifier')
-iphone=$(xcrun simctl list devicetypes -j | jq -er '[.devicetypes[] | select(.name | test("^iPhone (17 Pro|16 Pro)$"))] | last | .identifier')
+# Apple requires the large display. A Pro without Max only fills the optional medium slot.
+iphone=$(xcrun simctl list devicetypes -j | jq -er '[.devicetypes[] | select(.name | test("^iPhone (17|16) Pro Max$"))] | last | .identifier')
 ipad=$(xcrun simctl list devicetypes -j | jq -er '[.devicetypes[] | select(.name | test("^iPad Pro 13-inch"))] | last | .identifier')
 capture() (
     set -eu
