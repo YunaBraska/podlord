@@ -85,10 +85,17 @@ bool saveShellFrame(QQuickWindow* window,const QString& scenario,QQuickItem* tar
     QSignalSpy frames(window,&QQuickWindow::frameSwapped); window->update();
     if (!waitFor([&] { return !frames.isEmpty(); }) || !QDir().mkpath(output)) return false;
     const auto path = output+"/"+scenario+"-"+qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE")+".png";
-    if (!target) {
-        const auto image = window->grabWindow();
-        return scenario == "store_screenshot" ? image.convertToFormat(QImage::Format_RGB32).save(path) : image.save(path);
+    if (scenario == "store_screenshot") {
+        // Qt's window excludes the iOS system bars. Keep this frame visible
+        // until simctl returns the native display pixels, without resizing.
+        QFile ready(output + "/ready");
+        if (!ready.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return false;
+        ready.close();
+        const auto screen = output + "/display.png";
+        return waitFor([&] { return QFile::exists(screen); }, 30000)
+            && QImage(screen).convertToFormat(QImage::Format_RGB32).save(path);
     }
+    if (!target) return window->grabWindow().save(path);
     const auto grab = target->grabToImage();
     return grab && waitFor([&] { return !grab->image().isNull(); }) && grab->image().save(path);
 }
@@ -258,6 +265,12 @@ public:
                         const bool second = !url.query().isEmpty() && url.query().contains("continue=");
                         const QString token = second && scenario != "repeated_page" ? "" : "next token";
                         document = {{"metadata", QJsonObject{{"continue", token}}}, {"items", QJsonArray{pod(second ? "bravo" : "alpha")}}};
+                        if (scenario == "store_screenshot") {
+                            QJsonArray replicas;
+                            for (const auto& name : QStringList{"api", "auth", "cache", "cart", "db", "jobs", "mail", "proxy", "queue", "sync", "web"})
+                                replicas.append(pod(name + (second ? "-1" : "-0")));
+                            document["items"] = replicas;
+                        }
                         if (scenario == "technology_radar" || scenario == "technology_map_focus" || scenario == "technology_table_focus" || scenario == "technology_refresh" || scenario == "technology_change_pulse" || scenario == "technology_context_switch") {
                             auto observed = pod(second ? "bravo" : "alpha");
                             const auto image = scenario == "technology_context_switch"
@@ -1929,9 +1942,10 @@ bool execute(const QString& requestedScenario) {
     if (!waitFor([&] { return !workspace.busy() && !workspace.currentSession().isEmpty(); },10000)) return false;
     if (scenario == "store_screenshot") {
         return waitFor([&] { return workspace.initialSyncComplete() && !workspace.syncLoading()
-                                 && workspace.totalResourceCount() > 0; }, 15000)
+                                 && workspace.totalResourceCount() == 22; }, 15000)
             && workspace.setWorkspacePage("resources")
-            && waitFor([&] { return workspace.workspacePage() == "resources" && !workspace.busy(); })
+            && waitFor([&] { return workspace.workspacePage() == "resources" && !workspace.busy()
+                                 && workspace.resourceCount() == workspace.totalResourceCount(); })
             && saveShellFrame(window, scenario);
     }
     if (scenario == "technology_initial_indexing") {

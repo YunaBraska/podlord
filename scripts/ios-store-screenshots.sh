@@ -27,6 +27,12 @@ targets=$(xcrun simctl list runtimes available -j | jq -er '
 runtime=$(printf '%s\n' "$targets" | jq -er '.runtime')
 iphone=$(printf '%s\n' "$targets" | jq -er '.iphone')
 ipad=$(printf '%s\n' "$targets" | jq -er '.ipad')
+check_image() {
+    actual=$(sips -g pixelWidth -g pixelHeight -g hasAlpha "$1" |
+        awk '/pixelWidth:/ {w=$2} /pixelHeight:/ {h=$2} /hasAlpha:/ {a=$2} END {print w "x" h ":" a}')
+    printf '%s: %s (expected %s:no)\n' "$1" "$actual" "$2"
+    test "$actual" = "$2:no"
+}
 capture() (
     set -eu
     family=$1
@@ -37,11 +43,27 @@ capture() (
     xcrun simctl bootstatus "$device" -b
     xcrun simctl install "$device" "$build/Release-iphonesimulator/workspace_ui_test.app"
     data=$(xcrun simctl get_app_container "$device" berlin.yuna.podlord.tests data)
-    SIMCTL_CHILD_QT_QUICK_CONTROLS_STYLE=Basic SIMCTL_CHILD_PODLORD_SHELL_EVIDENCE="$data/Documents" \
-        xcrun simctl launch --console "$device" berlin.yuna.podlord.tests store_screenshot
+    dir="$data/Documents"
+    SIMCTL_CHILD_QT_QUICK_CONTROLS_STYLE=Basic SIMCTL_CHILD_PODLORD_SHELL_EVIDENCE="$dir" \
+        xcrun simctl launch --console "$device" berlin.yuna.podlord.tests store_screenshot &
+    driver=$!
+    elapsed=0
+    until test -f "$dir/ready"; do
+        if ! kill -0 "$driver" 2>/dev/null || test "$elapsed" -ge 120; then
+            printf '%s did not present its resource list.\n' "$family" >&2
+            exit 1
+        fi
+        sleep 1
+        elapsed=$((elapsed + 1))
+    done
+    # Capture the entire display including the system bars. Publish the file to
+    # the waiting test only after simctl has finished writing the PNG.
+    xcrun simctl io "$device" screenshot --type=png "$dir/capturing.png"
+    mv "$dir/capturing.png" "$dir/display.png"
+    wait "$driver"
     mkdir -p "$out/$family"
-    cp "$data/Documents/store_screenshot-Basic.png" "$out/$family/resources.png"
-    sips -g pixelWidth -g pixelHeight "$out/$family/resources.png"
+    cp "$dir/store_screenshot-Basic.png" "$out/$family/resources.png"
+    check_image "$out/$family/resources.png" "$3"
 )
-capture iphone "$iphone"
-capture ipad "$ipad"
+capture iphone "$iphone" 1320x2868
+capture ipad "$ipad" 2064x2752
