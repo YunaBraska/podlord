@@ -969,9 +969,17 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
             return waitFor([&] { return selected()==baseline.first().toMap()["name"].toString(); }) && server.requests==0;
         }
         if (scenario=="reference_sound_preview") {
-            if (!item(window,"previewAlertSound")->isEnabled() || item(window,"alertSound")->isEnabled()) return false;
+            const auto previewReady = [&](bool enabled) {
+                return waitFor([&] {
+                    const auto* preview = item(window, "previewAlertSound");
+                    const auto* choice = item(window, "alertSound");
+                    return preview && choice && preview->isEnabled() == enabled && !choice->isEnabled();
+                });
+            };
+            if (!previewReady(true)) return setupFailure("sound-preview-enabled");
             if (!workspace.alerts()->setPreferences(true,workspace.alerts()->reducedMotion()) || !settle()) return false;
-            return !item(window,"previewAlertSound")->isEnabled() && server.requests==0;
+            if (!previewReady(false)) return setupFailure("sound-preview-muted");
+            return server.requests == 0;
         }
 
         if (scenario.startsWith("reference_sound_control_")) {
