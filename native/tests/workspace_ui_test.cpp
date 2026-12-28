@@ -1924,6 +1924,13 @@ bool execute(const QString& requestedScenario) {
     }
     if (!waitFor([&] { auto* action=item(window,openAction); return action && action->isVisible(); }) || !click(window,item(window,openAction))) { std::fputs("Open context action unavailable.\n",stderr); return false; }
     if (!waitFor([&] { return !workspace.busy() && !workspace.currentSession().isEmpty(); },10000)) return false;
+    if (scenario == "store_screenshot") {
+        return waitFor([&] { return workspace.initialSyncComplete() && !workspace.syncLoading()
+                                 && workspace.totalResourceCount() > 0; }, 15000)
+            && workspace.setWorkspacePage("resources")
+            && waitFor([&] { return workspace.workspacePage() == "resources" && !workspace.busy(); })
+            && saveShellFrame(window, scenario);
+    }
     if (scenario == "technology_initial_indexing") {
         if (!workspace.setWorkspacePage("technology")) return false;
         auto* empty = item(window, "technologyEmpty");

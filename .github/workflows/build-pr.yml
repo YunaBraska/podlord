@@ -7,6 +7,11 @@ on:
       - synchronize
       - reopened
   workflow_dispatch:
+    inputs:
+      capture_listing:
+        description: Capture the iPhone and iPad listing only
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -17,5 +22,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  listing:
+    if: github.event_name == 'workflow_dispatch' && inputs.capture_listing
+    uses: ./.github/workflows/native-ios.yml
+    with:
+      version: '2026.12.8'
+      capture_listing: true
   build:
+    if: github.event_name != 'workflow_dispatch' || !inputs.capture_listing
     uses: ./.github/workflows/ci.yml

@@ -3,6 +3,10 @@ name: Native iOS build
 on:
   workflow_call:
     inputs:
+      capture_listing:
+        description: Build the simulator driver without signing or publishing
+        type: boolean
+        default: false
       version:
         description: Three-part native application version.
         required: true
@@ -37,6 +41,7 @@ jobs:
         shell: sh
     env:
       PODLORD_VERSION: ${{ inputs.version }}
+      TARGET_SDK: ${{ inputs.capture_listing && 'iphonesimulator' || 'iphoneos' }}
     steps:
       - uses: actions/checkout@v7
       - name: Select latest stable Xcode
@@ -59,9 +64,9 @@ jobs:
         run: |
           set -eu
           xcode=$(xcodebuild -version)
-          sdk_path=$(xcrun --sdk iphoneos --show-sdk-path)
-          sdk_version=$(xcrun --sdk iphoneos --show-sdk-version)
-          compiler=$(xcrun --sdk iphoneos clang --version)
+          sdk_path=$(xcrun --sdk "$TARGET_SDK" --show-sdk-path)
+          sdk_version=$(xcrun --sdk "$TARGET_SDK" --show-sdk-version)
+          compiler=$(xcrun --sdk "$TARGET_SDK" clang --version)
           cmake_version=$(cmake --version)
           abi=$(printf '%s\n%s\n%s\n%s\n%s\n' "$xcode" "$sdk_path" "$sdk_version" "$compiler" "$cmake_version" | shasum -a 256 | awk '{print $1}')
           printf 'xcode=%s\niphoneos-sdk=%s (%s)\ncompiler=%s\ncmake=%s\nabi=%s\n' \
@@ -120,11 +125,22 @@ jobs:
       - name: Build iOS toolchain on cache miss
         if: steps.ios-toolchain-cache.outputs.cache-hit != 'true'
         run: |
-          CMAKE_BUILD_PARALLEL_LEVEL=4 sh scripts/build-native-ios-toolchain.sh iphoneos \
+          CMAKE_BUILD_PARALLEL_LEVEL=4 sh scripts/build-native-ios-toolchain.sh "$TARGET_SDK" \
             "$RUNNER_TEMP/native-toolchain/qt-sdk" "$RUNNER_TEMP/native-ios-toolchain" > "$RUNNER_TEMP/native-ios-toolchain.log" 2>&1 || { tail -40 "$RUNNER_TEMP/native-ios-toolchain.log"; exit 1; }
+      - name: Capture the resources view on both simulator families
+        if: inputs.capture_listing
+        run: sh scripts/ios-store-screenshots.sh
+      - name: Keep only the rendered PNGs
+        if: inputs.capture_listing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ios-listing
+          path: ${{ runner.temp }}/podlord-store-screenshots/*/*.png
+          retention-days: 7
+          if-no-files-found: error
       - name: Import App Store signing credentials
         id: signing
-        if: inputs.store_package == true
+        if: inputs.store_package && !inputs.capture_listing
         env:
           CERTIFICATE: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
@@ -166,6 +182,7 @@ jobs:
             printf 'profile_uuid=%s\n' "$profile_uuid"
           } >> "$GITHUB_OUTPUT"
       - name: Build iPhone and iPad application
+        if: '!inputs.capture_listing'
         id: app
         env:
           PODLORD_GKE_IOS_CLIENT_ID: ${{ vars.PODLORD_GKE_IOS_CLIENT_ID }}
@@ -245,11 +262,12 @@ jobs:
           printf 'package=%s\n' "$package" >> "$GITHUB_OUTPUT"
           printf 'iPhoneOS arm64 compile and iPhone/iPad bundle checks passed. Device runtime was not tested.\n' | tee -a "$log"
       - name: Check Apple Store bundle policy
+        if: '!inputs.capture_listing'
         uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@3101bdf00720d0a9fe92b36473ee02fd13c8e771
         with:
           package: ${{ steps.app.outputs.package }}
       - name: Upload signed iOS Store package
-        if: inputs.store_package == true
+        if: inputs.store_package && !inputs.capture_listing
         uses: actions/upload-artifact@v7
         with:
           name: ios-app-store-package
