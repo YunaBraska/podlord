@@ -383,11 +383,15 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
         if (!waitFor([&] { return item(window,"alertName") && item(window,"alertName")->isVisible(); })) return setupFailure("editor-ready");
         const auto selected = [&] { return item(window,"alertName")->property("text").toString(); };
         const auto baseline = rules();
+        const auto toggleAddedRule = [&] {
+            // Saving can relayout the table. Click the rendered row and verify activation.
+            return podlord::test::clickVisible(window,"toggleAlert_"+QString::number(baseline.size())) && settle();
+        };
         if (selected() != baseline.first().toMap()["name"].toString()) return setupFailure("initial-rule");
         if (scenario=="reference_valid_to_draft_restart" || scenario=="reference_disabled_to_draft_restart") {
             if (!click(window,"addAlert") || !type(window,"alertName","Editable custom") || !type(window,"alertExpression_0","alpha")
                 || !click(window,"saveAlert") || !settle()) return false;
-            if (scenario=="reference_disabled_to_draft_restart" && (!click(window,"toggleAlert_"+QString::number(baseline.size())) || !settle())) return false;
+            if (scenario=="reference_disabled_to_draft_restart" && !toggleAddedRule()) return false;
             if (!type(window,"alertExpression_0","") || !click(window,"saveAlert") || !settle()) return false;
             const auto draft=rules().last().toMap();
             if (!draft["draft"].toBool() || draft["enabled"].toBool()
@@ -405,7 +409,7 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
                 return waitFor([&] { auto* input=item(window,name); return input && input->property("text").toString()==value; });
             };
             const auto failed = [&](const char* stage) {
-                std::fprintf(stderr,"Alert draft flow failed at %s\\n",stage);
+                std::fprintf(stderr,"Alert draft flow failed at %s\n",stage);
                 return false;
             };
             if (!click(window,"addAlert")) return failed("create");
@@ -433,10 +437,10 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
                 return !enabled["enabled"].toBool()
                     && enabled["groups"].toList().first().toList().first().toMap()["expression"]=="alpha";
             })) return failed("verify-enabled-draft");
-            if (!click(window,"toggleAlert_"+QString::number(baseline.size())) || !settle()) return failed("enable");
+            if (!toggleAddedRule()) return failed("enable");
             if (!waitFor([&] {
                 const auto enabled=rules().last().toMap();
-                return !enabled["draft"].toBool() && enabled["enabled"].toBool()
+                return enabled["id"]==saved["id"] && !enabled["draft"].toBool() && enabled["enabled"].toBool()
                     && enabled["groups"].toList().first().toList().first().toMap()["expression"]=="alpha";
             })) return failed("verify-enabled-rule");
             return server.requests==0 || failed("unexpected-server-request");
@@ -599,8 +603,7 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
             const bool custom = scenario.endsWith("_unsaved") || scenario.endsWith("_disabled") || scenario.endsWith("_fallback") || scenario.endsWith("_percent") || invalid;
             if (custom && (!click(window, "addAlert") || !type(window, "alertName", "Unsaved preview")
                 || !type(window, "alertExpression_0", invalid ? "/[broken/" : scenario.endsWith("_fallback") ? "no-match" : scenario.endsWith("_unsaved") ? "zeta" : "alpha"))) return false;
-            if (scenario.endsWith("_disabled") && (!click(window,"saveAlert") || !settle()
-                || !click(window,"toggleAlert_"+QString::number(baseline.size())) || !settle())) return false;
+            if (scenario.endsWith("_disabled") && (!click(window,"saveAlert") || !settle() || !toggleAddedRule())) return false;
             const auto previewRules = rules();
             const auto rulesPath = profile + "/alert-rules.json";
             const bool hadRuleFile = QFile::exists(rulesPath);
@@ -966,9 +969,17 @@ bool run(const QString& scenario, const QString& realConfig={}, const QString& c
             return waitFor([&] { return selected()==baseline.first().toMap()["name"].toString(); }) && server.requests==0;
         }
         if (scenario=="reference_sound_preview") {
-            if (!item(window,"previewAlertSound")->isEnabled() || item(window,"alertSound")->isEnabled()) return false;
+            const auto previewReady = [&](bool enabled) {
+                return waitFor([&] {
+                    const auto* preview = item(window, "previewAlertSound");
+                    const auto* choice = item(window, "alertSound");
+                    return preview && choice && preview->isEnabled() == enabled && !choice->isEnabled();
+                });
+            };
+            if (!previewReady(true)) return setupFailure("sound-preview-enabled");
             if (!workspace.alerts()->setPreferences(true,workspace.alerts()->reducedMotion()) || !settle()) return false;
-            return !item(window,"previewAlertSound")->isEnabled() && server.requests==0;
+            if (!previewReady(false)) return setupFailure("sound-preview-muted");
+            return server.requests == 0;
         }
 
         if (scenario.startsWith("reference_sound_control_")) {

@@ -42,31 +42,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       # Only package inputs, not the Store bundles, SDKs or full preflight evidence.
-      - name: 📥 Download macOS ARM64
+      - name: 📥 Download direct desktop packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: native-package-direct-macos-latest-${{ github.sha }}
-          path: native-input/native-package-direct-macos-latest-${{ github.sha }}
-      - name: 📥 Download macOS Intel
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: native-package-direct-macos-15-intel-${{ github.sha }}
-          path: native-input/native-package-direct-macos-15-intel-${{ github.sha }}
-      - name: 📥 Download Windows x64
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: release-windows-x86_64
-          path: native-input/release-windows-x86_64
-      - name: 📥 Download Linux x64
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: native-linux-trial-x64-${{ github.sha }}
-          path: native-input/native-linux-trial-x64-${{ github.sha }}
-      - name: 📥 Download Linux ARM64
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: native-linux-trial-arm64-${{ github.sha }}
-          path: native-input/native-linux-trial-arm64-${{ github.sha }}
+          pattern: '{native-package-direct-macos-{latest,15-intel}-${{ github.sha }},release-windows-x86_64,native-linux-trial-{x64,arm64}-${{ github.sha }}}'
+          path: native-input
       - name: 📦 Collect verified native desktop candidates
         shell: sh
         env:

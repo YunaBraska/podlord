@@ -46,17 +46,7 @@ jobs:
         run: node --test scripts/test-native-ios-toolchain.cjs
       - name: 🔍 Resolve exact iOS toolchain cache identity
         id: toolchain-key
-        run: |
-          set -eu
-          xcode=$(xcodebuild -version)
-          sdk_path=$(xcrun --sdk iphoneos --show-sdk-path)
-          sdk_version=$(xcrun --sdk iphoneos --show-sdk-version)
-          compiler=$(xcrun --sdk iphoneos clang --version)
-          cmake_version=$(cmake --version)
-          abi=$(printf '%s\n%s\n%s\n%s\n%s\n' "$xcode" "$sdk_path" "$sdk_version" "$compiler" "$cmake_version" | shasum -a 256 | awk '{print $1}')
-          printf 'xcode=%s\niphoneos-sdk=%s (%s)\ncompiler=%s\ncmake=%s\nabi=%s\n' \
-            "$xcode" "$sdk_version" "$sdk_path" "$compiler" "$cmake_version" "$abi" | tee "$RUNNER_TEMP/native-ios-cache-inputs.log"
-          printf 'abi=%s\n' "$abi" >> "$GITHUB_OUTPUT"
+        run: sh scripts/install-native-macos-toolchain.sh --cache-key iphoneos >> "$GITHUB_OUTPUT"
       - name: 📥 Restore exact public iOS toolchain
         id: ios-toolchain-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

@@ -625,8 +625,7 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
     assert.doesNotMatch(action, /\bbrew (?:install|upgrade|link)\b/, 'Runner prerequisites must not be reinstalled.');
     for (const command of ['cmake --version', 'ninja --version', 'python3 --version',
         'node --test scripts/test-native-macos-toolchain.cjs scripts/test-native-store-packaging.cjs',
-        'xcodebuild -version', 'xcrun --sdk macosx --show-sdk-path', 'xcrun --sdk macosx --show-sdk-version',
-        'xcrun --sdk macosx clang --version', 'shasum -a 256',
+        'install-native-macos-toolchain.sh --cache-key macosx',
         '/bin/sh scripts/install-native-macos-toolchain.sh --check "$RUNNER_TEMP/native-toolchain"']) {
         assert.ok(action.includes(command), `Shared setup lost: ${command}`);
     }
@@ -705,16 +704,14 @@ test('native package consumers await the complete workflow and select their own 
     assert.match(windows, /workflows\/wc_cpp_windows_build\.yml@[a-f0-9]{40}/);
     assert.ok(windows.includes('store_build: ${{ inputs.windows_store }}'));
     assert.ok(windows.includes('package_paths: ~/podlord-windows-x64.zip'));
-    const downloaded = [...ciJob(qualification, 'candidate').matchAll(/^\s+name: ((?:native-|release-)[^\r\n]+)$/gm)]
-        .map(match => match[1]);
-    assert.deepEqual(downloaded, [
-        'native-package-direct-macos-latest-${{ github.sha }}',
-        'native-package-direct-macos-15-intel-${{ github.sha }}',
-        'release-windows-x86_64',
-        'native-linux-trial-x64-${{ github.sha }}',
-        'native-linux-trial-arm64-${{ github.sha }}',
-    ], 'Collect only the exact direct-download packages for this commit');
-    assert.doesNotMatch(ciJob(qualification, 'candidate'), /\bpattern:/);
+    const candidate = ciJob(qualification, 'candidate');
+    const pattern = candidate.match(/^ +pattern: '(.+)'$/m)[1].replaceAll('${{ github.sha }}', 'source');
+    const expected = ['native-package-direct-macos-latest-source', 'native-package-direct-macos-15-intel-source',
+        'release-windows-x86_64', 'native-linux-trial-x64-source', 'native-linux-trial-arm64-source'];
+    const others = ['native-package-store-macos-latest-source', 'native-package-direct-macos-latest-other',
+        'native-linux-trial-x64-other', 'release-windows-x86_64-debug', 'native-preflight-macos-latest-source'];
+    assert.deepEqual([...expected, ...others].filter(name => path.matchesGlob(name, pattern)), expected);
+    assert.doesNotMatch(candidate, /merge-multiple: true/);
 });
 
 test('Store package normalizes application readability before productbuild', async () => {
@@ -807,6 +804,7 @@ test('iOS Store package signs and validates final embedded frameworks', async ()
     assert.match(workflow, /Authority=Apple Distribution:/);
     assert.match(workflow, /TeamIdentifier=\$APP_STORE_TEAM_ID/);
     assert.match(workflow, /--entitlements "\$signing_dir\/entitlements.plist"/);
+    assert.ok(build.includes('install-native-macos-toolchain.sh --cache-key iphoneos'));
     assert.match(build, /CODE_SIGNING_ALLOWED=NO/);
     assert.match(workflow, /"\$app\/embedded.mobileprovision"/);
     assert.match(workflow, /codesign --verify --deep --strict "\$app"/);
