@@ -135,7 +135,8 @@ jobs:
         if: inputs.capture_listing
         run: sh scripts/ios-store-screenshots.sh
       - name: Keep only the rendered PNGs
-        if: inputs.capture_listing
+        # A failed second capture must not discard the first verified display.
+        if: ${{ !cancelled() && inputs.capture_listing }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ios-listing

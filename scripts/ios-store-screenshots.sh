@@ -66,9 +66,9 @@ capture() (
     xcrun simctl io "$device" screenshot --type=png "$dir/capturing.png"
     mv "$dir/capturing.png" "$dir/display.png"
     await_file "$dir/store_screenshot-Basic.png" 60
+    check_image "$dir/store_screenshot-Basic.png" "$3"
     mkdir -p "$out/$family"
     cp "$dir/store_screenshot-Basic.png" "$out/$family/resources.png"
-    check_image "$out/$family/resources.png" "$3"
 )
 capture iphone "$iphone" 1320x2868
 capture ipad "$ipad" 2064x2752

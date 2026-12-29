@@ -93,10 +93,11 @@ bool saveShellFrame(QQuickWindow* window,const QString& scenario,QQuickItem* tar
         if (!ready.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return false;
         ready.close();
         const auto screen = output + "/display.png";
-        // A cold runner took three minutes to deliver the display. The host
-        // can read the result only after the entire RGB PNG has been written.
+        // simctl can take longer than six minutes on a cold iPad. The host
+        // owns the CI deadline and shuts down the simulator on failure. Keep
+        // servicing UI events until it atomically publishes the display.
         QSaveFile result(path);
-        return waitFor([&] { return QFile::exists(screen); }, 6 * 60 * 1000)
+        return QTest::qWaitFor([&] { return QFile::exists(screen); }, QDeadlineTimer::Forever)
             && result.open(QIODevice::WriteOnly)
             && QImage(screen).convertToFormat(QImage::Format_RGB32).save(&result, "PNG")
             && result.commit();
