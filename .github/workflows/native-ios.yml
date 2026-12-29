@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - name: 🛠️ Select Xcode
-        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
+        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@7837641843ff0ccbc8e3524e68540a3e9dc30b6b
       - name: 🔍 Require iOS device SDK 27 or later
         run: |
           set -eu
@@ -148,7 +148,7 @@ jobs:
           printf 'package=%s\n' "$app" >> "$GITHUB_OUTPUT"
           printf 'iPhoneOS arm64 compile and iPhone/iPad bundle checks passed. Device runtime was not tested.\n' | tee -a "$log"
       - name: 🔍 Check Apple Store bundle policy
-        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@b2271bf417e11a2ee619222f294cb7010d3c4cad
+        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@7837641843ff0ccbc8e3524e68540a3e9dc30b6b
         with:
           package: ${{ steps.app.outputs.package }}
       - name: 📦 Archive the checked iPhone and iPad bundle for signing

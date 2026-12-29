@@ -84,7 +84,7 @@ jobs:
           fi
   windows:
     name: 🪟 Windows
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_windows_build.yml@c9fdce9ef3c12d1ba6d4ddb26937056478184119
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_windows_build.yml@7837641843ff0ccbc8e3524e68540a3e9dc30b6b
     with:
       ref: ${{ github.sha }}
       version: ${{ inputs.version }}
@@ -179,7 +179,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - name: 🛠️ Select Xcode
-        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
+        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@7837641843ff0ccbc8e3524e68540a3e9dc30b6b
       - name: 🧰 Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
@@ -259,14 +259,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - name: 🛠️ Select Xcode
-        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b2271bf417e11a2ee619222f294cb7010d3c4cad
+        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@7837641843ff0ccbc8e3524e68540a3e9dc30b6b
       - name: 🧰 Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
       - name: 📦 Prepare the direct update SDK
         id: sparkle
         if: matrix.channel == 'direct'
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@b2271bf417e11a2ee619222f294cb7010d3c4cad
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@7837641843ff0ccbc8e3524e68540a3e9dc30b6b
       - name: 🔨 Build direct package test drivers
         if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' && steps.sparkle.outcome == 'success' }}
         env: *macos-sdk
