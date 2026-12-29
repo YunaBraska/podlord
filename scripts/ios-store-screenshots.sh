@@ -33,6 +33,17 @@ check_image() {
     printf '%s: %s (expected %s:no)\n' "$1" "$actual" "$2"
     test "$actual" = "$2:no"
 }
+await_file() {
+    remaining=$2
+    until test -f "$1"; do
+        if test "$remaining" -le 0; then
+            printf 'Simulator did not produce %s within %s seconds.\n' "${1##*/}" "$2" >&2
+            return 1
+        fi
+        sleep 1
+        remaining=$((remaining - 1))
+    done
+}
 capture() (
     set -eu
     family=$1
@@ -44,23 +55,17 @@ capture() (
     xcrun simctl install "$device" "$build/Release-iphonesimulator/workspace_ui_test.app"
     data=$(xcrun simctl get_app_container "$device" berlin.yuna.podlord.tests data)
     dir="$data/Documents"
+    # Release simctl before requesting the display. An attached console can
+    # outlive the UI test, and its exit code does not confirm a capture.
     SIMCTL_CHILD_QT_QUICK_CONTROLS_STYLE=Basic SIMCTL_CHILD_PODLORD_SHELL_EVIDENCE="$dir" \
-        xcrun simctl launch --console "$device" berlin.yuna.podlord.tests store_screenshot &
-    driver=$!
-    elapsed=0
-    until test -f "$dir/ready"; do
-        if ! kill -0 "$driver" 2>/dev/null || test "$elapsed" -ge 120; then
-            printf '%s did not present its resource list.\n' "$family" >&2
-            exit 1
-        fi
-        sleep 1
-        elapsed=$((elapsed + 1))
-    done
+        xcrun simctl launch "$device" berlin.yuna.podlord.tests store_screenshot
+    await_file "$dir/ready" 360
+    printf '%s resources presented, capturing the display.\n' "$family"
     # Capture the entire display including the system bars. Publish the file to
     # the waiting test only after simctl has finished writing the PNG.
     xcrun simctl io "$device" screenshot --type=png "$dir/capturing.png"
     mv "$dir/capturing.png" "$dir/display.png"
-    wait "$driver"
+    await_file "$dir/store_screenshot-Basic.png" 60
     mkdir -p "$out/$family"
     cp "$dir/store_screenshot-Basic.png" "$out/$family/resources.png"
     check_image "$out/$family/resources.png" "$3"

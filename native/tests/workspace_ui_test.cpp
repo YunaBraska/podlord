@@ -25,6 +25,7 @@
 #include <QAccessible>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QSaveFile>
 #include <QDir>
 #include <QLockFile>
 #include <QGuiApplication>
@@ -92,8 +93,13 @@ bool saveShellFrame(QQuickWindow* window,const QString& scenario,QQuickItem* tar
         if (!ready.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return false;
         ready.close();
         const auto screen = output + "/display.png";
-        return waitFor([&] { return QFile::exists(screen); }, 30000)
-            && QImage(screen).convertToFormat(QImage::Format_RGB32).save(path);
+        // A cold runner took three minutes to deliver the display. The host
+        // can read the result only after the entire RGB PNG has been written.
+        QSaveFile result(path);
+        return waitFor([&] { return QFile::exists(screen); }, 6 * 60 * 1000)
+            && result.open(QIODevice::WriteOnly)
+            && QImage(screen).convertToFormat(QImage::Format_RGB32).save(&result, "PNG")
+            && result.commit();
     }
     if (!target) return window->grabWindow().save(path);
     const auto grab = target->grabToImage();
