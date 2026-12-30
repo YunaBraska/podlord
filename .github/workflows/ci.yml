@@ -33,7 +33,7 @@ concurrency:
 jobs:
   version:
     name: 📅 Version
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@7837641843ff0ccbc8e3524e68540a3e9dc30b6b
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@b14adb9ce9f4174e30c4daa355f05dc85f902c67
     with:
       version: ${{ inputs.version }}
 
@@ -49,7 +49,7 @@ jobs:
   sign-preview:
     name: 🔐 Signing preview
     needs: [version, ios-package]
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_ios_app_store.yml@7837641843ff0ccbc8e3524e68540a3e9dc30b6b
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_ios_app_store.yml@b14adb9ce9f4174e30c4daa355f05dc85f902c67
     with:
       version: ${{ needs.version.outputs.version }}
       build_number: ${{ inputs.preview_ios_build_number }}
