@@ -14,6 +14,8 @@ on:
         type: string
   workflow_call:
     inputs:
+      verified_run:
+        type: string
       version:
         description: UTC date in YYYY.M.D format. Defaults to today.
         required: false
@@ -33,7 +35,7 @@ concurrency:
 jobs:
   version:
     name: 📅 Version
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@b14adb9ce9f4174e30c4daa355f05dc85f902c67
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
     with:
       version: ${{ inputs.version }}
 
@@ -49,7 +51,7 @@ jobs:
   sign-preview:
     name: 🔐 Signing preview
     needs: [version, ios-package]
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_ios_app_store.yml@b14adb9ce9f4174e30c4daa355f05dc85f902c67
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_ios_app_store.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
     with:
       version: ${{ needs.version.outputs.version }}
       build_number: ${{ inputs.preview_ios_build_number }}
@@ -66,6 +68,7 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
       ios_store_build_number: ${{ inputs.ios_store_package && needs.version.outputs.build_number || '' }}
+      verified_run: ${{ inputs.verified_run }}
   build:
     name: 🛡️ Verify candidate
     if: always() && !inputs.preview_ios_build_number

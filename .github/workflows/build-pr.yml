@@ -18,7 +18,7 @@ concurrency:
 jobs:
   scope:
     name: "${{ github.event_name == 'pull_request' && format('🔎 PR #{0}', github.event.number) || '🧪 Manual' }}"
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@b14adb9ce9f4174e30c4daa355f05dc85f902c67
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
     with:
       checks: |
         windows .github/workflows/windows-store.yml .github/workflows/native.yml native/CMakeLists.txt native/src/release_updates.h native/src/store_release_updates.cpp native/src/workspace.h native/tests/store_boundary_test.cpp scripts/check-native-windows-package.ps1
@@ -50,6 +50,6 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: 🛡️ Verify · ${{ join(fromJSON(needs.scope.outputs.required || '[]'), ' + ') || 'scope unavailable' }}
-        uses: YunaBraska/YunaBraska/.github/actions/app-check@b14adb9ce9f4174e30c4daa355f05dc85f902c67
+        uses: YunaBraska/YunaBraska/.github/actions/app-check@be8080521a4cfcd959bd57cd264d47155b4a995f
         with:
           results: ${{ toJSON(needs) }}

@@ -450,6 +450,17 @@ test('main snapshots pass the checked native inputs to independent Apple signing
     assert.match(ciJob(snapshot, 'build'), /ios_store_package: .*needs.plan.outputs.mode != 'preflight'/);
     assert.match(ciJob(ci, 'native-preflight'), /ios_store_build_number: .*inputs.ios_store_package && needs.version.outputs.build_number/);
     assert.match(ciJob(qualify, 'native-preflight'), /ios_store_build_number:/);
+    assert.match(ciJob(snapshot, 'build'), /verified_run: .*needs.plan.outputs.verified_run/);
+    for (const flow of [ci, qualify]) {
+        assert.match(ciJob(flow, 'native-preflight'), /verified_run: .*inputs.verified_run/);
+    }
+    for (const platform of ['macos', 'linux', 'windows']) {
+        assert.match(ciJob(native, platform), /if: .*inputs.verified_run/);
+    }
+    assert.match(ciJob(qualify, 'linux-package-preflight'), /if: .*inputs.verified_run/);
+    for (const job of ['ios', 'macos-package']) {
+        assert.doesNotMatch(ciJob(native, job).split('name:')[0], /verified_run/);
+    }
     assert.match(ciJob(native, 'ios'), /build_number: .*inputs.ios_store_build_number/);
     for (const step of [ciJob(snapshot, 'build'), ciJob(ci, 'native-preflight'), ciJob(qualify, 'native-preflight'), ciJob(native, 'ios')]) {
         assert.doesNotMatch(step, /secrets:/);
@@ -587,7 +598,7 @@ test('macOS package matrix is independent of the complete native test job', asyn
     assert.match(packages, /timeout-minutes: 90\b/);
     for (const job of [native, packages]) assert.match(job, /fail-fast: false/);
     assert.doesNotMatch(packages, /^    needs:/m);
-    assert.match(packages, /channel: \[direct, store\]/);
+    assert.ok(packages.includes(`fromJSON(inputs.verified_run && '["store"]' || '["direct","store"]')`));
     assert.doesNotMatch(native, /PODLORD_TEST_JOBS: '[0-9]+'/);
     const runner = await fs.readFile(path.join(root, 'scripts/test-native.sh'), 'utf8');
     assert.match(runner, /native-test-plan\.cjs/);
