@@ -1,0 +1,21 @@
+{
+  "openssl": {
+    "scripts/install-native-macos-toolchain.sh": {"version": ["SSL_VERSION="], "sha256": ["SSL_SHA="]},
+    "scripts/build-native-ios-toolchain.sh": {"version": ["openssl-", "OpenSSL: "], "sha256": ["fetch openssl "]},
+    "scripts/build-native-android-openssl.sh": {"version": ["openssl-", "OpenSSL "], "sha256": ["if [ \"$digest\" != '"]},
+    "scripts/test-native-macos-toolchain.cjs": {"version": ["OpenSSL ", "OpenSSL: "]},
+    "scripts/install-native-ios-privacy.cmake": {"version": ["OpenSSL: "]},
+    "scripts/test-native-ios-privacy.cjs": {"version": ["OpenSSL: "]},
+    "scripts/test-native-ios-toolchain.cjs": {"version": ["OpenSSL: "]},
+    ".github/workflows/native-ios.yml": {"version": ["OpenSSL: "]}
+  },
+  "ffmpeg": {
+    "scripts/build-native-ios-toolchain.sh": {"version": ["ffmpeg-", "FFmpeg: ", "<key>CFBundleShortVersionString</key><string>", "<key>CFBundleVersion</key><string>"], "xz": ["fetch ffmpeg "]},
+    "scripts/build-native-linux-toolchain.sh": {"version": ["ffmpeg-", "FFmpeg: "], "xz": ["fetch ffmpeg "]},
+    "native/tests/linux-package.Dockerfile": {"version": ["FFmpeg: "]},
+    "scripts/install-native-ios-privacy.cmake": {"version": ["FFmpeg: "]},
+    "scripts/test-native-ios-privacy.cjs": {"version": ["FFmpeg: "]},
+    "scripts/test-native-ios-toolchain.cjs": {"version": ["FFmpeg: "]},
+    ".github/workflows/native-ios.yml": {"version": ["FFmpeg: "]}
+  }
+}
