@@ -23,7 +23,7 @@ concurrency:
 jobs:
   package:
     name: 📦 Snap
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_snap_package.yml@b14adb9ce9f4174e30c4daa355f05dc85f902c67
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_snap_package.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
     secrets:
       SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
     with:

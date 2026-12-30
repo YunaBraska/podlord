@@ -13,6 +13,8 @@ For artifacts without delivery, run [native qualification](../.github/workflows/
 or [Mac App Store packaging](../.github/workflows/app-store.yml) manually.
 
 [Delivery](../.github/workflows/delivery.yml) queues snapshots and releases on `main`.
+A matching PR supplies the desktop preview link. Both Store archives are
+always built on `main`. Manual snapshots repeat all platform tests.
 All platforms use one UTC date (`YYYY.M.D`). Both Apple packages use the GitHub
 run ID as their build number. The iPhone and iPad IPA requires a stable Xcode
 with iOS SDK 27 or later. Apple processes uploads before testers can access them.

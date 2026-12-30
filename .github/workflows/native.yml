@@ -4,6 +4,8 @@ run-name: 🧪 Native preflight · ${{ inputs.version || github.ref_name }}
 on:
   workflow_call:
     inputs:
+      verified_run:
+        type: string
       version:
         description: UTC date from the release coordinator (YYYY.M.D).
         required: true
@@ -31,7 +33,7 @@ env:
 
 jobs:
   linux:
-    if: '!inputs.windows_store'
+    if: ${{ !inputs.windows_store && !inputs.verified_run }}
     name: 🐧 Linux · ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -83,8 +85,9 @@ jobs:
             docker image rm "podlord-native-ci:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           fi
   windows:
+    if: ${{ !inputs.verified_run }}
     name: 🪟 Windows
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_windows_build.yml@b14adb9ce9f4174e30c4daa355f05dc85f902c67
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_windows_build.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
     with:
       ref: ${{ github.sha }}
       version: ${{ inputs.version }}
@@ -162,7 +165,7 @@ jobs:
         ~/podlord-windows-certificate-store.log
         ~/podlord-windows-package-evidence/
   macos:
-    if: '!inputs.windows_store'
+    if: ${{ !inputs.windows_store && !inputs.verified_run }}
     name: 🍎 macOS · ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     # Allow 30 minutes for a cold SDK build in addition to the 90-minute test budget.
@@ -179,7 +182,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - name: 🛠️ Select Xcode
-        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b14adb9ce9f4174e30c4daa355f05dc85f902c67
+        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@be8080521a4cfcd959bd57cd264d47155b4a995f
       - name: 🧰 Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
@@ -250,7 +253,7 @@ jobs:
       max-parallel: 2
       matrix:
         runner: [macos-latest, macos-15-intel]
-        channel: [direct, store]
+        channel: ${{ fromJSON(inputs.verified_run && '["store"]' || '["direct","store"]') }}
     defaults:
       run:
         shell: sh
@@ -259,14 +262,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - name: 🛠️ Select Xcode
-        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@b14adb9ce9f4174e30c4daa355f05dc85f902c67
+        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@be8080521a4cfcd959bd57cd264d47155b4a995f
       - name: 🧰 Set up pinned public macOS toolchain
         id: toolchain
         uses: ./.github/actions/native-macos-toolchain
       - name: 📦 Prepare the direct update SDK
         id: sparkle
         if: matrix.channel == 'direct'
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@b14adb9ce9f4174e30c4daa355f05dc85f902c67
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@be8080521a4cfcd959bd57cd264d47155b4a995f
       - name: 🔨 Build direct package test drivers
         if: ${{ !cancelled() && matrix.channel == 'direct' && steps.toolchain.outcome == 'success' && steps.sparkle.outcome == 'success' }}
         env: *macos-sdk

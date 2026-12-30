@@ -10,6 +10,8 @@ on:
         type: string
   workflow_call:
     inputs:
+      verified_run:
+        type: string
       version:
         description: UTC date from the release coordinator (YYYY.M.D).
         required: true
@@ -30,8 +32,10 @@ jobs:
     with:
       version: ${{ inputs.version }}
       ios_store_build_number: ${{ inputs.ios_store_build_number }}
+      verified_run: ${{ inputs.verified_run }}
 
   linux-package-preflight:
+    if: ${{ !inputs.verified_run }}
     name: 🐧 Linux packages
     uses: ./.github/workflows/native-linux-package.yml
     with:
