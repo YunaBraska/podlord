@@ -41,7 +41,8 @@ jobs:
       - name: 🧰 Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: 'lts/*'
+          check-latest: true
       - name: 🔍 Verify iOS installer contracts before building the SDK
         run: node --test scripts/test-native-ios-toolchain.cjs
       - name: 🔍 Resolve exact iOS toolchain cache identity
