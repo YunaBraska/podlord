@@ -393,8 +393,10 @@ test('pull requests and snapshots reuse the same native qualification', async ()
     assert.match(ciJob(snapshot, 'snapshot'), /uses: \.\/\.github\/workflows\/delivery\.yml/);
     assert.match(ciJob(delivery, 'build'), /uses: \.\/\.github\/workflows\/ci\.yml/);
     assert.match(ciJob(workflow, 'native-preflight'), /uses: \.\/\.github\/workflows\/native-qualify\.yml/);
-    assert.match(ciJob(workflow, 'build'), /if: always\(\) && !inputs\.preview_ios_build_number/);
-    assert.match(ciJob(workflow, 'build'), /needs: native-preflight/);
+    assert.match(ciJob(workflow, 'native-preflight'), /needs: version/);
+    assert.doesNotMatch(workflow, /NATIVE_RESULT|^  build:/m);
+    assert.match(ciJob(request, 'ci'), /needs: \[scope, build,/);
+    assert.match(ciJob(delivery, 'delivery'), /needs\.build\.result == 'success'/);
 });
 
 test('a signed iOS preview builds only the device package without a Store upload', async () => {
@@ -410,17 +412,14 @@ test('a signed iOS preview builds only the device package without a Store upload
     assert.doesNotMatch(workflow, /app_store_upload|altool|upload-package/);
 });
 
-for (const result of ['success', 'failure', 'cancelled', 'skipped']) {
-    test('required native build result: ' + result, async () => {
-        const workflow = await fs.readFile(path.join(root, '.github/workflows/ci.yml'), 'utf8');
-        const script = ciJob(workflow, 'build').split('        run: |\n')[1]
-            .trimEnd().split('\n').map(line => line.replace(/^ {10}/, '')).join('\n');
-        const actual = spawnSync('/bin/sh', ['-eu', '-c', script], {encoding: 'utf8', timeout: 10000,
-            env: {...process.env, NATIVE_RESULT: result}});
-        assert.ifError(actual.error);
-        assert.equal(actual.status, result === 'success' ? 0 : 1, actual.stdout + actual.stderr);
-    });
-}
+test('Windows uses the same Qt kit as the Apple and Linux archives', async () => {
+    const qt = (await fs.readFile(path.join(__dirname, 'qt-version'), 'utf8')).trim();
+    assert.match(qt, /^\d+\.\d+\.\d+$/);
+    const native = await fs.readFile(path.join(root, '.github/workflows/native.yml'), 'utf8');
+    assert.equal(ciJob(native, 'windows').match(/qt_version: '([^']+)'/)[1], qt);
+    for (const patch of ['qtdeclarative-' + qt + '-shutdown.diff', 'qtbase-' + qt + '-network.diff'])
+        await fs.access(path.join(__dirname, 'patches', patch));
+});
 
 test('snapshots never create a GitHub release or release assets', async () => {
     const workflow = await fs.readFile(path.join(root, '.github/workflows/build-merge.yml'), 'utf8');
@@ -640,7 +639,7 @@ test('macOS package jobs share pinned setup and retain every package scenario', 
         '/bin/sh scripts/install-native-macos-toolchain.sh --check "$RUNNER_TEMP/native-toolchain"']) {
         assert.ok(action.includes(command), `Shared setup lost: ${command}`);
     }
-    assert.ok(action.includes("native-macos-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-toolchain-key.outputs.abi }}-${{ hashFiles('scripts/install-native-macos-toolchain.sh', 'scripts/qt-quick-shutdown.cmake', 'scripts/patches/qtdeclarative-6.11.3-shutdown.diff', 'native/tests/qt_shutdown/**') }}"));
+    assert.ok(action.includes("native-macos-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-toolchain-key.outputs.abi }}-${{ hashFiles('scripts/install-native-macos-toolchain.sh', 'scripts/qt-version', 'scripts/qt-quick-shutdown.cmake', 'scripts/patches/qtdeclarative-6.11.3-shutdown.diff', 'native/tests/qt_shutdown/**') }}"));
     assert.ok(action.includes('path: out/libvterm'), 'Use a stable archive path across clean runners.');
     const publicCache = ['qt', 'qt-sdk', 'yaml-cpp', 'openssl', 'openssl-source.tar.gz', 'build-inputs.txt']
         .map(part => 'out/native-toolchain/' + part);

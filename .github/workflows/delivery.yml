@@ -12,7 +12,7 @@ on:
 jobs:
   plan:
     name: 📋 Plan
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@573e731b001ac5e03529104e7af90c4cfb3e7690
     with:
       mode: ${{ inputs.mode }}
       force: ${{ inputs.force }}
@@ -25,7 +25,7 @@ jobs:
     permissions: {}
     steps:
       - name: 🔐 Check update signing keys
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/check-updates@be8080521a4cfcd959bd57cd264d47155b4a995f
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/check-updates@573e731b001ac5e03529104e7af90c4cfb3e7690
         env:
           MACOS_DISTRIBUTION_READY: ${{ secrets.MACOS_SIGNING_CERTIFICATE != '' && secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD != '' && secrets.MACOS_NOTARY_KEY != '' && secrets.MACOS_NOTARY_KEY_ID != '' && secrets.MACOS_NOTARY_ISSUER_ID != '' }}
           UPDATE_PRIVATE_KEY: ${{ secrets.MACOS_UPDATE_PRIVATE_KEY }}
@@ -54,7 +54,7 @@ jobs:
       contents: read
     steps:
       - name: 🛠️ Select Xcode
-        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@be8080521a4cfcd959bd57cd264d47155b4a995f
+        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@573e731b001ac5e03529104e7af90c4cfb3e7690
       - name: 🧑‍💻 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -79,10 +79,10 @@ jobs:
           mkdir ../release-assets
           cp "$@" ../release-assets/
       - name: 📦 Prepare Sparkle
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@be8080521a4cfcd959bd57cd264d47155b4a995f
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/sparkle@573e731b001ac5e03529104e7af90c4cfb3e7690
       - name: 🔐 Configure Developer ID signing
         id: signing
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@be8080521a4cfcd959bd57cd264d47155b4a995f
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing@573e731b001ac5e03529104e7af90c4cfb3e7690
         env:
           CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
@@ -129,7 +129,7 @@ jobs:
           shasum -a 256 "$@" > SHA256SUMS
       - name: 🧹 Clean signing credentials
         if: always() && steps.signing.outputs.keychain != ''
-        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@be8080521a4cfcd959bd57cd264d47155b4a995f
+        uses: YunaBraska/YunaBraska/.github/actions/apple-signing/cleanup@573e731b001ac5e03529104e7af90c4cfb3e7690
         with:
           keychain: ${{ steps.signing.outputs.keychain }}
       - name: 📤 Upload artifacts
@@ -157,7 +157,7 @@ jobs:
     if: >-
       !cancelled() && needs.build.result == 'success' &&
       (needs.plan.outputs.mode == 'snapshot' || needs.direct_macos.result == 'success')
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@573e731b001ac5e03529104e7af90c4cfb3e7690
     with:
       mode: ${{ needs.plan.outputs.mode }}
       version: ${{ needs.plan.outputs.version }}

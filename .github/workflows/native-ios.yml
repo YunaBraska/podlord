@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - name: 🛠️ Select Xcode
-        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@be8080521a4cfcd959bd57cd264d47155b4a995f
+        uses: YunaBraska/YunaBraska/.github/actions/apple-toolchain@573e731b001ac5e03529104e7af90c4cfb3e7690
       - name: 🔍 Require iOS device SDK 27 or later
         run: |
           set -eu
@@ -52,7 +52,7 @@ jobs:
         id: ios-toolchain-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          key: native-ios-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain-key.outputs.abi }}-${{ hashFiles('scripts/install-native-macos-toolchain.sh', 'scripts/build-native-ios-toolchain.sh', 'scripts/install-native-ios-privacy.cmake', 'native/ios/*Privacy.xcprivacy', 'scripts/qt-quick-shutdown.cmake', 'scripts/patches/qtdeclarative-6.11.3-shutdown.diff', 'scripts/patches/qtbase-6.11.3-network.diff', 'native/tests/qt_shutdown/**') }}
+          key: native-ios-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain-key.outputs.abi }}-${{ hashFiles('scripts/install-native-macos-toolchain.sh', 'scripts/qt-version', 'scripts/build-native-ios-toolchain.sh', 'scripts/install-native-ios-privacy.cmake', 'native/ios/*Privacy.xcprivacy', 'scripts/qt-quick-shutdown.cmake', 'scripts/patches/qtdeclarative-6.11.3-shutdown.diff', 'scripts/patches/qtbase-6.11.3-network.diff', 'native/tests/qt_shutdown/**') }}
           path: |
             ${{ runner.temp }}/native-toolchain/qt
             ${{ runner.temp }}/native-toolchain/qt-sdk
@@ -74,7 +74,8 @@ jobs:
           test -f "$target/qt/plugins/tls/libqopensslbackend.a"
           test ! -e "$target/qt/plugins/tls/libqsecuretransportbackend.a"
           test -x "$target/qt/bin/qt-cmake"
-          test "$("$target/qt/bin/qmake" -query QT_VERSION)" = 6.11.3
+          qt=$(cat scripts/qt-version)
+          test "$("$target/qt/bin/qmake" -query QT_VERSION)" = "$qt"
           test -f "$target/ssl/lib/libssl.a"
           test -f "$target/ssl/lib/libcrypto.a"
           test -f "$target/yaml/lib/cmake/yaml-cpp/yaml-cpp-config.cmake"
@@ -87,11 +88,11 @@ jobs:
           test -f "$target/ssl/share/podlord/PrivacyInfo.xcprivacy"
           test -f "$target/qt/lib/QtCore.framework/PrivacyInfo.xcprivacy"
           test -f "$target/qt/lib/QtGui.framework/PrivacyInfo.xcprivacy"
-          grep -F 'Qt: 6.11.3' "$target/build-inputs.txt"
+          grep -F "Qt: $qt," "$target/build-inputs.txt"
           grep -F 'OpenSSL: 3.5.10' "$target/build-inputs.txt"
           grep -F 'FFmpeg: 7.1.6' "$target/build-inputs.txt"
           grep -F 'yaml-cpp: 0.9.0' "$target/build-inputs.txt"
-          patch_sha=$(shasum -a 256 scripts/patches/qtdeclarative-6.11.3-shutdown.diff | awk '{print $1}')
+          patch_sha=$(shasum -a 256 "scripts/patches/qtdeclarative-$qt-shutdown.diff" | awk '{print $1}')
           grep -Fx "Qt Quick patch SHA256: $patch_sha" "$target/qt/podlord-qtquick-patch.txt"
           printf 'Exact public toolchain cache validated.\n' | tee "$RUNNER_TEMP/native-toolchain.log" "$RUNNER_TEMP/native-ios-toolchain.log"
       - name: 🧰 Install native host toolchain on cache miss
@@ -149,7 +150,7 @@ jobs:
           printf 'package=%s\n' "$app" >> "$GITHUB_OUTPUT"
           printf 'iPhoneOS arm64 compile and iPhone/iPad bundle checks passed. Device runtime was not tested.\n' | tee -a "$log"
       - name: 🔍 Check Apple Store bundle policy
-        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@be8080521a4cfcd959bd57cd264d47155b4a995f
+        uses: YunaBraska/YunaBraska/.github/actions/check-apple-store@573e731b001ac5e03529104e7af90c4cfb3e7690
         with:
           package: ${{ steps.app.outputs.package }}
       - name: 📦 Archive the checked iPhone and iPad bundle for signing

@@ -23,13 +23,13 @@ if [ "$#" -ne 1 ]; then
     exit 2
 fi
 case "$1" in /*) TARGET=$1 ;; *) printf 'Toolchain directory must be absolute.\n' >&2; exit 2 ;; esac
-QT_VERSION=6.11.3
 YAML_VERSION=0.9.0
 YAML_SHA=25cb043240f828a8c51beb830569634bc7ac603978e0f69d6b63558dadefd49a
 SSL_VERSION=3.5.10
 SSL_SHA=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-PATCH_SHA=$(shasum -a 256 "$SCRIPT_DIR/patches/qtdeclarative-6.11.3-shutdown.diff" | awk '{print $1}')
+QT_VERSION=$(cat "$SCRIPT_DIR/qt-version")
+PATCH_SHA=$(shasum -a 256 "$SCRIPT_DIR/patches/qtdeclarative-$QT_VERSION-shutdown.diff" | awk '{print $1}')
 # OpenSSL embeds absolute library paths. Only rebuild a relocated installation.
 build_openssl() (
     printf '%s  %s\n' "$SSL_SHA" "$TARGET/openssl-source.tar.gz" | shasum -a 256 -c -

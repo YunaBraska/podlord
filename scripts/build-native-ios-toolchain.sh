@@ -13,6 +13,7 @@ case "$HOST" in /*) ;; *) printf 'Host Qt path must be absolute.\n' >&2; exit 2 
 case "$ROOT" in /*) ;; *) printf 'Output directory must be absolute.\n' >&2; exit 2 ;; esac
 JOBS=${CMAKE_BUILD_PARALLEL_LEVEL:-6}
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+QT_VERSION=$(cat "$SCRIPT_DIR/qt-version")
 case "$JOBS" in ''|*[!0-9]*|0*) printf 'Build parallel level must be a positive integer without leading zeros.\n' >&2; exit 2 ;; esac
 if [ -e "$ROOT" ] || [ -L "$ROOT" ]; then
     printf 'Choose a new toolchain directory. Existing paths are never overwritten.\n' >&2
@@ -25,8 +26,8 @@ fi
 for tool in cmake ninja make perl curl shasum tar xcrun xcodebuild install_name_tool otool lipo nm git; do
     command -v "$tool" >/dev/null 2>&1 || { printf 'Required tool is missing: %s\n' "$tool" >&2; exit 2; }
 done
-if [ ! -x "$HOST/bin/qmake" ] || [ "$("$HOST/bin/qmake" -query QT_VERSION)" != 6.11.3 ] || [ ! -x "$HOST/bin/qsb" ]; then
-    printf 'Host Qt 6.11.3 including qtshadertools is required.\n' >&2
+if [ ! -x "$HOST/bin/qmake" ] || [ "$("$HOST/bin/qmake" -query QT_VERSION)" != "$QT_VERSION" ] || [ ! -x "$HOST/bin/qsb" ]; then
+    printf 'Host Qt %s including qtshadertools is required.\n' "$QT_VERSION" >&2
     exit 2
 fi
 ARCH=arm64
@@ -122,9 +123,9 @@ EOF
 done
 
 while read -r module checksum; do
-    fetch "$module" "$checksum" "https://download.qt.io/archive/qt/6.11/6.11.3/submodules/$module-everywhere-src-6.11.3.tar.xz"
+    fetch "$module" "$checksum" "https://download.qt.io/archive/qt/${QT_VERSION%.*}/$QT_VERSION/submodules/$module-everywhere-src-$QT_VERSION.tar.xz"
     if [ "$module" = qtbase ]; then
-        git -C "$ROOT/$module" apply "$SCRIPT_DIR/patches/qtbase-6.11.3-network.diff"
+        git -C "$ROOT/$module" apply "$SCRIPT_DIR/patches/qtbase-$QT_VERSION-network.diff"
     elif [ "$module" = qtdeclarative ]; then
         cmake "-DQT_SOURCE_DIR=$ROOT/$module" -P "$SCRIPT_DIR/qt-quick-shutdown.cmake"
     fi
@@ -163,7 +164,7 @@ EOF
 test -f "$ROOT/qt/plugins/tls/libqopensslbackend.a"
 test ! -e "$ROOT/qt/plugins/tls/libqsecuretransportbackend.a"
 cat > "$ROOT/build-inputs.txt" <<EOF
-Qt: 6.11.3, pinned upstream Quick shutdown fix, linked OpenSSL, SecureTransport disabled
+Qt: $QT_VERSION, pinned upstream Quick shutdown fix, linked OpenSSL, SecureTransport disabled
 Host Qt: $HOST
 Target: $SDK $ARCH, iOS 16.0 minimum
 OpenSSL: 3.5.10 LTS, embedded static libraries
