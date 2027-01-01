@@ -21,7 +21,7 @@ jobs:
   apple:
     name: 🍎 Apple
     if: (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.author.login == 'nanonative-release-publisher[bot]') || (github.ref == 'refs/heads/main' && (inputs.target == 'macos' || inputs.target == 'ios'))
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@573e731b001ac5e03529104e7af90c4cfb3e7690
     with:
       mode: distribution
       version: &version ${{ github.event.release.tag_name || inputs.version }}
@@ -37,7 +37,7 @@ jobs:
     if: (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.author.login == 'nanonative-release-publisher[bot]') || (github.ref == 'refs/heads/main' && inputs.target == 'chocolatey')
     permissions:
       contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_chocolatey_publish.yml@573e731b001ac5e03529104e7af90c4cfb3e7690
     with:
       package_id: podlord
       display_name: PodLord

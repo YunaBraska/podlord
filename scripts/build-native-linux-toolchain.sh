@@ -12,6 +12,7 @@ if [ "$(uname -s)" != Linux ] || [ -e "$ROOT" ] || [ -L "$ROOT" ]; then
 fi
 JOBS=${PODLORD_BUILD_JOBS:-4}
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+QT_VERSION=$(cat "$SCRIPT_DIR/qt-version")
 mkdir -p "$ROOT/sources" "$ROOT/logs"
 CURRENT_LOG=
 report_failure() {
@@ -55,9 +56,9 @@ cd "$ROOT"
 rm -r "$ROOT/ffmpeg-build" "$ROOT/ffmpeg"
 
 while read -r module checksum; do
-    fetch "$module" "$checksum" "https://download.qt.io/archive/qt/6.11/6.11.3/submodules/$module-everywhere-src-6.11.3.tar.xz"
+    fetch "$module" "$checksum" "https://download.qt.io/archive/qt/${QT_VERSION%.*}/$QT_VERSION/submodules/$module-everywhere-src-$QT_VERSION.tar.xz"
     if [ "$module" = qtbase ]; then
-        git -C "$ROOT/$module" apply "$SCRIPT_DIR/patches/qtbase-6.11.3-network.diff"
+        git -C "$ROOT/$module" apply "$SCRIPT_DIR/patches/qtbase-$QT_VERSION-network.diff"
     elif [ "$module" = qtdeclarative ]; then
         cmake "-DQT_SOURCE_DIR=$ROOT/$module" -P "$SCRIPT_DIR/qt-quick-shutdown.cmake"
     fi
@@ -95,13 +96,13 @@ qtwebsockets 19b39acc37ec67a344fe0f080201c2c64d04d2a3d0c7dfa84955033f1016983b
 qtwayland 7f6185eb6e7d75202c42dfaf18dc54ae96f2d9a7a265358d061a6f85366f6c97
 qtmultimedia 3d172de9bdd137686c3871762a4adff988a1ec0faec15df0c4560cfc417288e6
 EOF
-test "$("$ROOT/qt/bin/qmake" -query QT_VERSION)" = 6.11.3
+test "$("$ROOT/qt/bin/qmake" -query QT_VERSION)" = "$QT_VERSION"
 if readelf -d "$ROOT/qt/lib/libQt6Core.so.6" | grep 'NEEDED.*libicu'; then
     printf 'Unexpected ICU runtime dependency.\n' >&2
     exit 1
 fi
 {
-    printf 'Qt: 6.11.3, shared, ICU and unused Widgets disabled, pinned upstream Quick shutdown fix\n'
+    printf 'Qt: %s, shared, ICU and unused Widgets disabled, pinned upstream Quick shutdown fix\n' "$QT_VERSION"
     cat "$ROOT/qt/podlord-qtquick-patch.txt"
     printf 'FFmpeg: 7.1.6, shared, GPL/nonfree/autodetected external components disabled\n'
     printf 'yaml-cpp: 0.9.0, static\nArchitecture: '; uname -m

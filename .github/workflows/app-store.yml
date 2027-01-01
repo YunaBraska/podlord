@@ -15,7 +15,7 @@ permissions:
 jobs:
   version:
     name: 📅 Version
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@573e731b001ac5e03529104e7af90c4cfb3e7690
     with:
       version: ${{ inputs.version }}
 
@@ -29,7 +29,7 @@ jobs:
   package:
     name: 📦 Package
     needs: [version, native-preflight]
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store.yml@573e731b001ac5e03529104e7af90c4cfb3e7690
     with:
       version: ${{ needs.version.outputs.version }}
       qualified_run: ${{ format('{0}', github.run_id) }}

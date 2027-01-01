@@ -20,4 +20,4 @@ permissions:
 jobs:
   pages:
     name: 📖 Publish site
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_product_pages.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_product_pages.yml@573e731b001ac5e03529104e7af90c4cfb3e7690

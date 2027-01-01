@@ -18,7 +18,8 @@ RUN sed -i 's|archive.ubuntu.com|de.archive.ubuntu.com|g; s|security.ubuntu.com|
 RUN python3 -m venv /opt/sbom && /opt/sbom/bin/pip install --no-cache-dir spdx-tools==0.8.3
 COPY --from=node-tools /usr/local/bin/node /usr/local/bin/node
 ENV CC=clang CXX=clang++ LANG=C.UTF-8
-COPY scripts/patches/qtdeclarative-6.11.3-shutdown.diff scripts/patches/qtbase-6.11.3-network.diff /opt/scripts/patches/
+COPY scripts/patches/qtdeclarative-*-shutdown.diff scripts/patches/qtbase-*-network.diff /opt/scripts/patches/
+COPY scripts/qt-version /opt/scripts/
 FROM toolchain-dependencies AS source-sdk
 COPY scripts/build-native-linux-toolchain.sh scripts/qt-quick-shutdown.cmake /opt/scripts/
 COPY native/tests/qt_shutdown /opt/native/tests/qt_shutdown
@@ -35,11 +36,12 @@ FROM ${SDK_STAGE} AS sdk
 ARG SDK_CACHE_KEY=
 RUN set -eux; \
     printf '%s\n' "$SDK_CACHE_KEY" | cmp - /opt/podlord-toolchain/cache-key.txt; \
-    test "$(/opt/podlord-toolchain/qt/bin/qmake -query QT_VERSION)" = 6.11.3; \
+    qt=$(cat /opt/scripts/qt-version); \
+    test "$(/opt/podlord-toolchain/qt/bin/qmake -query QT_VERSION)" = "$qt"; \
     test "$(/opt/podlord-toolchain/qt/bin/qmake -query QT_INSTALL_PREFIX)" = /opt/podlord-toolchain/qt; \
-    patch_sha=$(sha256sum /opt/scripts/patches/qtdeclarative-6.11.3-shutdown.diff | cut -d ' ' -f 1); \
+    patch_sha=$(sha256sum "/opt/scripts/patches/qtdeclarative-$qt-shutdown.diff" | cut -d ' ' -f 1); \
     grep -Fx "Qt Quick patch SHA256: $patch_sha" /opt/podlord-toolchain/qt/podlord-qtquick-patch.txt; \
-    grep -Eq '^#define QT_FEATURE_icu -1[[:space:]]*$' /opt/podlord-toolchain/qt/include/QtCore/6.11.3/QtCore/private/qtcore-config_p.h; \
+    grep -Eq '^#define QT_FEATURE_icu -1[[:space:]]*$' "/opt/podlord-toolchain/qt/include/QtCore/$qt/QtCore/private/qtcore-config_p.h"; \
     readelf -d /opt/podlord-toolchain/qt/lib/libQt6Core.so.6 > /tmp/qtcore-needed.txt; \
     if grep -q 'NEEDED.*libicu' /tmp/qtcore-needed.txt; then exit 1; fi; \
     test -s /opt/podlord-toolchain/yaml/lib/libyaml-cpp.a; \

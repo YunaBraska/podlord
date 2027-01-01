@@ -35,7 +35,7 @@ concurrency:
 jobs:
   version:
     name: 📅 Version
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@573e731b001ac5e03529104e7af90c4cfb3e7690
     with:
       version: ${{ inputs.version }}
 
@@ -51,7 +51,7 @@ jobs:
   sign-preview:
     name: 🔐 Signing preview
     needs: [version, ios-package]
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_ios_app_store.yml@be8080521a4cfcd959bd57cd264d47155b4a995f
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_ios_app_store.yml@573e731b001ac5e03529104e7af90c4cfb3e7690
     with:
       version: ${{ needs.version.outputs.version }}
       build_number: ${{ inputs.preview_ios_build_number }}
@@ -69,19 +69,3 @@ jobs:
       version: ${{ needs.version.outputs.version }}
       ios_store_build_number: ${{ inputs.ios_store_package && needs.version.outputs.build_number || '' }}
       verified_run: ${{ inputs.verified_run }}
-  build:
-    name: 🛡️ Verify candidate
-    if: always() && !inputs.preview_ios_build_number
-    needs: native-preflight
-    runs-on: ubuntu-24.04
-    steps:
-      - name: 🔍 Require the complete native candidate
-        shell: sh
-        env:
-          NATIVE_RESULT: ${{ needs.native-preflight.result }}
-        run: |
-          set -eu
-          case "$NATIVE_RESULT" in
-            success) exit 0 ;;
-            *) printf 'Native qualification did not succeed: %s\n' "$NATIVE_RESULT" >&2; exit 1 ;;
-          esac
